@@ -1,6 +1,7 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
 // Modified by RattleX Contributors (2026): bounded LEB128 decoding in `rank` (P0-04 / #1446)
+// Modified by RattleX Contributors (2026): fixes taken from Open Rattle, see NOTICE (P0-04)
 
 //! Costs, reads, ranks and heights, the bytes of an answer, and the built-in definitions.
 use crate::grammar::{Res, want};
@@ -163,6 +164,8 @@ pub fn enter(t: &mut Table, p: &Part, Notes(rank, used, below): Notes) -> Res {
     if let Body::Def(_, 3, ..) = p.body {
         advice::cof::install(&mut t.m.adv, p.id, below.ok_or(INVALID_SEAL)?);
     }
+    // (a limit in the grammar's item tables leaves the table torn, as a commit that did not return)
+    t.torn = true;
     learn(t, key_of(p), rank, used);
     t.items.add(p);
     t.items.trusted += usize::from(p.trusted);

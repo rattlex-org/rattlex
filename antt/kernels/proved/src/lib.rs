@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): fixes taken from Open Rattle, see NOTICE (P0-04)
 
 //! antt-judge's calls (wire.md), over the proved kernel.
 //!
@@ -451,7 +452,7 @@ impl Hand {
         within(|| store::make_room(&mut lasting.h, (1 << 18) + 8 * named.len()))?;
         let t = &mut *shared.lock();
         let heights = books::heights(t, p, &named)?;
-        books::enter(t, p, notes)?;
+        within(|| books::enter(t, p, notes))??;
         t.torn = true;
         match packed {
             Some((head, whole)) => {
