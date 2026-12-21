@@ -18,11 +18,14 @@ if [ "${CTX_LINES}" -gt 1500 ]; then
   exit 1
 fi
 
-echo "=== [P1-01a] Step 3: Implementation & unit-test hook ==="
-if [ -d "${REPO_ROOT}/runtime/arena_heap" ]; then
-  echo "  Found runtime/arena_heap/ — invoke project build & bitmap64 tests here once P0-01 baseline lands."
+echo "=== [P1-01a] Step 3: Compile & run SlabBitmap64 boundary + 10,000-step diff tests ==="
+if [ -f "${REPO_ROOT}/runtime/arena_heap/tests/test_bitmap64.c" ]; then
+  TMP_BIN="$(mktemp /tmp/rattlex_bitmap64.XXXXXX)"
+  trap 'rm -f "${TMP_BIN}"' EXIT
+  gcc -O2 -Wall -Wextra -Werror "${REPO_ROOT}/runtime/arena_heap/tests/test_bitmap64.c" -o "${TMP_BIN}"
+  "${TMP_BIN}"
 else
-  echo "  [INFO] runtime/arena_heap/ not yet populated (task is Open & ready to claim)."
+  echo "  [INFO] runtime/arena_heap/tests/test_bitmap64.c not yet created."
 fi
 
 echo "=== [P1-01a] PASS ==="
