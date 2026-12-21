@@ -54,6 +54,8 @@ RattleX 原生欢迎开发者使用 Claude、Gemini、Codex 等 AI Agent 协作�
 
 ## 四、PR 自查清单
 
+> **Fork 仓库重要提醒**：由于 `rattlex-org/rattlex` 是从 `anthropics/rattle` Fork 而来，在 GitHub 网页端创建 PR 时，GitHub 默认可能将 Base repository 指向原仓库 `anthropics/rattle`。提交前请务必确认目标仓库已切换为 **`rattlex-org/rattlex`** 的 **`main`** 分支（或直接打开 `https://github.com/rattlex-org/rattlex/compare/main...<your-branch>?expand=1`）。
+
 提交 PR 前请确认：
 - [ ] PR 标题包含蓝图任务编号（如 `[P1-01] ...`）或 RFC 编号（如 `[RFC-0002] ...`）
 - [ ] 已执行 `git commit -s` 完成 DCO 签名
