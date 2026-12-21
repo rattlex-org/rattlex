@@ -1,12 +1,24 @@
-# RattleX
+<p align="center">
+  <img src="./assets/rattlex-logo.svg" alt="RattleX Logo" width="128" height="128" />
+</p>
 
-[![Proof-Gate CI](https://github.com/rattlex-org/rattlex/actions/workflows/proof-gate.yml/badge.svg)](https://github.com/rattlex-org/rattlex/actions/workflows/proof-gate.yml)
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](./LICENSE)
-[![Release: v0.1-alpha](https://img.shields.io/badge/Release-v0.1--alpha-brightgreen.svg)](./CHANGELOG.md)
+<h1 align="center">RattleX</h1>
 
-[中文](./README.md) | **English**
+<p align="center">
+  <strong>Many Machines. One Contract. Verified by Design.</strong>
+</p>
 
-> **Many Machines. One Contract. Verified by Design.**
+<p align="center">
+  <a href="https://github.com/rattlex-org/rattlex/actions/workflows/proof-gate.yml"><img src="https://github.com/rattlex-org/rattlex/actions/workflows/proof-gate.yml/badge.svg" alt="Proof-Gate CI" /></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-blue.svg" alt="License: Apache-2.0" /></a>
+  <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/Release-v0.1--alpha-brightgreen.svg" alt="Release: v0.1-alpha" /></a>
+</p>
+
+<p align="center">
+  <a href="./README.md">中文</a> | <strong>English</strong>
+</p>
+
+---
 
 **RattleX** is an independent, community-maintained fork of Anthropic's open-source research preview [`anthropics/rattle`](https://github.com/anthropics/rattle) (Apache-2.0, baseline commit `3237c149`).
 
