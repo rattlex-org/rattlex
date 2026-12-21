@@ -100,6 +100,12 @@ jobs:
             --show rattlex_core.SafeTensors.tensor_elem_in_bounds \
             --show rattlex_core.SafeTensors.disjoint_rel_implies_disjoint_mmap \
             --show rattlex_core.SafeTensors.readonly_mmap_preserves_view \
+            --show rattlex_core.QuantMath.standard_ml_formats_exact \
+            --show rattlex_core.QuantMath.bf16_trunc_preserves_sign_and_exp \
+            --show rattlex_core.QuantMath.vnni_quad_mac_bound \
+            --show rattlex_core.QuantMath.vnni_i32_no_overflow \
+            --show rattlex_core.QuantMath.quant_dot_error_step \
+            --show rattlex_core.QuantMath.dequant_roundtrip_error_half_step \
             "${CACHE_DIR}"
 
   gate-3-differential-fuzzing:
@@ -124,3 +130,8 @@ jobs:
         run: |
           gcc -O2 -Wall -Wextra -Werror verified_libs/safetensors/test_safetensors_mmap.c -o /tmp/test_safetensors_mmap
           /tmp/test_safetensors_mmap
+
+      - name: Run P3-01 + P3-02 low-precision & x86-64 SIMD/VNNI differential suite
+        run: |
+          gcc -O2 -Wall -Wextra -Werror verified_libs/quant_kernels/test_quant_vnni_diff.c -o /tmp/test_quant_vnni_diff
+          /tmp/test_quant_vnni_diff

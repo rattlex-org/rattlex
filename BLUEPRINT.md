@@ -106,8 +106,8 @@ flowchart LR
 
 | 任务 ID | 任务名称 | 前置依赖 | 当前状态 | 目标等级 | 核心参考设计 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `P3-01` | 参数化 `f16`/`bf16`/`fp8` 浮点模型与误差上界契约 | `P0-03` | `Planned` | Tier 1 $\rightarrow$ Tier 2 | `Flocq` + `Gappa`/`VCFloat` |
-| `P3-02` | `x86-model` AVX-512/VNNI (`vpdpbusd`) 扩充 + Intel XED 真机差分测试 | `P0-03` | `Planned` | Tier 2 | `Sail` + `Intel XED` |
+| `P3-01` | 参数化 `f16`/`bf16`/`fp8` 浮点模型与误差上界契约 | `P0-03` | `In Progress (Gate 2+3)` | Tier 1 $\rightarrow$ Tier 2 | [QuantMath.antt](./verified_libs/rattlex_core/src/QuantMath.antt)（`Flocq` 启发） |
+| `P3-02` | `x86-model` AVX-512/VNNI (`vpdpbusd`) 扩充 + 真机差分测试 | `P0-03` | `In Progress (Gate 2+3)` | Tier 2 | [QuantMath.antt](./verified_libs/rattlex_core/src/QuantMath.antt) · [test_quant_vnni_diff.c](./verified_libs/quant_kernels/test_quant_vnni_diff.c) |
 | `P3-03` | 逐次翻译验证管线 + PyTorch 可调用量化 GEMM 微内核 | `P3-01`, `P3-02`, `P1-02` | `Planned` | Tier 2 | `CompCert`/`Alive2` + `Jasmin`/`HACL*` |
 
 ### Phase 4：双核交叉验证与生产级 TCB 审计（目标 `v1.0`）

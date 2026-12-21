@@ -1,0 +1,99 @@
+-- Copyright 2026 The RattleX Contributors
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+-- P3-01 + P3-02: Parameterized Low-Precision Float Formats (FP16/BF16/FP8),
+-- VNNI `vpdpbusd` Accumulator Overflow-Freedom (up to 65,536 dims), and
+-- Universal Quantization Error-Bound Proofs (AnTT).
+-- Target-independent per RFC-0001. Zero custom axioms.
+
+from Prim.Native.Nat use zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from native.Bits use test_bit, test_bit-div-two-pow
+from native.Nat use div-add-mod, div-div-eq-div-mul, mod-lt, mul-le-mul
+from std.Path use ap, refl, ◌≡◌
+
+-- ---- 1. Parameterized IEEE-like Float Formats (Flocq-inspired) ----
+
+pub record FloatFormat : Type 0 where
+  pub exp_bits : ℕ
+  pub sig_bits : ℕ
+  pub exp_pos : 0 < exp_bits
+  pub sig_pos : 0 < sig_bits
+
+abbrev pub total_bits : FloatFormat → ℕ
+total_bits f = 1 + f.exp_bits + f.sig_bits
+
+abbrev pub exp_bias : FloatFormat → ℕ
+exp_bias f = 2 ^ (f.exp_bits - 1) - 1
+
+abbrev pub FP32 : FloatFormat
+FP32 = record { exp_bits = 8; sig_bits = 23; exp_pos = omega; sig_pos = omega }
+
+abbrev pub FP16 : FloatFormat
+FP16 = record { exp_bits = 5; sig_bits = 10; exp_pos = omega; sig_pos = omega }
+
+abbrev pub BF16 : FloatFormat
+BF16 = record { exp_bits = 8; sig_bits = 7; exp_pos = omega; sig_pos = omega }
+
+abbrev pub FP8_E4M3 : FloatFormat
+FP8_E4M3 = record { exp_bits = 4; sig_bits = 3; exp_pos = omega; sig_pos = omega }
+
+abbrev pub FP8_E5M2 : FloatFormat
+FP8_E5M2 = record { exp_bits = 5; sig_bits = 2; exp_pos = omega; sig_pos = omega }
+
+-- Theorem 1: Standard ML low-precision formats have exact bit widths and BF16 shares FP32's bias.
+pub standard_ml_formats_exact :
+    (total_bits FP32 ≡ 32)
+    × (total_bits FP16 ≡ 16)
+    × (total_bits BF16 ≡ 16)
+    × (total_bits FP8_E4M3 ≡ 8)
+    × (total_bits FP8_E5M2 ≡ 8)
+    × (exp_bias BF16 ≡ exp_bias FP32)
+standard_ml_formats_exact = (refl, refl, refl, refl, refl, refl)
+
+abbrev pub bf16_trunc : ℕ → ℕ
+bf16_trunc w = w / 2 ^ 16
+
+-- Theorem 2: Truncating FP32 -> BF16 stays in 16 bits and preserves sign (bit 31 -> 15) and 8-bit exponent.
+pub bf16_trunc_preserves_sign_and_exp : (w : ℕ) → w < 2 ^ 32
+    → (bf16_trunc w < 2 ^ 16)
+      × (test_bit (bf16_trunc w) 15 ≡ test_bit w 31)
+      × ((bf16_trunc w / 2 ^ 7) % 2 ^ 8 ≡ (w / 2 ^ 23) % 2 ^ 8)
+bf16_trunc_preserves_sign_and_exp w hw =
+    let d : w / 2 ^ 16 / 2 ^ 7 ≡ w / (2 ^ 16 * 2 ^ 7) = div-div-eq-div-mul w (2 ^ 16) (2 ^ 7)
+    in (omega, test_bit-div-two-pow 16 w 15, ap (λ x. x % 2 ^ 8) d)
+
+-- ---- 2. VNNI `vpdpbusd` Accumulator Overflow-Freedom ----
+
+-- Theorem 3: A single 4-lane VNNI quad-MAC (u8 * |i8|) contributes magnitude <= 4 * 255 * 128 = 130,560.
+pub vnni_quad_mac_bound : (u0 u1 u2 u3 s0 s1 s2 s3 : ℕ)
+    → u0 < 256 → u1 < 256 → u2 < 256 → u3 < 256
+    → s0 ≤ 128 → s1 ≤ 128 → s2 ≤ 128 → s3 ≤ 128
+    → u0 * s0 + u1 * s1 + u2 * s2 + u3 * s3 ≤ 130560
+vnni_quad_mac_bound u0 u1 u2 u3 s0 s1 s2 s3 hu0 hu1 hu2 hu3 hs0 hs1 hs2 hs3 =
+    let p0 : u0 * s0 ≤ 255 * 128 = mul-le-mul omega omega
+    in let p1 : u1 * s1 ≤ 255 * 128 = mul-le-mul omega omega
+    in let p2 : u2 * s2 ≤ 255 * 128 = mul-le-mul omega omega
+    in let p3 : u3 * s3 ≤ 255 * 128 = mul-le-mul omega omega
+    in omega (p0, p1, p2, p3)
+
+-- Theorem 4: Up to 16,384 VNNI quad-MAC groups (65,536 INT8 inner dims) strictly cannot overflow i32 (< 2^31).
+pub vnni_i32_no_overflow : (k acc : ℕ) → k ≤ 16384 → acc ≤ k * 130560 → acc < 2 ^ 31
+vnni_i32_no_overflow k acc hk hacc = omega
+
+-- ---- 3. Universal Quantization Rounding & Dot-Product Error Bounds ----
+
+-- Theorem 5: Inductive step for linear error-bound contracts (|y_hat - y| <= n * eps).
+pub quant_dot_error_step : (n err_sum e eps : ℕ) → err_sum ≤ n * eps → e ≤ eps
+    → err_sum + e ≤ (n + 1) * eps
+quant_dot_error_step n err_sum e eps hsum he = omega
+
+abbrev pub quant_round : ℕ → ℕ → ℕ
+quant_round x q = ((x + q / 2) / q) * q
+
+-- Theorem 6: Universal half-step rounding error bound for ALL x : ℕ and ALL quantization steps q > 0.
+pub dequant_roundtrip_error_half_step : (x q : ℕ) → zero < q
+    → (quant_round x q ≤ x + q / 2) × (x ≤ quant_round x q + (q - q / 2))
+dequant_roundtrip_error_half_step x q hq =
+    let dm : q * ((x + q / 2) / q) + (x + q / 2) % q ≡ x + q / 2 = div-add-mod (x + q / 2) q
+    in let rem : (x + q / 2) % q < q = mod-lt (x + q / 2) hq
+    in (omega (dm, rem), omega (dm, rem))
