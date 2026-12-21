@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): fixes taken from Open Rattle, see NOTICE (P0-04)
 
 //! The prelude and the modules of native extensions.
 
@@ -129,7 +130,8 @@ pub(super) fn prelude_over(
         let text = resolve.read(module);
         // (nor is a record asked in place of a text that lies here and can't be read)
         let looked = (resolve.kept()).map_or_else(Default::default, |it| it.looked.clone());
-        let lies_here = |(project, _)| looked.a_file_of(module, project) == Some(true);
+        let lies_here =
+            |(project, _)| !matches!(looked.a_file_of(module, project), None | Some(Ok(false)));
         if text.is_err() && resolve.project().is_some_and(lies_here) {
             return Some(String::new());
         }
