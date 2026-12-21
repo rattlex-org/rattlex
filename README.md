@@ -11,88 +11,152 @@
 <p align="center">
   <a href="https://github.com/rattlex-org/rattlex/actions/workflows/proof-gate.yml"><img src="https://github.com/rattlex-org/rattlex/actions/workflows/proof-gate.yml/badge.svg" alt="Proof-Gate CI" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-blue.svg" alt="License: Apache-2.0" /></a>
-  <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/Release-v0.1--alpha-brightgreen.svg" alt="Release: v0.1-alpha" /></a>
+  <a href="https://github.com/rattlex-org/rattlex/releases/tag/v0.1-alpha"><img src="https://img.shields.io/badge/Release-v0.1--alpha-brightgreen.svg" alt="Release: v0.1-alpha" /></a>
+  <a href="https://github.com/rattlex-org/rattlex/issues"><img src="https://img.shields.io/badge/PRs-Humans%20%26%20AI%20Agents-E8792A.svg" alt="PRs Welcome: Humans & AI Agents" /></a>
 </p>
 
 <p align="center">
-  <strong>中文</strong> | <a href="./README.en.md">English</a>
+  <strong>English</strong> | <a href="./README.zh-CN.md">简体中文</a>
 </p>
 
 ---
 
-**RattleX** 是基于 Anthropic 开源研究预览项目 [`anthropics/rattle`](https://github.com/anthropics/rattle)（Apache-2.0，基线提交 `3237c149`）建立的**独立社区演进分支（Community Fork）**。
+**RattleX** is an independent, proof-gated community fork of Anthropic's open-source research preview [`anthropics/rattle`](https://github.com/anthropics/rattle) (Apache-2.0, baseline `3237c149`).
 
-我们完整继承原版 Rattle 最核心的技术突破——**类 Rust 系统编程体验 + AnTT 立方类型论证明助手 + 端到端穿透至机器码字节的形式化验证 + 原生面向 AI Agent 协作的极速反馈闭环**——并致力于将其从“封闭单进程研究预览版”推进为**可审计、支持大内存与现代量化算力、可无缝嵌入现有生态、面向多架构演进的工业级高保障系统语言**。
+We preserve Rattle's defining breakthrough—a Rust-like systems language paired with the **AnTT** cubical proof assistant and end-to-end machine-code verification—while focusing relentlessly on the hard contracts needed for **large-memory (>128 GiB), guarded Python/C FFI, zero-copy `safetensors`, and modern low-precision (`FP16`/`BF16`/`FP8` + AVX2/VNNI) compute**, governed by **cryptographic spec locks**, **dual-kernel CI proof checking**, and **5-hour \$20 AI-budget micro-tasks**.
 
----
-
-## 创立声明：为什么需要 RattleX？
-
-> 完整声明见 **[MANIFESTO.md](./MANIFESTO.md)**（[English](./MANIFESTO.en.md)）。
-
-Rattle 提出了一套极具意义的结构：面对 AI 生成代码泛滥、人工审查与传统测试难以验证的现实难题，它尝试用数学契约和机器码级证明重建底层软件的可信度。
-
-然而，原版 Rattle **缺乏持续维护、部分核心愿景尚未完成独立验证与审计、且当前适用范围过于狭隘**，说明它必须继续向前演进。与此同时，当商业公司不断收紧普通开发者接触前沿智能与模型训练基础设施的边界时，开源社区必须保有属于自己的、中立且过硬的底层工具，并用可被机器核验的工程成果证明社区自身的能力。
-
-RattleX 全部内容完全开源，公开每一条假设，以机器证明与真机测试为客观门禁。**所有人共同服务一件事，而这件事反过来为所有人提供便利。** 欢迎直接前往 [BLUEPRINT.md](./BLUEPRINT.md) 认领任务节点，或参与审计 [TRUST_LEDGER.md](./TRUST_LEDGER.md)。
+> [!NOTE]
+> **Independent Community Fork — Not Affiliated with Anthropic.**
+> All RattleX governance, proofs, runtime contracts, and CI gates are community-maintained under Apache-2.0 (+ LLVM-exception for new runtime/verified libraries). Upstream documentation is archived in [`docs/UPSTREAM_RATTLE_README.md`](./docs/UPSTREAM_RATTLE_README.md).
 
 ---
 
-## 当前状态与坦诚边界（`v0.1-alpha`）
+## Start Here
 
-我们对“已经证完什么”和“还在做什么”保持 100% 透明：
+| If you are… | Go directly to |
+| :--- | :--- |
+| **New to RattleX** | Read the [2-Minute Local Quickstart](#try-it-in-2-minutes-no-32-gib-build-server-needed) & [Capability Matrix](#verification--capability-matrix) below |
+| **Looking for a first PR (human or AI agent)** | Pick an open [`5h-ai-budget` issue](https://github.com/rattlex-org/rattlex/issues) and inspect its kit under [`tasks/`](./tasks/) (see zero-human sample [PR #1](https://github.com/rattlex-org/rattlex/pull/1)) |
+| **Driving an AI coding agent (Claude / Gemini / Codex)** | Point it at [`AGENTS.md`](./AGENTS.md) ([`CLAUDE.md`](./CLAUDE.md) auto-includes it) and [`skills/rattlex/SKILL.md`](./skills/rattlex/SKILL.md) |
+| **Auditing our trusted computing base (TCB)** | Inspect [`TRUST_LEDGER.md`](./TRUST_LEDGER.md) (`ASM-001`–`ASM-005`) and [`SPEC_LOCK.sha256`](./SPEC_LOCK.sha256) |
+| **Exploring roadmap & architecture** | Read [`NORTH_STAR.md`](./NORTH_STAR.md), [`BLUEPRINT.md`](./BLUEPRINT.md), and [`rfcs/0001-target-machine-interface.md`](./rfcs/0001-target-machine-interface.md) |
+| **Reading our founding statement** | [`MANIFESTO.en.md`](./MANIFESTO.en.md) · [`MANIFESTO.md`](./MANIFESTO.md) (中文) |
 
-| 维度 | 当前已验证落地（`v0.1-alpha` 实测全绿） | 尚未完成（下一阶段 `v0.1` / `v1.0` 目标） |
+---
+
+## Try It in 2 Minutes (No 32 GiB Build Server Needed)
+
+Full upstream `rattle/bootstrap.sh` requires a 32+ GiB Linux machine, **but you do not need one to run, verify, or contribute to RattleX**. On any standard laptop or x86-64 Linux box:
+
+```bash
+git clone https://github.com/rattlex-org/rattlex.git
+cd rattlex
+
+# 1. Gate 1 (~0.05s, Python 3 only): verify frozen SPEC_LOCK.sha256 & zero unapproved axioms / ?holes
+python3 scripts/check_assumptions.py --ledger TRUST_LEDGER.md --spec-lock SPEC_LOCK.sha256 --root . --strict-tier2
+
+# 2. Gate 3 (~2s, gcc on Linux x86-64): run real-kernel >128 GiB VMA, mmap F_SEAL_WRITE, NUMA & AVX2/VNNI suites
+gcc -O2 -Wall -Wextra -Werror runtime/arena_heap/bench/vma_128gib_stress.c -o /tmp/t_vma && /tmp/t_vma
+gcc -O2 -Wall -Wextra -Werror verified_libs/safetensors/test_safetensors_mmap.c -o /tmp/t_st && /tmp/t_st
+gcc -O2 -Wall -Wextra -Werror -mavx2 verified_libs/quant_kernels/test_quant_vnni_diff.c -o /tmp/t_vnni && /tmp/t_vnni
+gcc -O2 -Wall -Wextra -Werror models/diff_fuzz/test_numa_kernel_diff.c -o /tmp/t_numa && /tmp/t_numa
+
+# 3. Gate 2 (Rust/Cargo on Linux or macOS): check all 29 formal theorems in verified_libs/rattlex_core/
+cargo build --manifest-path antt/Cargo.toml --bin antt --bin antt-core
+antt/target/debug/antt check --project verified_libs/rattlex_core/antt-project.json
+```
+
+In CI ([`proof-gate.yml`](./.github/workflows/proof-gate.yml)), Gate 2 additionally re-verifies every theorem through **both** AnTT kernels (`antt-core --kernel both --allow-native-ext nat`: fast `judge` + Aeneas-verified `proved` kernel) in ~21 seconds using exact-hash cached binaries.
+
+---
+
+## Verification & Capability Matrix
+
+We keep our verified claims 100% honest and machine-checkable:
+
+- 🟢 **Verified in CI** — Mechanically checked on every PR & Merge Queue commit
+- 🟡 **Reference Harness Verified in CI** — Formal AnTT model proved + C/Linux x86-64 reference suite passing; `.rt` machine-code `verdict` landing next
+- 🔵 **Spec & Micro-Task Ready** — Frozen `.spec` + task kit under `tasks/`, open for Track-2 PRs
+- 🔴 **Planned** — Scheduled in [`BLUEPRINT.md`](./BLUEPRINT.md)
+
+| Pillar | Governance / AnTT Proof (Gate 1–2) | Real-Kernel / Hardware Suite (Gate 3) | `.rt` Machine-Code `verdict` |
+| :--- | :---: | :---: | :---: |
+| **Frozen Spec Lock & TCB Ledger** (`SPEC_LOCK.sha256`, `TRUST_LEDGER.md`) | 🟢 17 locked files, 0 violations | 🟢 12/12 scanner unit tests | — |
+| **Dual-Kernel AnTT Checking** (`judge` + Aeneas `proved`) | 🟢 29 zero-axiom theorems (~2s) | 🟢 Exact-hash CI binary cache | 🔵 Independent 3rd checker (`P4-01`) |
+| **>128 GiB Arena Heap** (`Bitmap64`, `SegmentAddr`, `vma_128gib_stress`) | 🟢 10 theorems (`P1-01b/c`) | 🟡 128 GiB live / 256 GiB cumul., peak 1,049 VMAs | 🔵 Integrate into `rattle/library/heap` |
+| **Guarded Python / C `.so` FFI** (`SliceGuard`, `Tainted<T>`) | 🟢 3 theorems (`P1-02a`) | 🔵 Guarded C ABI boundary (`P1-02b/c`) | 🔵 Eliminate `--unproved` infection |
+| **NUMA `SYS_mbind` Whitelist** (`NumaModel`, `ASM-003`) | 🟢 4 theorems (`P1-03a`) | 🟡 264 real `SYS_mbind` cases, 32 MiB zero-mutation | 🔵 Wire syscall whitelist into runtime |
+| **Zero-Copy Read-Only `mmap` SafeTensors** (`SafeTensors`, `ASM-002`) | 🟢 6 theorems (`P2-01/03`) | 🟡 `F_SEAL_WRITE` EPERM + 8 adversarial blocks | 🔵 Native `.rt` SafeTensors loader |
+| **Low-Precision `FP16/BF16/FP8` & AVX2/VNNI** (`QuantMath`) | 🟢 6 theorems (`P3-01/02`, symbolic bounds) | 🟡 65,536-dim `i32` overflow-free + 1k AVX2/VNNI diff | 🔴 Compiler intrinsic lowering |
+| **Multi-Architecture Target Interface** (`RFC-0001`: ARM64 / GPU) | 🔵 Contract drafted in `rfcs/0001` | 🔴 Planned (v2.0) | 🔴 Planned (v2.0) |
+
+---
+
+## Good Places to Help (5-Hour \$20 AI-Budget Micro-Tasks)
+
+Every task under [`tasks/`](./tasks/) is intentionally sliced to fit inside a **single 5-hour \$20 AI subscription session** ($\le$ 1,500 LOC context, 50–250 LOC output, < 5s local verification).
+
+**Track-2 PRs** (implementations, AnTT proofs, tests that do not alter `SPEC_LOCK.sha256` / `CODEOWNERS` files) require **zero manual maintainer approval**—once DCO + Gates 1–3 turn green, GitHub's Merge Queue merges them automatically (see live sample [PR #1](https://github.com/rattlex-org/rattlex/pull/1)).
+
+| Focus Area | Needs 32 GiB Rattle Build? | Entry Point |
+| :--- | :---: | :--- |
+| **Arena Heap Core & Integration (`P1-01`)** | No (C + AnTT) | [`tasks/P1-01-arena-heap/`](./tasks/P1-01-arena-heap/) · [Open Issues](https://github.com/rattlex-org/rattlex/issues) |
+| **Guarded FFI & Taint Wrapper (`P1-02`)** | No (C + AnTT) | [`tasks/P1-02-ffi-guard/`](./tasks/P1-02-ffi-guard/) · [Open Issues](https://github.com/rattlex-org/rattlex/issues) |
+| **NUMA Differential & Model Proofs (`P1-03`)** | No (C + AnTT) | [`tasks/P1-03-numa-hints/`](./tasks/P1-03-numa-hints/) · [Open Issues](https://github.com/rattlex-org/rattlex/issues) |
+| **AnTT Formal Proofs & Zero-Axiom Lemmas** | No (`cargo build -p antt`) | [`verified_libs/rattlex_core/`](./verified_libs/rattlex_core/) |
+| **Reproducible Full Compiler Bootstrap (`rattle/`)** | Yes (32+ GiB Linux) | [`BLUEPRINT.md`](./BLUEPRINT.md) · [`rattle/bootstrap.sh`](./rattle/bootstrap.sh) |
+
+> [!TIP]
+> **Fork PR Checklist**:
+> 1. Sign commits with DCO (`git commit -s`).
+> 2. When opening a PR from your fork on GitHub, ensure the **base repository** is **`rattlex-org/rattlex` (`main`)**—not upstream `anthropics/rattle`.
+> 3. Track-1 edits (`.spec`, `TRUST_LEDGER.md`, `SPEC_LOCK.sha256`, `models/`, `prover/`) require an RFC under [`rfcs/`](./rfcs/) and core maintainer sign-off.
+
+---
+
+## Verified Core Modules (`verified_libs/rattlex_core/`, 29 Zero-Axiom Theorems)
+
+Every theorem below is checked on every PR by **both** `antt/kernels/judge` and `antt/kernels/proved`:
+
+1. **[`Bitmap64.antt`](./verified_libs/rattlex_core/src/Bitmap64.antt)** (`P1-01b`, 7 theorems): 64-slot slab bitmap disjointness, `u64` bound preservation, and `alloc`/`free` exact round-trip identity.
+2. **[`SegmentAddr.antt`](./verified_libs/rattlex_core/src/SegmentAddr.antt)** (`P1-01c`, 3 theorems): Aligned segment virtual-address bounds, zero `u64` wraparound, and pairwise disjoint byte intervals.
+3. **[`SliceGuard.antt`](./verified_libs/rattlex_core/src/SliceGuard.antt)** (`P1-02a`, 3 theorems): Tainted FFI slice bounds, zero wraparound, element indexing safety, and disjointness symmetry.
+4. **[`NumaModel.antt`](./verified_libs/rattlex_core/src/NumaModel.antt)** (`P1-03a`, 4 theorems): Whitelisted Linux `mbind` transition model proving strict virtual-memory identity across all outcomes (`ASM-003`).
+5. **[`SafeTensors.antt`](./verified_libs/rattlex_core/src/SafeTensors.antt)** (`P2-01` + `P2-03`, 6 theorems): 100 MB header DoS cap, zero-copy read-only `mmap` bounds, non-overlapping relative offsets implying disjoint virtual-address intervals, and read-only view invariance (`ASM-002`).
+6. **[`QuantMath.antt`](./verified_libs/rattlex_core/src/QuantMath.antt)** (`P3-01` + `P3-02`, 6 theorems): Parameterized `FP32`/`FP16`/`BF16`/`FP8` formats, bit-exact `FP32 -> BF16` sign & exponent preservation, VNNI `vpdpbusd` quad-MAC bound, strict `i32` overflow-freedom up to 65,536 inner dimensions, linear dot-product error induction, and universal symbolic half-step quantization error bounds for all $x \in \mathbb{N}, q > 0$.
+
+---
+
+## Why RattleX? & How It Differs from Upstream
+
+> Read the full founding statement in **[MANIFESTO.en.md](./MANIFESTO.en.md)** ([中文](./MANIFESTO.md)).
+
+Upstream `anthropics/rattle` demonstrated that machine-checked proofs down to machine-code bytes can anchor AI-generated systems software—yet explicitly left the snapshot unmaintained, partially unaudited, and constrained by ~64 GiB VMA fragmentation, all-or-nothing `--unproved` FFI loss, and missing read-only `mmap`/low-precision/VNNI primitives.
+
+| Dimension | Upstream `anthropics/rattle` | **RattleX** |
 | :--- | :--- | :--- |
-| **自动化门禁与协作** | **Gate 1**（17 份冻结契约 `SPEC_LOCK.sha256` + 公理/AnTT 洞扫描，15s）、**DCO**、`CODEOWNERS` 与 **Merge Queue**（已通过零人工样板 [PR #1](https://github.com/rattlex-org/rattlex/pull/1) 实战验证） | 招募外部核心维护者后撤销 Phase 0 管理员应急绕过通道 |
-| **AnTT 双核数学证明** | **Gate 2** 已在 CI 中启用 **`antt-core --kernel both`**（快核 `judge` + Aeneas 验证慢核 `proved`），**2 秒内**完成 **6 大模块 29 条零公理定理**（`Bitmap64`、`SegmentAddr`、`SliceGuard`、`NumaModel`、`SafeTensors`、`QuantMath`） | 补齐完全独立外部语言重写的第三校验内核（`P4-01`） |
-| **真机内核与硬件验证** | **Gate 3** 已跑通 **4 套真机 Linux/x86-64 测试**（17s）：264 组 `SYS_mbind` 差分、128 GiB 活跃 / 256 GiB 累计 VMA 压测（峰值 1,049 VMA）、只读 `mmap` + `F_SEAL_WRITE` + 8 大畸形 `safetensors` 攻击拦截、65,536 维 `i32` 零溢出与 1,000 组 AVX2/VNNI 差分 | 当前真机基准为独立 C 参比实现；待完成 32 GiB 云节点上的 `rattle/bootstrap.sh` 可复现构建后，将把改造合入 `.rt` 源码并产出端到端 **x86-64 机器码 `verdict`** |
+| **Governance & Collaboration** | Unmaintained research snapshot; PRs closed | Community-governed, cryptographic `SPEC_LOCK`, dual-track Proof-Gated CI & Merge Queue |
+| **Trust & FFI Model** | Closed island (crossing FFI triggers `--unproved`) | **Tiered Trust (`Verified Core + Guarded Boundary`)**: `Tainted<T>` + verified `.so` guards |
+| **Memory & Modern Compute** | ~64 GiB VMA limit; no safe `mmap`/FP8/VNNI | >128 GiB Arena segments, zero-copy read-only `mmap`, `O_DIRECT`, `FP16`/`BF16`/`FP8` & VNNI |
+| **Verification Assurance** | Single-kernel check; x86-64 Linux only | Dual-kernel (`judge` + Aeneas `proved`) CI + real-kernel diff suites + `RFC-0001` target interface |
+
+**Everyone contributes to one shared foundation; that foundation serves everyone in return.**
 
 ---
 
-## 与原版 Rattle 的关系与核心区别
+## Repository Map & Key Documents
 
-RattleX 明确承认继承自 `anthropics/rattle`，但与原版存在四个本质定位差异：
-
-| 维度 | 原版 `anthropics/rattle` | `RattleX` |
-| :--- | :--- | :--- |
-| **维护与协作状态** | 官方声明不维护、不接受 PR、未审计 | 社区持续维护、全开源治理、双轨 Proof-Gated CI 协作 |
-| **信任与边界模型** | 全有或全无的封闭孤岛（跨 FFI 即 `--unproved`） | **分层信任（Verified Core + Guarded Boundary）**：污点类型 + 自动守卫 `.so` |
-| **大内存与现代算力** | 受限于约 64 GiB VMA 碎片、缺只读 `mmap`/低精度/VNNI | Arena 属性分区段池、只读 `mmap`、`O_DIRECT`、参数化 `f16`/`bf16`/`fp8` 与 VNNI 量化核 |
-| **公信力与多架构** | 单内核验证、硬绑定 x86-64 Linux | 双核交叉验签 + 真机差分模糊测试 + `RFC-0001` 预留多 CPU / GPU 目标机器抽象 |
+- [`verified_libs/`](./verified_libs/) — Dual-kernel AnTT formal modules (`rattlex_core`), SafeTensors `mmap`, and quantization/VNNI suites
+- [`runtime/`](./runtime/) — Large-memory Arena heap (`arena_heap/`) and LLVM-exception runtime code
+- [`tasks/`](./tasks/) — Self-contained 5-hour \$20 AI-budget micro-task kits (`NorthStar.spec`, `SPEC.spec`, `CONTEXT.md`, `verify_task.sh`)
+- [`models/`](./models/) — Syscall transition models & real-kernel differential fuzz harnesses
+- [`rattle/`](./rattle/), [`antt/`](./antt/), [`x86-model/`](./x86-model/) — Upstream compiler, cubical proof assistant, and formal x86-64 model
+- Governance & Docs: [`NORTH_STAR.md`](./NORTH_STAR.md) · [`BLUEPRINT.md`](./BLUEPRINT.md) · [`TRUST_LEDGER.md`](./TRUST_LEDGER.md) · [`CONTRIBUTING.md`](./CONTRIBUTING.md) · [`docs/TASK_SLICING_GUIDE.md`](./docs/TASK_SLICING_GUIDE.md) · [`SECURITY.md`](./SECURITY.md) · [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md) · [`CHANGELOG.md`](./CHANGELOG.md)
 
 ---
 
-## 核心治理与蓝图文档
+## License & Attribution
 
-本项目采用**“以终为始 + 蓝图依赖图（Blueprint DAG）+ 机器证明门禁”**推进，所有设计与进度完全透明：
-
-- **[MANIFESTO.md](./MANIFESTO.md)** / **[MANIFESTO.en.md](./MANIFESTO.en.md)**：RattleX 创立声明与开源精神宣言（中英双语）。
-- **[docs/UPSTREAM_RATTLE_README.md](./docs/UPSTREAM_RATTLE_README.md)**：上游原版 `anthropics/rattle` 说明文档归档（源码位于 [`rattle/`](./rattle/)、[`antt/`](./antt/)、[`x86-model/`](./x86-model/)）。
-- **[NORTH_STAR.md](./NORTH_STAR.md)**：v1.0 与 v2.0 的最终改进目标、量化验收标准（`NS-1` / `NS-2` / `NS-3`）与明确的 Non-Goals。
-- **[BLUEPRINT.md](./BLUEPRINT.md)**：Verification Tiers（分级验证机制）、难题依赖图、Phase 0–Phase 5 阶段拆解及原子任务认领表。
-- **[docs/TASK_SLICING_GUIDE.md](./docs/TASK_SLICING_GUIDE.md)**：5 小时 \$20 AI 套餐微任务切分标准、零探索启动包规范与协议兼容起步库清单（Phase 1 全部 9 个切片位于 [`tasks/`](./tasks/)）。
-- **[TRUST_LEDGER.md](./TRUST_LEDGER.md)** & **[SPEC_LOCK.sha256](./SPEC_LOCK.sha256)**：公开可信计算基（TCB）清单、所有显式外部假设（`ASM-*`）与防篡改冻结契约哈希锁。
-- **[CONTRIBUTING.md](./CONTRIBUTING.md)**：Spec RFC 与 Proof PR 双轨审批制度、DCO 要求、四道 CI 证明门禁与 AI Agent 协作规范。
-- **[rfcs/0001-target-machine-interface.md](./rfcs/0001-target-machine-interface.md)**：从 Phase 0 开始预留的跨机器抽象层设计，防止 v1.0 形成架构债。
-- **[skills/rattlex/SKILL.md](./skills/rattlex/SKILL.md)**：面向 AI Coding Agents（Claude / Gemini / Codex 等）的 RattleX 蓝图节点开发与证明约束指引。
-
----
-
-## 快速参与（人类贡献者 & AI Agent）
-
-1. 查看 [BLUEPRINT.md](./BLUEPRINT.md) 或 GitHub Issues 中标有 `5h-ai-budget` 的微任务（参考首个零人工合并样板 [PR #1](https://github.com/rattlex-org/rattlex/pull/1)）。
-2. 阅读 [CONTRIBUTING.md](./CONTRIBUTING.md) 与 [skills/rattlex/SKILL.md](./skills/rattlex/SKILL.md)。
-3. 本地运行证明、冻结契约哈希锁与假设门禁检查：
-   ```bash
-   python3 scripts/check_assumptions.py --ledger TRUST_LEDGER.md --spec-lock SPEC_LOCK.sha256 --root .
-   ```
-4. 提交带 DCO 签名（`git commit -s`）的 PR（**请确认 Base repository 指向 `rattlex-org/rattlex` 的 `main`**），通过全部自动化门禁后由 Merge Queue 自动合入。
-
----
-
-## 开源协议与声明
-
-- 本仓库主体遵循 **[Apache License 2.0](./LICENSE)**。
-- 静态链接进用户目标二进制文件的 RattleX 新增运行时与验证库组件（`runtime/`、`verified_libs/`）额外附加 **[LLVM Exception](./runtime/LLVM-EXCEPTION.txt)**（即 `Apache-2.0 WITH LLVM-exception`），确保用户编译出的闭源商业软件或 GPLv2 项目均无链接冲突。
-- 上游版权归属、第三方声明与独立分支免责声明详见 [NOTICE](./NOTICE)。
+- Main repository: **[Apache License 2.0](./LICENSE)**.
+- Newly authored runtime & verified libraries (`runtime/`, `verified_libs/`): **`Apache-2.0 WITH LLVM-exception`** ([`runtime/LLVM-EXCEPTION.txt`](./runtime/LLVM-EXCEPTION.txt)) so downstream binaries—proprietary or GPLv2—link without license conflict.
+- Upstream copyright notices, third-party attributions, and non-affiliation disclaimer: **[`NOTICE`](./NOTICE)**.

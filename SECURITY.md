@@ -1,0 +1,35 @@
+# Security Policy
+
+## Scope
+
+RattleX treats both **conventional security vulnerabilities** and **formal-verification soundness defects** as high-priority security issues, including:
+
+1. **Proof-Kernel or Spec-Gate Soundness Bugs** — Any way to produce a passing Gate 1 / Gate 2 check (`antt`, `antt-core --kernel both`, or `scripts/check_assumptions.py`) while sneaking in an unapproved axiom, `?hole`, unchecked `SPEC_LOCK.sha256` bypass, or unsound proof term.
+2. **Memory & FFI Boundary Violations** — Out-of-bounds access, integer wraparound, `Tainted<T>` bypass, or write-seal (`F_SEAL_WRITE`) circumvention in `runtime/` or `verified_libs/`.
+3. **Syscall / Sandbox / Upstream Compiler Vulnerabilities** — Unmodeled side effects in whitelisted syscalls (`TRUST_LEDGER.md` `ASM-*` assumptions) or memory corruption in compiler/runtime code.
+
+## Supported Versions
+
+| Version | Supported |
+| :--- | :---: |
+| `main` / `v0.1-alpha` | Yes |
+| Upstream `anthropics/rattle` (`3237c149`) | Report upstream issues directly to upstream maintainers |
+
+## Reporting a Vulnerability
+
+**Please do not open a public GitHub issue for an undisclosed security or soundness vulnerability.**
+
+Instead, use **GitHub Private Vulnerability Reporting** on this repository:
+
+- Go to **Security -> Advisories -> Report a vulnerability**:
+  https://github.com/rattlex-org/rattlex/security/advisories/new
+
+Please include:
+- A minimal reproducer (`.antt`, `.rt`, `.c`, or CI bypass input),
+- Which gate or assumption (`ASM-*`) is violated,
+- Expected vs. observed behavior.
+
+## Response & Disclosure Process
+
+- We aim to acknowledge reports within **72 hours** and provide an initial triage assessment within **7 days**.
+- Confirmed soundness or TCB defects are tracked explicitly in [`TRUST_LEDGER.md`](./TRUST_LEDGER.md) once patched, with full credit to the reporter unless anonymity is requested.
