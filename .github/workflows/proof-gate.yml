@@ -82,12 +82,23 @@ jobs:
           ./antt/target/debug/antt-core \
             --kernel both \
             --allow-native-ext nat \
+            --show rattlex_core.Bitmap64.set_slot_marks_live \
+            --show rattlex_core.Bitmap64.set_slot_preserves_other \
+            --show rattlex_core.Bitmap64.clear_slot_marks_free \
+            --show rattlex_core.Bitmap64.clear_slot_preserves_other \
+            --show rattlex_core.Bitmap64.alloc_fresh_disjoint \
+            --show rattlex_core.Bitmap64.set_slot_in_u64_bound \
+            --show rattlex_core.Bitmap64.alloc_free_roundtrip \
             --show rattlex_core.SegmentAddr.slot_ptr_in_bounds \
             --show rattlex_core.SegmentAddr.slot_ptr_no_overflow \
             --show rattlex_core.SegmentAddr.distinct_slots_disjoint \
             --show rattlex_core.SliceGuard.slice_no_wrap \
             --show rattlex_core.SliceGuard.slice_elem_in_bounds \
             --show rattlex_core.SliceGuard.disjoint_sym \
+            --show rattlex_core.NumaModel.numa_hint_preserves_memory \
+            --show rattlex_core.NumaModel.invalid_range_rejected \
+            --show rattlex_core.NumaModel.zero_mask_rejected \
+            --show rattlex_core.NumaModel.valid_hint_forwards_host \
             "${CACHE_DIR}"
 
   gate-3-differential-fuzzing:

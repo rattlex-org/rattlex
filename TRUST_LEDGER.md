@@ -41,9 +41,11 @@
 | 蓝图节点 | 模块路径 | 当前等级 | 活跃 `ASM-005` 计数 | 上次真机差分测试 |
 | :--- | :--- | :--- | :--- | :--- |
 | `P0-01` | `rattle/examples/zlib/`（上游基线） | `Baseline` | `0` | 上游已验证 AVX-512 汇编 |
-| `P1-01c` | `verified_libs/rattlex_core/src/SegmentAddr.antt` | `Tier 1 (AnTT 双核)` | `0` | Gate 2 CI (`antt-core --kernel both`) |
-| `P1-02a` | `verified_libs/rattlex_core/src/SliceGuard.antt` | `Tier 1 (AnTT 双核)` | `0` | Gate 2 CI (`antt-core --kernel both`) |
+| `P1-01b` | `verified_libs/rattlex_core/src/Bitmap64.antt` | `Tier 1 (AnTT 双核 · 7 定理)` | `0` | Gate 2 CI (`antt-core --kernel both`) |
+| `P1-01c` | `verified_libs/rattlex_core/src/SegmentAddr.antt` | `Tier 1 (AnTT 双核 · 3 定理)` | `0` | Gate 2 CI (`antt-core --kernel both`) |
+| `P1-02a` | `verified_libs/rattlex_core/src/SliceGuard.antt` | `Tier 1 (AnTT 双核 · 3 定理)` | `0` | Gate 2 CI (`antt-core --kernel both`) |
+| `P1-03a` | `verified_libs/rattlex_core/src/NumaModel.antt` | `Tier 1 (AnTT 双核 · 4 定理)` | `0` | Gate 2 CI (`antt-core --kernel both`) |
 | `P1-01d` | `rattle/library/heap/src/alloc.rt`（64 GiB 修复） | `In Design` | `0` | 待建 >128 GiB VMA 压测 |
-| `P1-03` | `models/linux_syscalls/numa` | `Not Started` | `0` | 待建立 |
+| `P1-03b` | `models/diff_fuzz/numa`（真机内核差分） | `Open` | `0` | 待接入 Gate 3 |
 | `P2-03` | `verified_libs/safetensors/` | `Planned` | `0` | 待建立 |
 | `P3-03` | `verified_libs/quant_kernels/` | `Planned` | `0` | 待建立 |

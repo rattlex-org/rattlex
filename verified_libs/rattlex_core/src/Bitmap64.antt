@@ -1,0 +1,83 @@
+-- Copyright 2026 The RattleX Contributors
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+-- P1-01b: Pure 64-Slot Slab Bitmap Allocator Proofs (AnTT).
+-- Target-independent per RFC-0001. Zero custom axioms.
+
+from Prim.Native.Nat use bit_and, bit_or, ℕ, ◌<◌, ◌^◌, ◌≤◌
+from native.Bits use
+    bit_not, bit_or-lt-two-pow, digit_laws, eq_of_test_bit-eq, test_bit, test_bit_of_lt-two-pow,
+    two-pow-lt-two-pow
+from std.Bool use Bool, false, true
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Path use ap, sym, ◌∙◌, ◌≡◌
+
+abbrev pub U64_BOUND : ℕ
+U64_BOUND = 2 ^ 64
+
+abbrev pub is_live : ℕ → ℕ → Bool
+is_live bm idx = test_bit bm idx
+
+abbrev pub set_slot : ℕ → ℕ → ℕ
+set_slot bm idx = bit_or bm (2 ^ idx)
+
+abbrev pub clear_slot : ℕ → ℕ → ℕ
+clear_slot bm idx = bit_and bm (bit_not 64 (2 ^ idx))
+
+-- 1. Setting a slot marks that slot live.
+pub set_slot_marks_live : (bm idx : ℕ) → is_live (set_slot bm idx) idx ≡ true
+set_slot_marks_live bm idx = simp digit_laws grind_qf
+
+-- 2. Setting slot `idx` leaves every other slot `j != idx` untouched.
+pub set_slot_preserves_other : (bm idx j : ℕ) → j ≢ idx → is_live (set_slot bm idx) j ≡ is_live bm j
+set_slot_preserves_other bm idx j hneq = simp digit_laws grind_qf
+
+-- 3. Clearing a valid slot `idx < 64` marks that slot free.
+pub clear_slot_marks_free : (bm idx : ℕ) → idx < 64 → is_live (clear_slot bm idx) idx ≡ false
+clear_slot_marks_free bm idx h = simp digit_laws grind_qf
+
+-- 4. Clearing slot `idx` leaves every other valid slot `j < 64, j != idx` untouched.
+pub clear_slot_preserves_other : (bm idx j : ℕ) → j < 64 → j ≢ idx
+    → is_live (clear_slot bm idx) j ≡ is_live bm j
+clear_slot_preserves_other bm idx j hj hneq = simp digit_laws grind_qf
+
+-- 5. Any freshly chosen free slot `idx` is strictly distinct from every currently live slot `j`.
+pub alloc_fresh_disjoint : (bm idx j : ℕ) → is_live bm idx ≡ false → is_live bm j ≡ true → j ≢ idx
+alloc_fresh_disjoint bm idx j hfree hlive eq =
+    let clash : true ≡ false = sym hlive ∙ ap (test_bit bm) eq ∙ hfree
+    in cc
+
+-- 6. Setting a valid slot `idx < 64` preserves the 64-bit word bound (`< 2^64`).
+pub set_slot_in_u64_bound : (bm idx : ℕ) → bm < U64_BOUND → idx < 64 → set_slot bm idx < U64_BOUND
+set_slot_in_u64_bound bm idx hbm hidx =
+    bit_or-lt-two-pow 64 bm (2 ^ idx) hbm (two-pow-lt-two-pow idx 64 hidx)
+
+-- 7. Round-trip: allocating a free slot `idx < 64` and freeing it restores the exact bitmap.
+pub alloc_free_roundtrip : (bm idx : ℕ) → bm < U64_BOUND → idx < 64 → is_live bm idx ≡ false
+    → clear_slot (set_slot bm idx) idx ≡ bm
+alloc_free_roundtrip bm idx hbm hidx hfree =
+    eq_of_test_bit-eq _ _ λ i.
+      let hi64 : (i < 64) ⊎ (64 ≤ i) = omega
+      in elim hi64
+        [ inl lt64 ↦
+            let cmp : (i < idx) ⊎ (idx ≤ i) = omega
+            in elim cmp
+              [ inl lt_idx ↦
+                  clear_slot_preserves_other (set_slot bm idx) idx i lt64 omega
+                  ∙ set_slot_preserves_other bm idx i omega
+              | inr ge_idx ↦
+                  let cmp2 : (idx < i) ⊎ (i ≤ idx) = omega
+                  in elim cmp2
+                    [ inl gt_idx ↦
+                        clear_slot_preserves_other (set_slot bm idx) idx i lt64 omega
+                        ∙ set_slot_preserves_other bm idx i omega
+                    | inr le_idx ↦
+                        let eq : i ≡ idx = omega
+                        in rw eq (clear_slot_marks_free (set_slot bm idx) idx hidx ∙ sym hfree)
+                    ]
+              ]
+        | inr ge64 ↦
+            let lhs : is_live (clear_slot (set_slot bm idx) idx) i ≡ false = simp digit_laws grind_qf
+            in let rhs : is_live bm i ≡ false = test_bit_of_lt-two-pow 64 bm i hbm ge64
+            in lhs ∙ sym rhs
+        ]

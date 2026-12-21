@@ -4,5 +4,7 @@
 -- RattleX Verified Core Proofs (AnTT, zero custom axioms).
 -- Checked in Gate 2 CI by both `antt/kernels/judge` and Aeneas-verified `antt/kernels/proved`.
 
+pub mod Bitmap64
+pub mod NumaModel
 pub mod SegmentAddr
 pub mod SliceGuard

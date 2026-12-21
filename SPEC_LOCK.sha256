@@ -3,9 +3,9 @@
 #   python3 scripts/check_assumptions.py --update-spec-lock SPEC_LOCK.sha256 --root .
 
 e55bb8fe350a6e0850c5a1c6ef2511c26c307aef54175ac475f21b22ee2143bc  .github/CODEOWNERS
-96ce5c4c20eb8f5d11f807575ad3c2af8a26af4f2ac3c24f15d1640e19b03ff9  .github/workflows/proof-gate.yml
+c8cc974bf096f844beec0aebc36a9f26ebe0dc985e601f177b366e474944880d  .github/workflows/proof-gate.yml
 c906c2d403ac9d5676a29ad07c4ce02ccd290ee803640dbc9dbd991a3a34fa6f  NORTH_STAR.md
-5ca213fa80963a6cafe6f223566a6e905e3f3f1db6a86dac0746426c8a1c7cac  TRUST_LEDGER.md
+cc5a0fdd6ae2bbcd9deb211dd653d0f0b148623d74834fc0b7db5df92901c23d  TRUST_LEDGER.md
 ae904a7896a0868d01c095d6b7e71db59b74da5642eb058ea17639560e2ae5b2  scripts/check_assumptions.py
 a8c060ad0c161c6c77302d17522d84b312c03a0632ae397010b0706684f5d897  tasks/P1-01-arena-heap/NorthStar.spec
 de071db9bf1b6402d19273edb64832416a80a6b6ed24b5d67aa8c1d4ed805cdb  tasks/P1-01-arena-heap/P1-01a-bitmap-core/SPEC.spec
