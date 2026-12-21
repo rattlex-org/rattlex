@@ -70,10 +70,10 @@ pub vnni_quad_mac_bound : (u0 u1 u2 u3 s0 s1 s2 s3 : ℕ)
     → s0 ≤ 128 → s1 ≤ 128 → s2 ≤ 128 → s3 ≤ 128
     → u0 * s0 + u1 * s1 + u2 * s2 + u3 * s3 ≤ 130560
 vnni_quad_mac_bound u0 u1 u2 u3 s0 s1 s2 s3 hu0 hu1 hu2 hu3 hs0 hs1 hs2 hs3 =
-    let p0 : u0 * s0 ≤ 255 * 128 = mul-le-mul omega omega
-    in let p1 : u1 * s1 ≤ 255 * 128 = mul-le-mul omega omega
-    in let p2 : u2 * s2 ≤ 255 * 128 = mul-le-mul omega omega
-    in let p3 : u3 * s3 ≤ 255 * 128 = mul-le-mul omega omega
+    let p0 : u0 * s0 ≤ 255 * 128 = mul-le-mul {n₁ = u0} {m₁ = s0} {n₂ = 255} {m₂ = 128} omega omega
+    in let p1 : u1 * s1 ≤ 255 * 128 = mul-le-mul {n₁ = u1} {m₁ = s1} {n₂ = 255} {m₂ = 128} omega omega
+    in let p2 : u2 * s2 ≤ 255 * 128 = mul-le-mul {n₁ = u2} {m₁ = s2} {n₂ = 255} {m₂ = 128} omega omega
+    in let p3 : u3 * s3 ≤ 255 * 128 = mul-le-mul {n₁ = u3} {m₁ = s3} {n₂ = 255} {m₂ = 128} omega omega
     in omega (p0, p1, p2, p3)
 
 -- Theorem 4: Up to 16,384 VNNI quad-MAC groups (65,536 INT8 inner dims) strictly cannot overflow i32 (< 2^31).
