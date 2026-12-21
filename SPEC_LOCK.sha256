@@ -3,7 +3,7 @@
 #   python3 scripts/check_assumptions.py --update-spec-lock SPEC_LOCK.sha256 --root .
 
 e55bb8fe350a6e0850c5a1c6ef2511c26c307aef54175ac475f21b22ee2143bc  .github/CODEOWNERS
-c8cc974bf096f844beec0aebc36a9f26ebe0dc985e601f177b366e474944880d  .github/workflows/proof-gate.yml
+c1df5df6280850b4145250c934fb651b1f40d4bd5e8dd5f2d78c25e9cef1e9b5  .github/workflows/proof-gate.yml
 c906c2d403ac9d5676a29ad07c4ce02ccd290ee803640dbc9dbd991a3a34fa6f  NORTH_STAR.md
 cc5a0fdd6ae2bbcd9deb211dd653d0f0b148623d74834fc0b7db5df92901c23d  TRUST_LEDGER.md
 ae904a7896a0868d01c095d6b7e71db59b74da5642eb058ea17639560e2ae5b2  scripts/check_assumptions.py

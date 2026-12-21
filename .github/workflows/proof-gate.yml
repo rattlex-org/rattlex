@@ -45,34 +45,29 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Rust toolchain pinned by antt/rust-toolchain.toml
+      - name: Restore exact-hash AnTT binaries (no stale fallback)
+        id: antt-bin-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            antt/target/debug/antt
+            antt/target/debug/antt-core
+          key: antt-bins-${{ runner.os }}-${{ hashFiles('antt/Cargo.toml', 'antt/Cargo.lock', 'antt/rust-toolchain.toml', 'antt/crates/**', 'antt/kernels/**') }}
+
+      - name: Install Rust toolchain and build antt + antt-core (cache miss only)
+        if: steps.antt-bin-cache.outputs.cache-hit != 'true'
+        env:
+          CARGO_PROFILE_DEV_OVERFLOW_CHECKS: "true"
         run: |
           cd antt
           rustup show active-toolchain || rustup toolchain install nightly-2026-08-15 --profile minimal
           rustc --version
           cargo --version
-
-      - name: Cache AnTT Cargo build artifacts
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-            antt/target
-          key: antt-dev-${{ runner.os }}-${{ hashFiles('antt/Cargo.lock', 'antt/rust-toolchain.toml') }}
-          restore-keys: |
-            antt-dev-${{ runner.os }}-
-
-      - name: Build antt and antt-core (dev opt-level=1, overflow-checks=true)
-        env:
-          CARGO_PROFILE_DEV_OVERFLOW_CHECKS: "true"
-        run: |
-          cd antt
           cargo build -p antt -p antt-core
 
       - name: Check verified_libs/rattlex_core and dual-kernel recheck with antt-core
         run: |
+          chmod +x ./antt/target/debug/antt ./antt/target/debug/antt-core
           CACHE_DIR="$(mktemp -d)"
           export ANTT_CACHE_DIR="${CACHE_DIR}"
           echo "=== Step A: antt check verified_libs/rattlex_core/src ==="
