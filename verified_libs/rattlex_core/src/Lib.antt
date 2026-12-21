@@ -1,0 +1,8 @@
+-- Copyright 2026 The RattleX Contributors
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+-- RattleX Verified Core Proofs (AnTT, zero custom axioms).
+-- Checked in Gate 2 CI by both `antt/kernels/judge` and Aeneas-verified `antt/kernels/proved`.
+
+pub mod SegmentAddr
+pub mod SliceGuard

@@ -1,0 +1,58 @@
+-- Copyright 2026 The RattleX Contributors
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+-- P1-02a: Pure Tainted-Slice Guard & Disjointness Proofs (AnTT).
+-- Target-independent per RFC-0001. Zero custom axioms.
+
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from native.Nat use mul-le-mul_right
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ◌≡◌
+
+abbrev pub U64_LIMIT : ℕ
+U64_LIMIT = 2 ^ 64
+
+pub record VerifiedSlice : Type 0 where
+  pub ptr : ℕ
+  pub elem_count : ℕ
+  pub elem_size : ℕ
+  pub align : ℕ
+  pub byte_len : ℕ
+  pub elem_size_pos : 0 < elem_size
+  pub align_pos : 0 < align
+  pub byte_len_eq : byte_len ≡ elem_count * elem_size
+  pub non_empty_valid : 0 < elem_count → (0 < ptr) × (ptr % align ≡ 0) × (ptr + byte_len ≤ U64_LIMIT)
+
+abbrev pub DisjointSlices : VerifiedSlice → VerifiedSlice → Type 0
+DisjointSlices a b =
+    (a.byte_len ≡ 0)
+    ⊎ (b.byte_len ≡ 0)
+    ⊎ (a.ptr + a.byte_len ≤ b.ptr)
+    ⊎ (b.ptr + b.byte_len ≤ a.ptr)
+
+-- 1. Any non-empty verified slice cannot wrap around the 64-bit address space.
+pub slice_no_wrap : (s : VerifiedSlice) → 0 < s.elem_count → s.ptr + s.byte_len ≤ U64_LIMIT
+slice_no_wrap s h = (s.non_empty_valid h).2
+
+-- 2. Any valid element index stays strictly inside [ptr, ptr + byte_len) and below 2^64.
+pub slice_elem_in_bounds : (s : VerifiedSlice) (i : ℕ) → i < s.elem_count
+    → (s.ptr + i * s.elem_size + s.elem_size ≤ s.ptr + s.byte_len)
+      × (s.ptr + i * s.elem_size + s.elem_size ≤ U64_LIMIT)
+slice_elem_in_bounds s i hi =
+    let step : (i + 1) * s.elem_size ≤ s.elem_count * s.elem_size = mul-le-mul_right s.elem_size omega
+    in let wrap : s.ptr + s.byte_len ≤ U64_LIMIT = (s.non_empty_valid omega).2
+    in (omega (step, s.byte_len_eq), omega (step, s.byte_len_eq, wrap))
+
+-- 3. Disjointness relation enforced by the guard is symmetric.
+pub disjoint_sym : (a b : VerifiedSlice) → DisjointSlices a b → DisjointSlices b a
+disjoint_sym a b h =
+    elim h
+      [ inl za ↦ inr (inl za)
+      | inr rest1 ↦ elim rest1
+          [ inl zb ↦ inl zb
+          | inr rest2 ↦ elim rest2
+              [ inl ab ↦ inr (inr (inr ab))
+              | inr ba ↦ inr (inr (inl ba))
+              ]
+          ]
+      ]

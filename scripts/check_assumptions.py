@@ -41,8 +41,8 @@ CODE_EXTENSIONS = {
     ".S",
     ".spec",
 }
-BUILD_FILENAMES = {"Makefile", "Justfile"}
-BUILD_EXTENSIONS = {".sh", ".mk"}
+BUILD_FILENAMES = {"Makefile", "Justfile", "BUILD.bazel"}
+BUILD_EXTENSIONS = {".sh", ".mk", ".bzl"}
 
 SKIP_DIRS = {
     ".git",
@@ -107,6 +107,8 @@ LEDGER_ROW_RE = re.compile(
 )
 ASSUME_TAG_RE = re.compile(r"\b(?:ASSUME_ID|ASSUME_TODO)\(\s*(ASM-\d{3,})\s*\)")
 FORBIDDEN_PLACEHOLDER_RE = re.compile(r"\b(?:sorry|admit)\b")
+ANTT_HOLE_RE = re.compile(r"(?:^|[\s(\[{=:,])(\?[A-Za-z_][A-Za-z0-9_-]*|\{\!|\!\})")
+BAZEL_UNPROVED_RE = re.compile(r"\bproved\s*=\s*False\b")
 AXIOM_OR_ASSUME_RE = re.compile(r"\b(?:axiom|assume)\b")
 UNPROVED_FLAG_RE = re.compile(r"--unproved\b")
 LOCK_LINE_RE = re.compile(r"^([0-9a-fA-F]{64})\s{2}(.+)$")
@@ -259,9 +261,14 @@ def parse_active_assumptions(ledger_path: Path) -> Set[str]:
     return active
 
 
-def strip_line_comment(line: str, is_shell: bool = False) -> str:
+def strip_line_comment(line: str, is_shell: bool = False, is_antt: bool = False) -> str:
     """Remove trailing line comment for keyword detection (best-effort)."""
-    marker = "#" if is_shell else "//"
+    if is_shell:
+        marker = "#"
+    elif is_antt:
+        marker = "--"
+    else:
+        marker = "//"
     idx = line.find(marker)
     return line if idx == -1 else line[:idx]
 
@@ -337,31 +344,36 @@ def scan_file(
 
         has_valid_tag = any(t in active_ids for t in ASSUME_TAG_RE.findall(context))
 
-        # 2. Check `--unproved` in any scannable file
-        if UNPROVED_FLAG_RE.search(raw_line):
+        # 2. Check `--unproved` or Bazel `proved = False` in any scannable file
+        if UNPROVED_FLAG_RE.search(raw_line) or (
+            is_build and BAZEL_UNPROVED_RE.search(strip_line_comment(raw_line, is_shell=True))
+        ):
             if strict_tier2 or not has_valid_tag:
                 violations.append(
                     Violation(
                         rel,
                         idx,
                         "UNPROVED_FLAG",
-                        "`--unproved` is forbidden unless strictly annotated with a registered ASSUME_ID (and never allowed in Tier 2).",
+                        "`--unproved` / `proved = False` is forbidden unless strictly annotated with a registered ASSUME_ID (and never allowed in Tier 2).",
                     )
                 )
 
         if is_build:
             continue
 
-        code_only = strip_line_comment(raw_line, is_shell=False)
+        is_antt = path.suffix == ".antt"
+        code_only = strip_line_comment(raw_line, is_shell=False, is_antt=is_antt)
 
-        # 3. Disallow bare `sorry` / `admit`
-        if FORBIDDEN_PLACEHOLDER_RE.search(code_only):
+        # 3. Disallow bare `sorry` / `admit` and AnTT `?hole` / `{! ... !}` placeholders
+        if FORBIDDEN_PLACEHOLDER_RE.search(code_only) or (
+            is_antt and ANTT_HOLE_RE.search(code_only)
+        ):
             violations.append(
                 Violation(
                     rel,
                     idx,
                     "PROOF_PLACEHOLDER",
-                    "Unfinished proof placeholder (`sorry` / `admit`) is not allowed.",
+                    "Unfinished proof placeholder (`sorry` / `admit` / AnTT `?hole` / `{! !}`) is not allowed.",
                 )
             )
 

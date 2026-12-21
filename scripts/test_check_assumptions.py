@@ -72,6 +72,28 @@ class TestCheckAssumptions(unittest.TestCase):
         self.assertEqual(len(violations), 1)
         self.assertEqual(violations[0].code, "PROOF_PLACEHOLDER")
 
+    def test_antt_hole_fails_but_get_elem_qmark_passes(self) -> None:
+        bad = self.root / "hole.antt"
+        bad.write_text("foo x = ?todo\n", encoding="utf-8")
+        v_bad, _ = scan_file(bad, self.root, self.active)
+        self.assertEqual([v.code for v in v_bad], ["PROOF_PLACEHOLDER"])
+
+        good = self.root / "clean.antt"
+        good.write_text(
+            "-- comment with ?ignored_in_comment\n"
+            "from native.List use get_elem?\n"
+            "bar xs i = get_elem? xs i\n",
+            encoding="utf-8",
+        )
+        v_good, _ = scan_file(good, self.root, self.active)
+        self.assertEqual(v_good, [])
+
+    def test_bazel_proved_false_fails(self) -> None:
+        bzl = self.root / "BUILD.bazel"
+        bzl.write_text("rattle_library(name = 'x', proved = False)\n", encoding="utf-8")
+        violations, _ = scan_file(bzl, self.root, self.active)
+        self.assertEqual([v.code for v in violations], ["UNPROVED_FLAG"])
+
     def test_asm005_allowed_in_tier0_blocked_in_strict_tier2(self) -> None:
         src = self.root / "arena.rt"
         src.write_text("// ASSUME_TODO(ASM-005)\nassume(vma_bound);\n", encoding="utf-8")

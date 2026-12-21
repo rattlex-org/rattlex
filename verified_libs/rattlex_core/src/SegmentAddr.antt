@@ -1,0 +1,53 @@
+-- Copyright 2026 The RattleX Contributors
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+-- P1-01c: Formal Segment Address Refinement, Bounds, and Disjointness Proofs (AnTT).
+-- Target-independent per RFC-0001. Zero custom axioms.
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from native.Nat use mul-le-mul_right
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Path use ◌≡◌
+
+abbrev pub U64_LIMIT : ℕ
+U64_LIMIT = 2 ^ 64
+
+pub record SegmentLayout : Type 0 where
+  pub base_addr : ℕ
+  pub block_size : ℕ
+  pub seg_size : ℕ
+  pub block_ge_16 : 16 ≤ block_size
+  pub seg_eq : seg_size ≡ 64 * block_size
+  pub base_nz : 0 < base_addr
+  pub no_wrap : base_addr + seg_size ≤ U64_LIMIT
+
+abbrev pub slot_ptr : SegmentLayout → ℕ → ℕ
+slot_ptr s idx = s.base_addr + idx * s.block_size
+
+-- 1. Every valid slot index 0..63 maps strictly inside [base_addr, base_addr + seg_size).
+pub slot_ptr_in_bounds : (s : SegmentLayout) (idx : ℕ) → idx < 64
+    → (s.base_addr ≤ slot_ptr s idx) × (slot_ptr s idx + s.block_size ≤ s.base_addr + s.seg_size)
+slot_ptr_in_bounds s idx h =
+    let step : (idx + 1) * s.block_size ≤ 64 * s.block_size = mul-le-mul_right s.block_size omega
+    in (omega, omega (step, s.seg_eq))
+
+-- 2. Every valid slot byte interval stays strictly below 2^64 (zero u64 wraparound).
+pub slot_ptr_no_overflow : (s : SegmentLayout) (idx : ℕ) → idx < 64
+    → slot_ptr s idx + s.block_size ≤ U64_LIMIT
+slot_ptr_no_overflow s idx h =
+    let b = slot_ptr_in_bounds s idx h
+    in omega (b.1, s.no_wrap)
+
+-- 3. Distinct slot indices map to pairwise disjoint byte intervals.
+pub distinct_slots_disjoint : (s : SegmentLayout) (i j : ℕ) → i < 64 → j < 64 → i ≢ j
+    → (slot_ptr s i + s.block_size ≤ slot_ptr s j) ⊎ (slot_ptr s j + s.block_size ≤ slot_ptr s i)
+distinct_slots_disjoint s i j hi hj hneq =
+    let cases : (i < j) ⊎ (j ≤ i) = omega
+    in elim cases
+      [ inl lt ↦
+          let step : (i + 1) * s.block_size ≤ j * s.block_size = mul-le-mul_right s.block_size omega
+          in inl (omega step)
+      | inr ge ↦
+          let step : (j + 1) * s.block_size ≤ i * s.block_size = mul-le-mul_right s.block_size omega
+          in inr (omega step)
+      ]

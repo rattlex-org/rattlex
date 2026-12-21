@@ -8,13 +8,14 @@
 
 ## 一、当前可信计算基（TCB）清单
 
-| 组件路径 | 职责描述 | 当前审计状态 | 目标收紧计划 |
+| 组件路径 | 职责描述 | 实测规模与审计状态 | 目标收紧计划 |
 | :--- | :--- | :--- | :--- |
-| `compiler/frontend/` | 词法、语法、类型检查与源码到 MIR 降级 | `UNAUDITED`（继承自 Rattle 基线） | Phase 4 实施精简与翻译验证前移 |
-| `prover/antt/` | 主立方类型论证明检查内核 | `UNAUDITED`（单内核） | `P4-01` 引入独立第二校验内核实现双核交叉验签 |
-| `models/x86_64/` | x86-64 指令集形式化模型 | `PARTIALLY_TESTED` | `P3-02` 全量接入 Intel XED 百万级真机差分模糊测试 |
-| `models/linux_syscalls/` | Linux 单进程最小 syscall 形式化子集 | `IN_DESIGN` | `P1-03`/`P2-01`/`P2-02` 配套真实内核差分回归套件 |
-| `runtime/ffi_guard/` | 自动生成的 `.so` ABI 入口校验包装器 | `PLANNED`（Phase 1） | 保持极简无分支复杂逻辑，纳入独立机器码证明（Tier 2） |
+| `rattle/compiler/frontend/` | 词法、语法、类型检查与源码到 MIR 降级 | `UNAUDITED`（见 [THREAT_MODEL.md](./rattle/docs/THREAT_MODEL.md)） | Phase 4 实施精简与前端回归测试扩充 |
+| `antt/kernels/judge/` | AnTT 主快速立方类型论内核 | `UNAUDITED`（`antt/kernels/` 合计 ~43,925 LOC Rust） | 保持开发期快检，Gate 2 发布模式由 `antt-core --kernel both` 复核 |
+| `antt/kernels/proved/` | AnTT 慢核（上游宣称经 Aeneas 验证核心规则） | 核心 `src/` 仅 **2,093 LOC Rust**；外围包装代码未独立审计 | Gate 2 已启用 `--kernel both`；`P4-01` 增补完全独立语言的外部第三核 |
+| `x86-model/` | x86-64 处理器与 Linux 进程形式化模型（Lean + AnTT） | `PARTIALLY_TESTED`（见 [x86 CLAIM](./x86-model/x86/docs/CLAIM.md)、[Linux CLAIM](./x86-model/x86-user/docs/CLAIM.md)） | `P3-02` 全量接入 Intel XED 百万级真机差分模糊测试 |
+| `rattle/library/heap/src/` | 上游 Mimalloc 风格多线程验证堆（~5,025 LOC `.rt`） | 已知 64 GiB VMA 瓶颈精确位于 `alloc.rt:79-86,250-255,279-281`（`declining(size)` 尾数切换巨页标志） | `P1-01` 实施属性分区段池改造，突破 >128 GiB 且 VMA < 4,096 |
+| `runtime/ffi_guard/` | 自动生成的 `.so` ABI 入口校验包装器 | `IN_PROGRESS`（`P1-02a` AnTT 数学核心已入 `verified_libs/rattlex_core/`） | 保持极简无循环逻辑，纳入端到端机器码证明（Tier 2） |
 | 物理硅片与宿主内核 | 实际 CPU 微架构与 Linux 内核实现 | `EXTERNAL_TRUST` | 永久处于形式化软件边界之外（仅做差分测试缓解） |
 
 ---
@@ -39,9 +40,10 @@
 
 | 蓝图节点 | 模块路径 | 当前等级 | 活跃 `ASM-005` 计数 | 上次真机差分测试 |
 | :--- | :--- | :--- | :--- | :--- |
-| `P0-01` | `verified_libs/zlib/`（上游基线） | `Baseline` | `0` | 待接入 CI |
-| `P1-01` | `runtime/arena_heap/` | `Not Started` | `0` | 待建立 |
-| `P1-02` | `runtime/ffi_guard/` | `Not Started` | `0` | 待建立 |
+| `P0-01` | `rattle/examples/zlib/`（上游基线） | `Baseline` | `0` | 上游已验证 AVX-512 汇编 |
+| `P1-01c` | `verified_libs/rattlex_core/src/SegmentAddr.antt` | `Tier 1 (AnTT 双核)` | `0` | Gate 2 CI (`antt-core --kernel both`) |
+| `P1-02a` | `verified_libs/rattlex_core/src/SliceGuard.antt` | `Tier 1 (AnTT 双核)` | `0` | Gate 2 CI (`antt-core --kernel both`) |
+| `P1-01d` | `rattle/library/heap/src/alloc.rt`（64 GiB 修复） | `In Design` | `0` | 待建 >128 GiB VMA 压测 |
 | `P1-03` | `models/linux_syscalls/numa` | `Not Started` | `0` | 待建立 |
 | `P2-03` | `verified_libs/safetensors/` | `Planned` | `0` | 待建立 |
 | `P3-03` | `verified_libs/quant_kernels/` | `Planned` | `0` | 待建立 |
