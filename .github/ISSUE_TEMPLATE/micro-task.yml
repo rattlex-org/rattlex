@@ -1,0 +1,48 @@
+name: "5-Hour Micro-Task (Blueprint Node)"
+description: "Track or claim an atomic blueprint micro-task sized for a single 5-hour $20 AI budget."
+title: "[P1-XXx] <concise micro-task title>"
+labels: ["phase-1", "5h-ai-budget", "good-first-proof"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this template to publish or claim a 5-hour atomic micro-task.
+        See `docs/TASK_SLICING_GUIDE.md` for budget limits (<= 1500 LOC context, 50-250 LOC output, < 5s verify).
+  - type: input
+    id: task_id
+    attributes:
+      label: Micro-Task ID & Parent Blueprint Node
+      placeholder: "e.g. P1-01a (parent: P1-01)"
+    validations:
+      required: true
+  - type: input
+    id: spec_path
+    attributes:
+      label: Frozen Spec & Task Kit Path
+      placeholder: "e.g. tasks/P1-01-arena-heap/P1-01a-bitmap-core/"
+    validations:
+      required: true
+  - type: dropdown
+    id: target_tier
+    attributes:
+      label: Target Verification Tier
+      options:
+        - "Tier 0 (Contract Frozen + Passing Tests)"
+        - "Tier 1 (AnTT Logic / MIR Proof Complete)"
+        - "Tier 2 (End-to-End Machine Code + Hardware Diff Fuzz)"
+    validations:
+      required: true
+  - type: input
+    id: verify_cmd
+    attributes:
+      label: One-Command Local Verification
+      placeholder: "./tasks/P1-01-arena-heap/P1-01a-bitmap-core/verify_task.sh"
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Concrete Exit Criteria
+      placeholder: "List measurable test cases, theorems, or benchmarks required to close this node."
+    validations:
+      required: true

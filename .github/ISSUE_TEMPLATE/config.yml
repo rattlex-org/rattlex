@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "RattleX Blueprint & Open Tasks"
+    url: "../blob/main/BLUEPRINT.md"
+    about: "Browse the full Verification Blueprint DAG before opening an issue."
+  - name: "RattleX Manifesto"
+    url: "../blob/main/MANIFESTO.md"
+    about: "Read our founding principles and open-source governance commitments."

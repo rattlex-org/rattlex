@@ -1,0 +1,5 @@
+# RattleX root ignores (Python Proof-Gate tools & local caches)
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.DS_Store

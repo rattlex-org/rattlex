@@ -1,0 +1,40 @@
+# 零探索任务启动卡：P1-02c（Python 零拷贝调用验证 `.so` 与对抗模糊测试）
+
+- **所属主干节点**：[P1-02-ffi-guard.md](../../../blueprint/phase1/P1-02-ffi-guard.md)
+- **顶层归约位置**：[NorthStar.spec](../NorthStar.spec) 中的 `L3 (P1-02c)`
+- **前置依赖**：`P1-02a`、`P1-02b`
+- **冻结契约**：[SPEC.spec](./SPEC.spec)（**严禁修改**，受 `SPEC_LOCK.sha256` 保护）
+- **预计耗时**：单个 \$20 AI 套餐 5 小时窗口内（~150 LOC Python 绑定 + 对抗测试）
+- **目标等级**：`Tier 0` $\rightarrow$ `Tier 2`（`v0.1` 对外核心 Demo 之一！）
+
+---
+
+## 1. 仅需阅读的文件（总计 < 250 行）
+
+1. 本目录 [SPEC.spec](./SPEC.spec)
+2. [../P1-02b-abi-wrapper-codegen/SPEC.spec](../P1-02b-abi-wrapper-codegen/SPEC.spec)
+3. [TRUST_LEDGER.md](../../../TRUST_LEDGER.md)（重点看 `ASM-004`）
+
+---
+
+## 2. 允许修改与禁止触碰的路径
+
+- **允许创建/修改**：
+  - `verified_libs/zlib/python/rattlex_zlib.py`
+  - `verified_libs/zlib/python/test_adversarial_ffi.py`
+- **严禁触碰**：所有 `.spec`、`SPEC_LOCK.sha256`、`TRUST_LEDGER.md`、`scripts/check_assumptions.py`
+
+---
+
+## 3. 核心实现要点
+
+- 使用 Python `memoryview` / `ctypes` 零拷贝获取底层缓冲区地址与长度，并在调用 `.so` 期间保持 `memoryview` 存活锁定（满足 `ASM-004`）；
+- 对抗测试必须用子进程（`subprocess`）隔离运行畸形指针用例，确保即使出现异常也能明确捕获退出码并断言 `returncode == 0`、零 `SIGSEGV`。
+
+---
+
+## 4. 一键本地验收命令
+
+```bash
+./tasks/P1-02-ffi-guard/P1-02c-python-zlib-bridge/verify_task.sh
+```

@@ -1,0 +1,57 @@
+name: RattleX Proof-Gate CI
+
+on:
+  pull_request:
+    branches: ["main"]
+  push:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  gate-1-assumptions-and-spec-lock:
+    name: "Gate 1: Frozen SPEC_LOCK & Assumption Ledger"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Proof-Gate scanner unit tests
+        run: python3 -m unittest discover -s scripts -p "test_*.py" -v
+
+      - name: Verify SPEC_LOCK.sha256 and scan assumptions against TRUST_LEDGER.md
+        run: |
+          CHANGED=""
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            CHANGED=$(git diff --name-only origin/${{ github.base_ref }}...HEAD)
+          fi
+          python3 scripts/check_assumptions.py \
+            --ledger TRUST_LEDGER.md \
+            --spec-lock SPEC_LOCK.sha256 \
+            --root . \
+            --changed-files $CHANGED
+
+  gate-2-formal-verification:
+    name: "Gate 2: AnTT Verification & Axiom Footprint (Enabled after P0-01)"
+    runs-on: ubuntu-latest
+    needs: gate-1-assumptions-and-spec-lock
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Verify upstream baseline hook
+        run: |
+          echo "TODO(P0-01): Wire upstream anthropics/rattle compiler, AnTT axiom-footprint check, and zlib verification here."
+
+  gate-3-differential-fuzzing:
+    name: "Gate 3: Hardware / Kernel Differential Fuzzing (Enabled in Phase 1+)"
+    runs-on: ubuntu-latest
+    needs: gate-1-assumptions-and-spec-lock
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Differential fuzz suite hook
+        run: |
+          echo "TODO(P1-01/P1-03/P3-02): Run >128 GiB VMA stress test, kernel NUMA/mmap diff tests, and Intel XED CPU diff fuzzing."

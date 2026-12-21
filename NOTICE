@@ -7,3 +7,17 @@ Third-party notices are in rattle/NOTICE, antt/NOTICE.md, antt/mathlib/NOTICE.md
 x86-model/x86/NOTICE (Intel XED, Lean 4, Cephes), x86-model/x86-user/NOTICE (Linux) and
 x86-model/x86-run/NOTICE (SplitMix64), and in the files that those name. Code that is ported from
 other projects lies in the folders named third_party, with its licenses.
+
+---
+
+RattleX Addendum
+Copyright 2026 The RattleX Contributors
+
+RattleX (https://github.com/rattlex-org/rattlex) is an independent community fork and
+derivative work based on `anthropics/rattle` (baseline commit 3237c149). RattleX is NOT
+affiliated with, sponsored by, maintained by, or endorsed by Anthropic PBC.
+
+Every upstream file modified by RattleX retains its original copyright and license notices
+and carries a prominent modification notice referencing RattleX (Apache-2.0 Section 4(b)).
+Newly authored runtime and verified-library components under `runtime/` and `verified_libs/`
+may additionally include the LLVM Exception (`runtime/LLVM-EXCEPTION.txt`).

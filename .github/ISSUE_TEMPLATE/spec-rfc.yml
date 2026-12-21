@@ -1,0 +1,38 @@
+name: "Track-1 Spec / Axiom / Hardware Model RFC"
+description: "Propose a change to frozen contracts (.spec), TRUST_LEDGER.md assumptions, hardware/OS models, or Proof-Gate rules."
+title: "[RFC-XXXX] <proposal title>"
+labels: ["track-1-rfc", "needs-spec-review"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Track-1 changes require an RFC file under `rfcs/` and sign-off from at least 2 core maintainers
+        before updating `SPEC_LOCK.sha256`. Follow `rfcs/0000-template.md`.
+  - type: input
+    id: blueprint_ref
+    attributes:
+      label: Related Blueprint Node(s)
+      placeholder: "e.g. P1-02, P2-01"
+    validations:
+      required: true
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Motivation & Contract Change Summary
+      placeholder: "Why must a frozen spec, assumption, or hardware model change?"
+    validations:
+      required: true
+  - type: textarea
+    id: tcb_impact
+    attributes:
+      label: TCB & TRUST_LEDGER.md Assumption Impact
+      placeholder: "Does this add/modify any ASM-NNN entry or increase TCB code? Explain vacuity & soundness safeguards."
+    validations:
+      required: true
+  - type: textarea
+    id: diff_fuzz
+    attributes:
+      label: Hardware / Kernel Differential Fuzzing Plan
+      placeholder: "How will the proposed model be validated against real x86-64 silicon or Linux kernel behavior?"
+    validations:
+      required: true

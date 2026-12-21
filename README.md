@@ -1,111 +1,79 @@
-# Rattle
+# RattleX
 
-Research preview. Not maintained and not accepting contributions.
+> **Many Machines. One Contract. Verified by Design.**
 
-> [!WARNING]
-> Rattle is not security audited, so it should not be used for deployment or verification of untrusted or malicious code.
+**RattleX** 是基于 Anthropic 开源研究预览项目 [`anthropics/rattle`](https://github.com/anthropics/rattle)（Apache-2.0，基线提交 `3237c149`）建立的**独立社区演进分支（Community Fork）**。
 
-Rattle is a Rust-like, dependently-typed language with the following goals:
+我们完整继承原版 Rattle 最核心的技术突破——**类 Rust 系统编程体验 + AnTT 立方类型论证明助手 + 端到端穿透至机器码字节的形式化验证 + 原生面向 AI Agent 协作的极速反馈闭环**——并致力于将其从“封闭单进程研究预览版”推进为**可审计、支持大内存与现代量化算力、可无缝嵌入现有生态、面向多架构演进的工业级高保障系统语言**。
 
-- **Correctness**: Rattle enables end-to-end verification of general-purpose programs, all the way down to their executable's bytes running on the target processor. It includes memory safety by default but scales up to functional correctness proofs of large systems, and it clearly states its assumptions on its environment.
-- **Fast compilation**: Rattle aims for 10x faster debug builds than Rust and fast incremental builds, with less than 100ms from an edit to a binary in incremental mode.
-- **Fast binaries**: Rattle is as expressive as Rust and is suitable for low-level systems programming, from OS kernels and drivers to language runtimes to distributed systems. It has a fully verified, self-hosted O3 backend that is competitive with LLVM O3.
+---
 
-We built Rattle to enable the development of high-performance, general-purpose programs with strong correctness guarantees and a relatively small trusted codebase. Our design of Rattle is intended to scale to large codebases and with increasing model intelligence, where smarter models can assist with mechanizing the proofs for increasingly complex implementations. We believe formal verification of programs is a critical technology for enabling the correct and secure development of software when LLMs write most code.
+## 创立声明：为什么需要 RattleX？
 
-This repository contains several major artifacts:
+> 完整声明见 **[MANIFESTO.md](./MANIFESTO.md)**（[English](./MANIFESTO.en.md)）。
 
-| Folder | Contents |
-|---|---|
-| [`rattle/`](rattle/README.md) | The Rattle language: its compiler, program logic, standard library and examples |
-| [`antt/`](antt/README.md) | AnTT, the dependent type theory and proof assistant in which contracts and proofs are written |
-| [`x86-model/`](x86-model/README.md) | A formal model of x86 processors and Linux processes, in both Lean and AnTT |
+Rattle 提出了一套极具意义的结构：面对 AI 生成代码泛滥、人工审查与传统测试难以验证的现实难题，它尝试用数学契约和机器码级证明重建底层软件的可信度。
 
-## Overview
+然而，原版 Rattle **缺乏持续维护、部分核心愿景尚未完成独立验证与审计、且当前适用范围过于狭隘**，说明它必须继续向前演进。与此同时，当商业公司不断收紧普通开发者接触前沿智能与模型训练基础设施的边界时，开源社区必须保有属于自己的、中立且过硬的底层工具，并用可被机器核验的工程成果证明社区自身的能力。
 
-Rattle functions are annotated with `requires` and `ensures` contracts, which are expressed in AnTT. For example, this accessor of [a `Vec`](rattle/tests/programs/vec/vec/src/lib.rt) has no bounds check, since each caller proves that the index is in bounds.
+RattleX 全部内容完全开源，公开每一条假设，以机器证明与真机测试为客观门禁。**所有人共同服务一件事，而这件事反过来为所有人提供便利。** 欢迎直接前往 [BLUEPRINT.md](./BLUEPRINT.md) 认领任务节点，或参与审计 [TRUST_LEDGER.md](./TRUST_LEDGER.md)。
 
-```rattle
-#[total]
-pub fn at(&self, index: usize) -> &T
-    requires { index < length self.now }
-    ensures { specs.IsAt self.now index result.now }
-{
-    unsafe { &*self.buffer.as_ptr().add(index) }
-}
-```
+---
 
-Rattle has fully defined formal semantics on its MIR, the compiler's intermediate representation, and a function's contracts are lifted into proof obligations over its MIR. The compiler then lowers MIR into an x86 Linux executable via its verified backends, and each backend has to prove that it preserves the original program's semantics. Because the surface language does not currently have defined semantics, the frontend's compilation of Rattle source to MIR is trusted. 
+## 与原版 Rattle 的关系与核心区别
 
-The compiler itself is [bootstrapped directly from AnTT](rattle/README.md#bootstrapping). See [the threat model](rattle/docs/THREAT_MODEL.md) for more details.
+RattleX 明确承认继承自 `anthropics/rattle`，但与原版存在四个本质定位差异：
 
-## Demos
+| 维度 | 原版 `anthropics/rattle` | `RattleX` |
+| :--- | :--- | :--- |
+| **维护与协作状态** | 官方声明不维护、不接受 PR、未审计 | 社区持续维护、全开源治理、双轨 Proof-Gated CI 协作 |
+| **信任与边界模型** | 全有或全无的封闭孤岛（跨 FFI 即 `--unproved`） | **分层信任（Verified Core + Guarded Boundary）**：污点类型 + 自动守卫 `.so` |
+| **大内存与现代算力** | 受限于约 64 GiB VMA 碎片、缺只读 `mmap`/低精度/VNNI | Arena 堆分配器、只读 `mmap`、`O_DIRECT`、参数化 `f16`/`bf16`/`fp8` 与 VNNI 微内核 |
+| **公信力与多架构** | 单内核验证、硬绑定 x86-64 Linux | 双核交叉验签 + 真机差分模糊测试 + 预留多 CPU / GPU 目标机器抽象 |
 
-### Rattle
+---
 
-- [A verified compiler](rattle/examples/exprc/README.md) from a small expression language to x86 executables. Its specification is just an interpreter, and its theorem is one line: when Linux loads and runs the bytes it emits, they print what the interpreter returns.
-- [A verified zlib](rattle/examples/zlib/README.md) that decompresses whole files about 1.5x as fast as libdeflate, the fastest unverified library in our preliminary benchmark. Three implementations meet the same 500-line specification, and even the inline AVX-512 assembly is proved.
-- [A verified ray tracer](rattle/examples/ray_tracer/README.md), proved from the physics over real numbers down to floating point, SIMD and threads. Its specification is proven to converge to the rendering equation, and the implementation is competitive with industry ray tracers on millions of shapes (preliminary).
+## 核心治理与蓝图文档
 
-### AnTT
+本项目采用**“以终为始 + 蓝图依赖图（Blueprint DAG）+ 机器证明门禁”**推进，所有设计与进度完全透明：
 
-- [Nearly all of Lean's Mathlib](antt/mathlib/README.md), as an AnTT library: over 230,000 theorems, translated and checked.
-- [An existing Lean proof of the Generalized Riemann Hypothesis](antt/mathlib/README.md), based on Levent Alpöge's proof with Claude, and translated into 1.4 GB of AnTT proof terms and checked. The same checker that verifies your Rattle programs scales to research mathematics. Note that this proof has not been peer-reviewed yet.
+- **[MANIFESTO.md](./MANIFESTO.md)** / **[MANIFESTO.en.md](./MANIFESTO.en.md)**：RattleX 创立声明与开源精神宣言（中英双语）。
+- **[docs/UPSTREAM_RATTLE_README.md](./docs/UPSTREAM_RATTLE_README.md)**：上游原版 `anthropics/rattle` 说明文档归档（源码位于 [`rattle/`](./rattle/)、[`antt/`](./antt/)、[`x86-model/`](./x86-model/)）。
+- **[NORTH_STAR.md](./NORTH_STAR.md)**：v1.0 与 v2.0 的最终改进目标、量化验收标准（`NS-1` / `NS-2` / `NS-3`）与明确的 Non-Goals。
+- **[BLUEPRINT.md](./BLUEPRINT.md)**：Verification Tiers（分级验证机制）、难题依赖图、Phase 0–Phase 5 阶段拆解及原子任务认领表。
+- **[docs/TASK_SLICING_GUIDE.md](./docs/TASK_SLICING_GUIDE.md)**：5 小时 \$20 AI 套餐微任务切分标准、零探索启动包规范与协议兼容起步库清单（示范包见 [`tasks/P1-01-arena-heap/`](./tasks/P1-01-arena-heap/)）。
+- **[TRUST_LEDGER.md](./TRUST_LEDGER.md)** & **[SPEC_LOCK.sha256](./SPEC_LOCK.sha256)**：公开可信计算基（TCB）清单、所有显式外部假设（`ASM-*`）与防篡改冻结契约哈希锁。
+- **[CONTRIBUTING.md](./CONTRIBUTING.md)**：Spec RFC 与 Proof PR 双轨审批制度、DCO 要求、四道 CI 证明门禁与 AI Agent 协作规范。
+- **[rfcs/0001-target-machine-interface.md](./rfcs/0001-target-machine-interface.md)**：从 Phase 0 开始预留的跨机器抽象层设计，防止 v1.0 形成架构债。
+- **[skills/rattlex/SKILL.md](./skills/rattlex/SKILL.md)**：面向 AI Coding Agents（Claude / Gemini / Codex 等）的 RattleX 蓝图节点开发与证明约束指引。
 
-### The formal x86 processor model
+---
 
-- [Linux boots on the model](x86-model/x86-examples/README.md), from reset to a shell on four processors. It can also boot a second Linux inside a virtual machine. The model is executable (in Lean) and complete enough to run a real kernel.
-- [Full user-space applications](x86-model/x86-examples/README.md), such as GCC, Python, Java with its JIT, nginx and Doom run. Even Lean runs on the model, where it checks a proof about the model while running on the model.
-- [A verified compiler for a small expression language in Lean](x86-model/x86-demo/README.md), the counterpart of the Rattle one, shows how to prove programs against the model.
+## 阶段路线图速览
 
-## Getting Started
+- **Phase 0（当前）**：合规 Fork、证明门禁 CI、假设扫描器与目标机器抽象层 RFC。
+- **Phase 1（`v0.1`）**：大块 Arena 堆（突破 64 GiB 瓶颈）+ 污点类型与 Python 守卫 `.so` + NUMA 透明提示。
+- **Phase 2（`v0.2` / NS-1）**：只读 `mmap` + 对齐 `O_DIRECT` $\rightarrow$ 经机器码级验证的零拷贝 `safetensors` 权重加载器。
+- **Phase 3（`v0.3` / NS-2）**：参数化 `f16`/`bf16`/`fp8` 误差界 + `x86-model` VNNI 真机差分测试 + 翻译验证量化 GEMM 微内核。
+- **Phase 4（`v1.0`）**：独立第二证明校验内核（双核验签）+ `TRUST_LEDGER.md` 审计清零，正式达到生产级公信力。
+- **Phase 5（`v2.0` / NS-3）**：ARM64 / RISC-V 模型 + Host-Device 契约与 PTX / SPIR-V GPU Kernel 验证后端。
 
-- To write Rattle programs, [build the compiler](rattle/README.md#building-from-source) and read [the guide](rattle/docs/GUIDE.md).
-- To learn AnTT, read [the primer](antt/docs/primer.md).
-- To work with an AI model, give it [the two skills](skills). They follow the Agent Skills format, so you can copy them into your tool's folder of skills.
-- To run binaries on the x86 processor model, follow [its build instructions](x86-model/README.md#building) and look at [the demo applications](x86-model/x86-examples/README.md).
+---
 
-## Security considerations
+## 快速参与（人类贡献者 & AI Agent）
 
-[The threat model](rattle/docs/THREAT_MODEL.md) enumerates the trusted base, and lists known holes. [AnTT's README](antt/README.md#trusted-base) describes the proof checker's trusted base.
+1. 查看 [BLUEPRINT.md](./BLUEPRINT.md) 中状态为 `Open` 的 Phase 1 原子任务包（位于 [`blueprint/phase1/`](./blueprint/phase1/)）。
+2. 阅读 [CONTRIBUTING.md](./CONTRIBUTING.md) 与 [skills/rattlex/SKILL.md](./skills/rattlex/SKILL.md)。
+3. 本地运行证明、冻结契约哈希锁与假设门禁检查：
+   ```bash
+   python3 scripts/check_assumptions.py --ledger TRUST_LEDGER.md --spec-lock SPEC_LOCK.sha256 --root .
+   ```
+4. 提交带 DCO 签名（`git commit -s`）的 PR，通过 CI 四道门禁即可快速合入。
 
-- AnTT and Rattle both have known holes, and there may be more. Please do not use either for production use cases.
-- Bootstrapping the Rattle toolchain depends on AnTT, which is currently unverified, which then uses the Rust toolchain. Theorems about Rattle's compiler do not strictly carry over to the `rattle` executable since it statically links AnTT and musl.
-- Our proofs end at a model of x86 and Linux, whose match with the real ones is tested, not proved. It makes assumptions about its environment, and nothing checks them at run time. For example, it assumes the processor and kernel have no bugs, no debugger is attached, and nobody (including the program itself) writes to its memory through `/proc`. See [the threat model summary](rattle/docs/THREAT_MODEL.md#the-machine) and the full lists of assumptions for [Linux](x86-model/x86-user/docs/CLAIM.md) and [the processor](x86-model/x86/docs/CLAIM.md).
-- A check does not defend against hostile build files or forged caches. Do not share AnTT's or Bazel's cache with people or jobs that you do not trust.
-- Rattle makes no guarantees for a program that's built without proofs.
-- The scripts under `tools` and `tests` folders are for trusted input only.
+---
 
-## Open questions
+## 开源协议与声明
 
-- **Effects**: Contracts can say which system calls a function makes and whether it may panic or fail to terminate, but each statement has its own mechanism. Can we unify these with an effect system in the surface language?
-- **Contract legibility**: How can we make contracts legible to human readers that aren't familiar with AnTT? And how can we design the "pit of success" for adopting formal methods?
-- **Proving abort-freedom with stack and heap overflows**: Rattle's semantics model stack and heap overflows but currently don't provide a mechanism to rule them out. How should resource bounds look in contracts and get passed to the optimizing backend?
-- **Proving liveness and constant time**: We can prove termination but can't show liveness or security properties around timing or side channels.
-- **Proving FFI**: Calls to C take their declared contract as an axiom, and no theorem covers the resulting executable. Is there a way we can easily compose theorems across languages?
-- **Rattle for kernel development**: Rattle is ideal for high assurance kernel development but needs a freestanding target, model of the hardware, and assembly stubs that don't conform to the calling convention.
-- **More targets**: How should library crates be proven across multiple target architectures and operating systems? We currently only support x86-64 Linux with no glibc.
-- **Scaling verification**: Rattle currently verifies a single userspace Linux process. How can it scale up to theorems for large distributed systems?
-- **Incremental adoption**: How can we make it easy to incrementally adopt Rattle within an existing Rust crate graph as well as from other language ecosystems, like JavaScript, the JVM, and .NET?
-- **Toolchain and package management**: Rattle currently assumes a monorepo-like setup driven by Bazel and doesn't provide any package registry.
-
-## Acknowledgments
-
-Rattle builds on decades of work from the programming languages community. We owe the most to:
-
-- **Rust**: Rattle's syntax, type system, MIR, and standard library all follow Rust's, and our borrow checker follows Polonius. Our design for pinning comes from withoutboats's articles, especially Pinned Places (withoutboats, 2024).
-- **RustBelt and its successors**: Our program logic builds on Iris (Jung et al., JFP 2018), RustBelt (Jung et al., POPL 2018), RustBelt Meets Relaxed Memory (Dang et al., POPL 2020), RustHornBelt (Matsushita et al., PLDI 2022), RefinedRust (Gäher et al., PLDI 2024) and its follow-up (Gäher et al., OOPSLA 2026), and Nola (Matsushita et al., PLDI 2025).
-- **Semantics**: MIR's semantics draw on MiniRust, Miri (Jung et al., POPL 2026), Interaction Trees (Xia et al., POPL 2020), Choice Trees (Chappe et al., POPL 2023), and VIP (Lepigre et al., POPL 2022).
-- **Termination and deadlock freedom**: We follow Deadlock-Free Channels and Locks (Leino et al., ESOP 2010), Modular Termination Verification (Jacobs et al., ECOOP 2015), and Ghost Signals (Reinhard et al., CAV 2021).
-- **Verified compilation**: Our backend's proofs follow the papers on CompCert (Leroy, CACM 2009) and Concurrent CompCert (Cuellar et al., Princeton TR 2020), along with Sequential Reasoning for Optimizing Compilers under Weak Memory Concurrency (Cho et al., PLDI 2022).
-- **Compilers and runtimes**: We take our approach to generics from Swift, many optimizations from LLVM, our compiler's data-oriented design from Zig, and our allocator's design from Mimalloc (Leijen et al., APLAS 2019).
-- **Type theory**: AnTT implements Cartesian cubical type theory (Angiuli et al., MSCS 2021) with higher inductive types (Cavallo et al., POPL 2019). It draws on cooltt, redtt, Agda, and András Kovács's cctt and smalltt, and its libraries follow Lean and Mathlib.
-- **Processor and memory modeling**: We implement a standard non-deterministic operational semantics that describe x86 processors. The instruction semantics are based on the Intel and AMD manuals, as well as on synthesis of observed experimental data, similar to Stratified Synthesis (Heule et al., PLDI 2016). We implement an x86-TSO memory model (Sewell et al., CACM 2010).
-
-See [Rattle's related work](rattle/RELATED_WORK.md), [AnTT's sources](antt/docs/sources.md), and [the notices](NOTICE) for the full lists.
-
-## License
-
-Copyright 2026 Anthropic PBC
-
-The code is under the [Apache License 2.0](LICENSE), except where a folder's `NOTICE` or license file says otherwise. [`NOTICE`](NOTICE) lists the notices for the work of others.
+- 本仓库主体遵循 **[Apache License 2.0](./LICENSE)**。
+- 静态链接进用户目标二进制文件的运行时与标准库组件（`runtime/`、`verified_libs/`）额外附加 **[LLVM Exception](./runtime/LLVM-EXCEPTION.txt)**（即 `Apache-2.0 WITH LLVM-exception`），确保用户使用 RattleX 编译出的闭源商业软件或 GPLv2 开源项目均无链接协议冲突。
+- 上游版权归属与独立分支免责声明详见 [NOTICE](./NOTICE)。

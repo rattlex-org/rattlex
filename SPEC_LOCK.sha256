@@ -1,0 +1,21 @@
+# RattleX Frozen Spec & Gate Integrity Lock (SHA-256)
+# DO NOT EDIT MANUALLY in Track-2 PRs. Regenerate only after Track-1 RFC approval:
+#   python3 scripts/check_assumptions.py --update-spec-lock SPEC_LOCK.sha256 --root .
+
+e55bb8fe350a6e0850c5a1c6ef2511c26c307aef54175ac475f21b22ee2143bc  .github/CODEOWNERS
+2083d2419802ebc482fd136fa62d1cf02917adae8713f219a9f2901e89e82a36  .github/workflows/proof-gate.yml
+c906c2d403ac9d5676a29ad07c4ce02ccd290ee803640dbc9dbd991a3a34fa6f  NORTH_STAR.md
+d67367d983aa22eb7511669cf0afd550fb4eada6559e0bab681a353bcb32cf0f  TRUST_LEDGER.md
+89e15a687ce881094737716c0ff5a9aeca7f2fe8fd6e629cfce6728d0c05d3a1  scripts/check_assumptions.py
+a8c060ad0c161c6c77302d17522d84b312c03a0632ae397010b0706684f5d897  tasks/P1-01-arena-heap/NorthStar.spec
+de071db9bf1b6402d19273edb64832416a80a6b6ed24b5d67aa8c1d4ed805cdb  tasks/P1-01-arena-heap/P1-01a-bitmap-core/SPEC.spec
+5fb1813d6f87a0bb669ade522b09028a2c04dd18817e40b7adc44943b3a77d0f  tasks/P1-01-arena-heap/P1-01b-bitmap-proof/SPEC.spec
+cfe8bfaaca6596a464042d691f0c3808284dd06367b84a2e82a56073e31ccd7e  tasks/P1-01-arena-heap/P1-01c-segment-addr/SPEC.spec
+33894408f67fa9376ea5b0d54f6b47530081ccb3baa7499d0777c229e866c83b  tasks/P1-01-arena-heap/P1-01d-os-vma-stress/SPEC.spec
+6b030105ef7bc7fea206572369e27b59d10fc3b6a778de6b33f46154ca5864c1  tasks/P1-02-ffi-guard/NorthStar.spec
+b4487781f675e625d5fc9e06889bedcbeba333f3d2fce11ed8dce0fd2bcdb067  tasks/P1-02-ffi-guard/P1-02a-tainted-slice-guard/SPEC.spec
+b2ec375b6c4785a71c0150fb50986a2768dc7b695d8123c3b943f961b80d340d  tasks/P1-02-ffi-guard/P1-02b-abi-wrapper-codegen/SPEC.spec
+cc1cb1a5392e8bcf71288b9a48fcfa3cc7620eeb4127cede9d24acfd08afdc45  tasks/P1-02-ffi-guard/P1-02c-python-zlib-bridge/SPEC.spec
+42b8d98c7d0e726d14a062d6c4ac753dbb62ba5d2c42a0af61c3c619bacd0925  tasks/P1-03-numa-hints/NorthStar.spec
+e039a30ff7a7c3eaf33ead080dbdde6e909c809963dc700a46bbd7d4c82bda9c  tasks/P1-03-numa-hints/P1-03a-numa-syscall-model/SPEC.spec
+d8f15484eba2d5362c6d74bcae3fdce6ffcccfe0e309a8afb27ba44fe9f052cb  tasks/P1-03-numa-hints/P1-03b-numa-kernel-diff/SPEC.spec
