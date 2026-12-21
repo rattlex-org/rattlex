@@ -94,6 +94,12 @@ jobs:
             --show rattlex_core.NumaModel.invalid_range_rejected \
             --show rattlex_core.NumaModel.zero_mask_rejected \
             --show rattlex_core.NumaModel.valid_hint_forwards_host \
+            --show rattlex_core.SafeTensors.header_in_bounds \
+            --show rattlex_core.SafeTensors.tensor_abs_bounds \
+            --show rattlex_core.SafeTensors.tensor_mmap_ptr_in_bounds \
+            --show rattlex_core.SafeTensors.tensor_elem_in_bounds \
+            --show rattlex_core.SafeTensors.disjoint_rel_implies_disjoint_mmap \
+            --show rattlex_core.SafeTensors.readonly_mmap_preserves_view \
             "${CACHE_DIR}"
 
   gate-3-differential-fuzzing:
@@ -113,3 +119,8 @@ jobs:
         run: |
           gcc -O2 -Wall -Wextra -Werror runtime/arena_heap/bench/vma_128gib_stress.c -o /tmp/vma_128gib_stress
           /tmp/vma_128gib_stress
+
+      - name: Run P2-01 + P2-03 read-only mmap safetensors security & F_SEAL_WRITE suite
+        run: |
+          gcc -O2 -Wall -Wextra -Werror verified_libs/safetensors/test_safetensors_mmap.c -o /tmp/test_safetensors_mmap
+          /tmp/test_safetensors_mmap

@@ -1,0 +1,126 @@
+-- Copyright 2026 The RattleX Contributors
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+-- P2-01 + P2-03: Zero-Copy Read-Only mmap `safetensors` Security & Bounds Proofs (AnTT).
+-- Target-independent per RFC-0001. References registered boundary assumption ASM-002.
+-- Zero custom axioms; rechecked by both `judge` and Aeneas-verified `proved` kernels.
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from native.Nat use mul-le-mul_right
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use refl, ◌≡◌
+
+abbrev pub U64_LIMIT : ℕ
+U64_LIMIT = 2 ^ 64
+
+-- Matches Hugging Face `safetensors` 100 MB header DoS cap.
+abbrev pub MAX_HEADER_LEN : ℕ
+MAX_HEADER_LEN = 100000000
+
+pub record SafeTensorsFile : Type 0 where
+  pub file_size : ℕ
+  pub header_len : ℕ
+  pub header_cap : header_len ≤ MAX_HEADER_LEN
+  pub header_fits : 8 + header_len ≤ file_size
+  pub file_fits_u64 : file_size ≤ U64_LIMIT
+
+abbrev pub data_base : SafeTensorsFile → ℕ
+data_base f = 8 + f.header_len
+
+abbrev pub data_size : SafeTensorsFile → ℕ
+data_size f = f.file_size - data_base f
+
+pub record TensorEntry (f : SafeTensorsFile) : Type 0 where
+  pub rel_start : ℕ
+  pub rel_end : ℕ
+  pub elem_count : ℕ
+  pub dtype_bytes : ℕ
+  pub dtype_pos : 0 < dtype_bytes
+  pub ordered : rel_start ≤ rel_end
+  pub in_data : rel_end ≤ data_size f
+  pub exact_len : rel_end - rel_start ≡ elem_count * dtype_bytes
+
+-- Read-only immutable file mapping (`PROT_READ | MAP_PRIVATE`).
+-- ASSUME_ID(ASM-002)
+pub record ReadOnlyMmap (f : SafeTensorsFile) : Type 0 where
+  pub map_base : ℕ
+  pub base_nz : 0 < map_base
+  pub map_no_wrap : map_base + f.file_size ≤ U64_LIMIT
+
+abbrev pub abs_start : (f : SafeTensorsFile) → TensorEntry f → ℕ
+abs_start f t = data_base f + t.rel_start
+
+abbrev pub abs_end : (f : SafeTensorsFile) → TensorEntry f → ℕ
+abs_end f t = data_base f + t.rel_end
+
+abbrev pub tensor_vaddr_start : (f : SafeTensorsFile) → ReadOnlyMmap f → TensorEntry f → ℕ
+tensor_vaddr_start f m t = m.map_base + abs_start f t
+
+abbrev pub tensor_vaddr_end : (f : SafeTensorsFile) → ReadOnlyMmap f → TensorEntry f → ℕ
+tensor_vaddr_end f m t = m.map_base + abs_end f t
+
+-- 1. Header region [8, 8 + header_len) stays strictly within file bounds and 64-bit space.
+pub header_in_bounds : (f : SafeTensorsFile)
+    → (8 ≤ data_base f) × (data_base f ≤ f.file_size) × (f.file_size ≤ U64_LIMIT)
+header_in_bounds f = (omega, f.header_fits, f.file_fits_u64)
+
+-- 2. Every validated tensor's absolute file offsets stay inside [data_base, file_size] without u64 wrap.
+pub tensor_abs_bounds : (f : SafeTensorsFile) (t : TensorEntry f)
+    → (data_base f ≤ abs_start f t)
+      × (abs_start f t ≤ abs_end f t)
+      × (abs_end f t ≤ f.file_size)
+      × (abs_end f t ≤ U64_LIMIT)
+tensor_abs_bounds f t =
+    ( omega
+    , omega t.ordered
+    , omega (f.header_fits, t.in_data)
+    , omega (f.header_fits, f.file_fits_u64, t.in_data)
+    )
+
+-- 3. Zero-copy mapped virtual address range stays strictly within [map_base, map_base + file_size] and <= 2^64.
+pub tensor_mmap_ptr_in_bounds : (f : SafeTensorsFile) (m : ReadOnlyMmap f) (t : TensorEntry f)
+    → (m.map_base ≤ tensor_vaddr_start f m t)
+      × (tensor_vaddr_start f m t ≤ tensor_vaddr_end f m t)
+      × (tensor_vaddr_end f m t ≤ m.map_base + f.file_size)
+      × (tensor_vaddr_end f m t ≤ U64_LIMIT)
+tensor_mmap_ptr_in_bounds f m t =
+    ( omega
+    , omega t.ordered
+    , omega (f.header_fits, t.in_data)
+    , omega (f.header_fits, t.in_data, m.map_no_wrap)
+    )
+
+-- 4. Every element index i < elem_count accesses bytes strictly inside the tensor's mapped region.
+pub tensor_elem_in_bounds : (f : SafeTensorsFile) (m : ReadOnlyMmap f) (t : TensorEntry f) (i : ℕ)
+    → i < t.elem_count
+    → (tensor_vaddr_start f m t + i * t.dtype_bytes + t.dtype_bytes ≤ tensor_vaddr_end f m t)
+      × (tensor_vaddr_start f m t + i * t.dtype_bytes + t.dtype_bytes ≤ m.map_base + f.file_size)
+      × (tensor_vaddr_start f m t + i * t.dtype_bytes + t.dtype_bytes ≤ U64_LIMIT)
+tensor_elem_in_bounds f m t i hi =
+    let step : (i + 1) * t.dtype_bytes ≤ t.elem_count * t.dtype_bytes =
+          mul-le-mul_right t.dtype_bytes omega
+    in ( omega (step, t.ordered, t.exact_len)
+       , omega (step, t.ordered, t.exact_len, f.header_fits, t.in_data)
+       , omega (step, t.ordered, t.exact_len, f.header_fits, t.in_data, m.map_no_wrap)
+       )
+
+-- 5. Non-overlapping relative offsets imply strictly disjoint virtual address intervals in the mmap.
+pub disjoint_rel_implies_disjoint_mmap :
+    (f : SafeTensorsFile) (m : ReadOnlyMmap f) (t1 t2 : TensorEntry f)
+    → (t1.rel_end ≤ t2.rel_start) ⊎ (t2.rel_end ≤ t1.rel_start)
+    → (tensor_vaddr_end f m t1 ≤ tensor_vaddr_start f m t2)
+      ⊎ (tensor_vaddr_end f m t2 ≤ tensor_vaddr_start f m t1)
+disjoint_rel_implies_disjoint_mmap f m t1 t2 hdisj =
+    elim hdisj
+      [ inl h12 ↦ inl omega
+      | inr h21 ↦ inr omega
+      ]
+
+-- 6. Read-only mmap lookup preserves underlying immutable view state (under ASM-002).
+-- ASSUME_ID(ASM-002)
+abbrev pub ro_mmap_read_view {ℓ} : {View : Type ℓ} → View → ℕ → View
+ro_mmap_read_view v _ = v
+
+pub readonly_mmap_preserves_view {ℓ} : {View : Type ℓ} (v : View) (off : ℕ)
+    → ro_mmap_read_view v off ≡ v
+readonly_mmap_preserves_view v off = refl

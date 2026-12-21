@@ -98,9 +98,9 @@ flowchart LR
 
 | 任务 ID | 任务名称 | 前置依赖 | 当前状态 | 目标等级 | 核心参考设计 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `P2-01` | 只读不可变 `mmap` 形式化语义建模 + 真机内核差分测试 | `P1-01` | `Planned` | Tier 2 | 最小安全子集 + `ASM-002` |
+| `P2-01` | 只读不可变 `mmap` 形式化语义建模 + 真机内核差分测试 | `P1-01` | `In Progress (Gate 2+3)` | Tier 2 | [SafeTensors.antt](./verified_libs/rattlex_core/src/SafeTensors.antt) + `ASM-002` |
 | `P2-02` | 页对齐同步 `O_DIRECT` 块读取抽象建模 | `P1-01` | `Planned` | Tier 2 | MIT `FSCQ` |
-| `P2-03` | 端到端机器码级验证的零拷贝 `safetensors` 权重加载器 | `P2-01`, `P2-02`, `P1-03` | `Planned` | Tier 2 | Hugging Face `safetensors` |
+| `P2-03` | 端到端机器码级验证的零拷贝 `safetensors` 权重加载器 | `P2-01`, `P2-02`, `P1-03` | `In Progress (Gate 2+3)` | Tier 2 | [SafeTensors.antt](./verified_libs/rattlex_core/src/SafeTensors.antt) · [test_safetensors_mmap.c](./verified_libs/safetensors/test_safetensors_mmap.c) |
 
 ### Phase 3：低精度量化、VNNI 硬件建模与翻译验证（目标 `v0.3` / `NS-2`）
 
