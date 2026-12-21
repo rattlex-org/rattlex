@@ -97,12 +97,19 @@ jobs:
             "${CACHE_DIR}"
 
   gate-3-differential-fuzzing:
-    name: "Gate 3: Hardware / Kernel Differential Fuzzing (Enabled in Phase 1+)"
+    name: "Gate 3: Real-Kernel Differential & >128 GiB VMA Stress"
     runs-on: ubuntu-latest
     needs: gate-1-assumptions-and-spec-lock
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-      - name: Differential fuzz suite hook
+
+      - name: Run P1-03b Linux kernel NUMA differential test (264 cases)
         run: |
-          echo "TODO(P1-01d/P1-03b/P3-02): Run >128 GiB VMA stress test, kernel NUMA/mmap diff tests, and Intel XED CPU diff fuzzing."
+          gcc -O2 -Wall -Wextra -Werror models/diff_fuzz/test_numa_kernel_diff.c -o /tmp/test_numa_kernel_diff
+          /tmp/test_numa_kernel_diff
+
+      - name: Run P1-01d >128 GiB VMA fragmentation comparison benchmark
+        run: |
+          gcc -O2 -Wall -Wextra -Werror runtime/arena_heap/bench/vma_128gib_stress.c -o /tmp/vma_128gib_stress
+          /tmp/vma_128gib_stress

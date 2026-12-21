@@ -22,11 +22,14 @@ if [ "${CTX_LINES}" -gt 1500 ]; then
   exit 1
 fi
 
-echo "=== [P1-01d] Step 3: >128 GiB VMA stress harness hook ==="
-if [ -d "${REPO_ROOT}/runtime/arena_heap/bench" ]; then
-  echo "  Found bench/ — execute 128 GiB VMA stress test and assert peak VMAs < 4096."
+echo "=== [P1-01d] Step 3: >128 GiB VMA fragmentation comparison stress test ==="
+if [ -f "${REPO_ROOT}/runtime/arena_heap/bench/vma_128gib_stress.c" ]; then
+  TMP_BIN="$(mktemp /tmp/rattlex_vma_stress.XXXXXX)"
+  trap 'rm -f "${TMP_BIN}"' EXIT
+  gcc -O2 -Wall -Wextra -Werror "${REPO_ROOT}/runtime/arena_heap/bench/vma_128gib_stress.c" -o "${TMP_BIN}"
+  "${TMP_BIN}"
 else
-  echo "  [INFO] runtime/arena_heap/bench/ not yet populated (task is Open & ready to claim)."
+  echo "  [INFO] runtime/arena_heap/bench/vma_128gib_stress.c not yet created."
 fi
 
 echo "=== [P1-01d] PASS ==="

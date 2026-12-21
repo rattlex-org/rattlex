@@ -22,11 +22,14 @@ if [ "${CTX_LINES}" -gt 1500 ]; then
   exit 1
 fi
 
-echo "=== [P1-03b] Step 3: Linux kernel NUMA differential test hook ==="
-if [ -d "${REPO_ROOT}/models/diff_fuzz" ]; then
-  echo "  Found models/diff_fuzz/ — run real-kernel NUMA differential tests here once P0-01 lands."
+echo "=== [P1-03b] Step 3: Linux kernel NUMA differential test ==="
+if [ -f "${REPO_ROOT}/models/diff_fuzz/test_numa_kernel_diff.c" ]; then
+  TMP_BIN="$(mktemp /tmp/rattlex_numa_diff.XXXXXX)"
+  trap 'rm -f "${TMP_BIN}"' EXIT
+  gcc -O2 -Wall -Wextra -Werror "${REPO_ROOT}/models/diff_fuzz/test_numa_kernel_diff.c" -o "${TMP_BIN}"
+  "${TMP_BIN}"
 else
-  echo "  [INFO] models/diff_fuzz/ not yet created (task is Open & ready to claim)."
+  echo "  [INFO] models/diff_fuzz/test_numa_kernel_diff.c not yet created."
 fi
 
 echo "=== [P1-03b] PASS ==="

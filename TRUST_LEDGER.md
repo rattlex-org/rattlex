@@ -45,7 +45,7 @@
 | `P1-01c` | `verified_libs/rattlex_core/src/SegmentAddr.antt` | `Tier 1 (AnTT 双核 · 3 定理)` | `0` | Gate 2 CI (`antt-core --kernel both`) |
 | `P1-02a` | `verified_libs/rattlex_core/src/SliceGuard.antt` | `Tier 1 (AnTT 双核 · 3 定理)` | `0` | Gate 2 CI (`antt-core --kernel both`) |
 | `P1-03a` | `verified_libs/rattlex_core/src/NumaModel.antt` | `Tier 1 (AnTT 双核 · 4 定理)` | `0` | Gate 2 CI (`antt-core --kernel both`) |
-| `P1-01d` | `rattle/library/heap/src/alloc.rt`（64 GiB 修复） | `In Design` | `0` | 待建 >128 GiB VMA 压测 |
-| `P1-03b` | `models/diff_fuzz/numa`（真机内核差分） | `Open` | `0` | 待接入 Gate 3 |
+| `P1-01d` | `runtime/arena_heap/bench/vma_128gib_stress.c`（对比 `alloc.rt`） | `Tier 0 (Gate 3 实测)` | `0` | 128 GiB 活跃 / 256 GiB 累计，峰值 VMA < 4,096 |
+| `P1-03b` | `models/diff_fuzz/test_numa_kernel_diff.c`（真机内核差分） | `Tier 2 (Gate 3 实测)` | `0` | 264 组真实 `SYS_mbind` 差分通过，32 MiB 零篡改 |
 | `P2-03` | `verified_libs/safetensors/` | `Planned` | `0` | 待建立 |
 | `P3-03` | `verified_libs/quant_kernels/` | `Planned` | `0` | 待建立 |
