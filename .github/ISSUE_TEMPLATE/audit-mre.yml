@@ -1,0 +1,71 @@
+name: "Audit / Soundness MRE Report (P0-04 Channel A)"
+description: "Report a reproducible upstream Rattle, AnTT, x86-model, or RattleX soundness / compiler / memory defect with a Minimal Reproducible Example (MRE)."
+title: "[Audit-MRE] <concise defect summary>"
+labels: ["audit-unverified", "soundness-tracking"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **Private / Undisclosed Critical Vulnerabilities**: Do **NOT** submit undisclosed 0-day exploits here. Use [GitHub Private Vulnerability Reporting](https://github.com/rattlex-org/rattlex/security/advisories/new) per `SECURITY.md`.
+        >
+        > Per `GOVERNANCE.md` Principle 3 (Fast-Disclose, Strict-Merge): reports with a locally reproducible **Minimal Reproducible Example (MRE)** are logged in `TRUST_LEDGER.md` and `tests/soundness_regressions/known_fail/` (Channel A). Speculative or unverified bulk AI audit reports without an MRE will be closed.
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected Component
+      options:
+        - "rattle/ (upstream compiler frontend / MIR / codegen)"
+        - "rattle/library/ (upstream stdlib / heap / io / zlib)"
+        - "antt/ (proof assistant elaborator / judge / proved kernel)"
+        - "x86-model/ (ISA or Linux syscall formal model)"
+        - "runtime/ or verified_libs/ (RattleX new code)"
+        - "CI Proof-Gate / SPEC_LOCK / check_assumptions.py"
+    validations:
+      required: true
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: Defect Summary & Semantic Impact
+      description: Briefly explain what soundness invariant, memory-safety contract, or compiler guarantee is violated.
+    validations:
+      required: true
+
+  - type: textarea
+    id: mre
+    attributes:
+      label: Minimal Reproducible Example (MRE)
+      description: Paste the minimal `.rt`, `.antt`, `.c`, or command sequence that reproduces the bug deterministically.
+      placeholder: |
+        ```bash
+        # Exact commands & minimal input file
+        ```
+    validations:
+      required: true
+
+  - type: textarea
+    id: observed_vs_expected
+    attributes:
+      label: Observed vs. Expected Behavior
+      description: Include exact exit code, error/verdict output, and why the observed result violates soundness or specification.
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Commit SHA & Environment
+      description: Exact RattleX commit SHA (e.g. `26b2b35c0`), OS/kernel (`uname -a`), and CPU architecture.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Pre-Submission Checks
+      options:
+        - label: I have verified this MRE reproduces locally (not an unverified AI static-analysis guess).
+          required: true
+        - label: This is not an embargoed private 0-day requiring confidential disclosure via `SECURITY.md`.
+          required: true

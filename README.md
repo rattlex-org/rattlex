@@ -36,7 +36,7 @@ We preserve Rattle's defining breakthrough—a Rust-like systems language paired
 | If you are… | Go directly to |
 | :--- | :--- |
 | **New to RattleX** | Read the [2-Minute Local Quickstart](#try-it-in-2-minutes-no-32-gib-build-server-needed) & [Capability Matrix](#verification--capability-matrix) below |
-| **Looking for a first PR (human or AI agent)** | Pick an open [`5h-ai-budget` issue](https://github.com/rattlex-org/rattlex/issues) and inspect its kit under [`tasks/`](./tasks/) (see zero-human sample [PR #1](https://github.com/rattlex-org/rattlex/pull/1)) |
+| **Looking for a first PR (human or AI agent)** | Read [`docs/DEVELOPING.md`](./docs/DEVELOPING.md), pick an open [`5h-ai-budget` issue](https://github.com/rattlex-org/rattlex/issues), and inspect [`tasks/`](./tasks/) (see zero-human sample [PR #1](https://github.com/rattlex-org/rattlex/pull/1)) |
 | **Driving an AI coding agent (Claude / Gemini / Codex)** | Point it at [`AGENTS.md`](./AGENTS.md) ([`CLAUDE.md`](./CLAUDE.md) auto-includes it) and [`skills/rattlex/SKILL.md`](./skills/rattlex/SKILL.md) |
 | **Auditing our trusted computing base (TCB)** | Inspect [`TRUST_LEDGER.md`](./TRUST_LEDGER.md) (`ASM-001`–`ASM-005`), [`SPEC_LOCK.sha256`](./SPEC_LOCK.sha256), and [`GOVERNANCE.md`](./GOVERNANCE.md) |
 | **Exploring roadmap & architecture** | Read [`NORTH_STAR.md`](./NORTH_STAR.md), [`BLUEPRINT.md`](./BLUEPRINT.md), and [`rfcs/0001-target-machine-interface.md`](./rfcs/0001-target-machine-interface.md) |
@@ -153,7 +153,7 @@ We believe technology should empower people rather than gatekeep them. Respectin
 - [`tasks/`](./tasks/) — Self-contained 5-hour \$20 AI-budget micro-task kits (`NorthStar.spec`, `SPEC.spec`, `CONTEXT.md`, `verify_task.sh`)
 - [`models/`](./models/) — Syscall transition models & real-kernel differential fuzz harnesses
 - [`rattle/`](./rattle/), [`antt/`](./antt/), [`x86-model/`](./x86-model/) — Upstream compiler, cubical proof assistant, and formal x86-64 model
-- Governance & Docs: [`GOVERNANCE.md`](./GOVERNANCE.md) · [`NORTH_STAR.md`](./NORTH_STAR.md) · [`BLUEPRINT.md`](./BLUEPRINT.md) · [`TRUST_LEDGER.md`](./TRUST_LEDGER.md) · [`CONTRIBUTING.md`](./CONTRIBUTING.md) · [`docs/TASK_SLICING_GUIDE.md`](./docs/TASK_SLICING_GUIDE.md) · [`SECURITY.md`](./SECURITY.md) · [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md) · [`CHANGELOG.md`](./CHANGELOG.md)
+- Governance & Docs: [`GOVERNANCE.md`](./GOVERNANCE.md) · [`MAINTAINERS.md`](./MAINTAINERS.md) · [`NORTH_STAR.md`](./NORTH_STAR.md) · [`BLUEPRINT.md`](./BLUEPRINT.md) · [`TRUST_LEDGER.md`](./TRUST_LEDGER.md) · [`CONTRIBUTING.md`](./CONTRIBUTING.md) · [`docs/DEVELOPING.md`](./docs/DEVELOPING.md) · [`docs/TASK_SLICING_GUIDE.md`](./docs/TASK_SLICING_GUIDE.md) · [`SUPPORT.md`](./SUPPORT.md) · [`SECURITY.md`](./SECURITY.md) · [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md) · [`CHANGELOG.md`](./CHANGELOG.md)
 
 ---
 

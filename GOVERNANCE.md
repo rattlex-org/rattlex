@@ -65,7 +65,7 @@ RattleX is founded to belong to the open-source community, not to any single com
    - Track-2 PRs (implementations, proofs, tests touching no locked specs/TCB paths) merge automatically via Merge Queue upon passing DCO + Gates 1–3 with **zero human approval required**.
    - The initiator and early core maintainers (`@rattlex-org/core-maintainers`) hold Track-1 RFC and Channel B semantic sign-off responsibility.
 2. **`v1.0` (Multi-Maintainer Phase)**:
-   - Onboard independent external contributors with proven proof/review track records into `@rattlex-org/core-maintainers`.
+   - Onboard independent external contributors with proven proof/review track records into `@rattlex-org/core-maintainers` per the objective promotion ladder and **1/3 single-organization neutrality cap** in [`MAINTAINERS.md`](./MAINTAINERS.md).
    - **Revoke the temporary Phase-0 Organization Admin bypass** on `main` so no individual—including the founder—can bypass Proof-Gate CI or Track-1 dual sign-off.
    - Semantic sign-off under Channel B transitions from founder review to multi-maintainer `CODEOWNERS` review.
 3. **`v2.0` and Beyond (Community Self-Governance)**:

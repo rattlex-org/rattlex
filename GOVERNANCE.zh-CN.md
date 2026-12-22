@@ -58,7 +58,7 @@ RattleX 属于开源社区，不归属于任何商业实体或终身独裁者。
    - Track-2 PR（不触碰锁定规格与 TCB 路径的实现、证明与测试）通过 DCO + Gates 1–3 后由 Merge Queue **零人工自动合入**；
    - 发起人与早期核心维护者（`@rattlex-org/core-maintainers`）承担 Track-1 RFC 与通道 B 语义复核责任。
 2. **`v1.0` 多维护者共治期**：
-   - 吸纳持续贡献高质量证明与评审的外部开发者加入 `@rattlex-org/core-maintainers`；
+   - 按 [`MAINTAINERS.md`](./MAINTAINERS.md) 中的客观晋升阶梯与**单一机构席位不超过 1/3 防垄断上限**，吸纳持续贡献高质量证明与评审的外部开发者加入 `@rattlex-org/core-maintainers`；
    - **撤销 `main` 分支上临时的 Phase 0 组织管理员绕过权限（Admin Bypass）**，确保包括发起人在内任何个人均无绕过门禁特权；
    - 通道 B 语义复核权过渡为 `CODEOWNERS` 多维护者双签机制。
 3. **`v2.0` 及以后（社区自治期）**：
