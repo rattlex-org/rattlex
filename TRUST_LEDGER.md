@@ -1,8 +1,8 @@
 # 可信计算基与外部假设账本（TRUST_LEDGER.md）
 
-> **原则**：形式化验证的公信力不在于宣称“零假设”，而在于**把每一行仍在 TCB 里的代码、每一项依赖外部环境的假设全部摆在阳光下，由 CI 自动监控并持续燃尽**。
+> **原则**：形式化验证的公信力不在于宣称“零假设”，而在于**把每一行仍在 TCB 里的代码、每一项依赖外部环境的假设以及每一个已知缺陷全部摆在阳光下，由 CI 自动监控并持续燃尽**。
 
-本文件同时作为机器门禁 `scripts/check_assumptions.py` 的**唯一权威注册表（Single Source of Truth）**。任何代码中出现的 `ASSUME_ID(ASM-XXX)` 或 `ASSUME_TODO(ASM-XXX)`，其编号必须在下方“已登记外部假设注册表”中处于 `ACTIVE` 状态，否则 CI 自动拒绝合入。
+本文件同时作为机器门禁 `scripts/check_assumptions.py` 的**唯一权威注册表（Single Source of Truth）**。任何代码中出现的 `ASSUME_ID(ASM-XXX)` 或 `ASSUME_TODO(ASM-XXX)`，其编号必须在下方“已登记外部假设注册表”中处于 `ACTIVE` 状态且位于其登记的适用路径范围内，否则 CI 自动拒绝合入。
 
 ---
 
@@ -10,42 +10,68 @@
 
 | 组件路径 | 职责描述 | 实测规模与审计状态 | 目标收紧计划 |
 | :--- | :--- | :--- | :--- |
-| `rattle/compiler/frontend/` | 词法、语法、类型检查与源码到 MIR 降级 | `UNAUDITED`（见 [THREAT_MODEL.md](./rattle/docs/THREAT_MODEL.md)） | Phase 4 实施精简与前端回归测试扩充 |
+| `rattle/compiler/{syntax,resolve,typeck,lower}/` | 词法、语法、名称解析、类型检查与源码到 MIR 降级 | `UNAUDITED`（见 [THREAT_MODEL.md](./rattle/docs/THREAT_MODEL.md)） | Phase 4 实施精简与前端回归测试扩充 |
 | `antt/kernels/judge/` | AnTT 主快速立方类型论内核 | `UNAUDITED`（`antt/kernels/` 合计 ~43,925 LOC Rust） | 保持开发期快检，Gate 2 发布模式由 `antt-core --kernel both` 复核 |
-| `antt/kernels/proved/` | AnTT 慢核（上游宣称经 Aeneas 验证核心规则） | 核心 `src/` 仅 **2,093 LOC Rust**；外围包装代码未独立审计 | Gate 2 已启用 `--kernel both`；`P4-01` 增补完全独立语言的外部第三核 |
-| `x86-model/` | x86-64 处理器与 Linux 进程形式化模型（Lean + AnTT） | `PARTIALLY_TESTED`（见 [x86 CLAIM](./x86-model/x86/docs/CLAIM.md)、[Linux CLAIM](./x86-model/x86-user/docs/CLAIM.md)） | `P3-02` 全量接入 Intel XED 百万级真机差分模糊测试 |
-| `rattle/library/heap/src/` | 上游 Mimalloc 风格多线程验证堆（~5,025 LOC `.rt`） | 大块（`> MAX_BLOCK = 252 KiB`）按 `MAPPING_UNIT = 512 KiB` 独立 `mmap`，`alloc.rt:79-86,250-255,279-281` 通过 `DECLINING = 4096` 切换巨页策略阻止 VMA 合并，默认 `vm.max_map_count = 65,530` 下视块大小于 ~32–128 GiB 撞墙 | `P1-01` 实施属性分区段池改造，突破 >128 GiB 且 VMA < 4,096（Issue `#3`） |
-| `runtime/ffi_guard/` | 自动生成的 `.so` ABI 入口校验包装器 | `IN_PROGRESS`（`P1-02a` AnTT 数学核心已入 `verified_libs/rattlex_core/`） | 保持极简无循环逻辑，纳入端到端机器码证明（Tier 2） |
+| `antt/kernels/proved/` | AnTT 慢核（上游宣称经 Aeneas 验证核心规则） | 核心 `src/` 仅 **2,093 LOC Rust**；外围包装代码已修 `books.rs:rank` LEB128 溢出，其余未独立审计 | Gate 2 已启用 `--kernel both`；`P4-01` 增补完全独立语言的外部第三核 |
+| `x86-model/` | x86-64 处理器与 Linux 进程形式化模型（Lean + AnTT） | `PARTIALLY_TESTED`（上游已含 `mbind`/`mmap`/`VPDPBUSD`/`BF16`/`FP16`/`FP8` 语义；见 [x86 CLAIM](./x86-model/x86/docs/CLAIM.md)、[Linux CLAIM](./x86-model/x86-user/docs/CLAIM.md)） | `P3-02` 复用既有模型并接通运行时/编译器降级与真机差分测试 |
+| `rattle/library/heap/src/` | 上游 Mimalloc 风格多线程验证堆（~5,025 LOC `.rt`） | `alloc.rt:83,254` 设 `LEAST_DECLINING = 3 * 512 KiB - 4096 ≈ 1.53 MiB`（小于该阈值的块不做 `MADV_NOHUGEPAGE` 标记，相邻 VMA 可合并）；当 `>= 1.53 MiB` 的清零与未清零大块交替分配时，默认 `vm.max_map_count = 65,530` 下视块组合于约 ~63–128 GiB 撞墙 | 自举完成后先用上游 `library/heap/tests/stress` 实测，再决定 `P1-01` 补丁或区段池改造（Issue `#3`） |
+| `runtime/ffi_guard/` | C 参考守卫边界头文件与原型（计划升级为 `.rt` 自动生成包装器） | `PROTOTYPE`（`SliceGuard.antt` 数学核心已入 `verified_libs/rattlex_core/`；`.rt` 尚未编译） | 自举后优先将 `SliceGuard` 落地为第一条端到端 `.rt` 机器码 `verdict`（Tier 2） |
 | 物理硅片与宿主内核 | 实际 CPU 微架构与 Linux 内核实现 | `EXTERNAL_TRUST` | 永久处于形式化软件边界之外（仅做差分测试缓解） |
 
 ---
 
 ## 二、已登记外部假设注册表（Machine-Parsed Registry）
 
-> 注意：`scripts/check_assumptions.py` 会解析下表中形如 `` `ASM-NNN` `` 且状态为 `ACTIVE` 的编号。新增或放宽任意一条必须走 **Spec RFC + 核心维护者双人签字**。
+> 注意：`scripts/check_assumptions.py` 会解析下表中状态为 `ACTIVE` 的 `` `ASM-NNN` `` 编号及其第三列（适用范围）中的反引号路径前缀。在 `v0.x` 启动阶段（单维护者，见 [MAINTAINERS.md](./MAINTAINERS.md)），任何修改受默认全审 `.github/CODEOWNERS` 与 `SPEC_LOCK.sha256` 保护并需附公开审计记录；自 `v1.0` 多维护者阶段起强制升级为 **Spec RFC + 核心维护者双人签字**。
 
 | Assumption ID | 状态 | 适用范围 | 假设内容与边界条件 | 违背后果与缓解措施 | 计划清零/长期属性 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `ASM-001` | `ACTIVE` | `models/x86_64/`, `verified_libs/quant_kernels/` | 宿主物理 x86-64 CPU 忠实实现 Intel/AMD SDM 架构规范（不考虑物理宇宙射线翻转或未公开硅片勘误） | 若芯片存在硬件 Bug，机器码证明可能偏离真实执行；通过真机差分测试缓解 | 永久外部边界 |
 | `ASM-002` | `ACTIVE` | `models/linux_syscalls/`, `verified_libs/safetensors/`, `verified_libs/rattlex_core/src/SafeTensors.antt` | 通过只读 `mmap`（`PROT_READ \| MAP_PRIVATE`）映射的底层权重文件，在映射生命周期内不被外部进程修改或截断（SIGBUS） | 外部恶意篡改文件将破坏不可变视图假设；推荐配合只读挂载、文件哈希校验或 `memfd`/`F_SEAL_WRITE` 文件封条 | 长期显式契约 |
 | `ASM-003` | `ACTIVE` | `models/linux_syscalls/`, `models/diff_fuzz/`, `verified_libs/rattlex_core/src/NumaModel.antt`, `tasks/P1-03-numa-hints/` | NUMA 内存策略系统调用（`mbind`/`set_mempolicy`）仅影响物理页分布与访存延迟，不改变进程虚拟内存的功能语义 | 依赖 Linux 内核遵循 POSIX/Linux 语义承诺；通过真机内核差分测试检验 | 永久外部边界 |
-| `ASM-004` | `ACTIVE` | `runtime/ffi_guard/`, `prototypes/ffi_guard_python_demo/`, `verified_libs/rattlex_core/src/SliceGuard.antt`, `tasks/P1-02-ffi-guard/` | 通过守卫边界传入的外部指针，在本次 RattleX 函数执行期间不被外部其他线程并发释放或发生数据竞争 | 外部不可信宿主若并发破坏内存，将破坏内存隔离；在导出 API 文档与 Python 绑定中强制持有 GIL/缓冲锁（Buffer Protocol） | 长期边界契约 |
-| `ASM-005` | `ACTIVE` | `verified_libs/`, `runtime/` (Tier 0 过渡) | 仅允许 Phase 1–3 在 **Tier 0** 开发阶段临时使用的显式验证占位符，必须在升级至 Tier 2 前全部消除 | 标记为 `ASM-005` 的模块不得宣称已达 Tier 2，且禁止进入 `v1.0` 正式发行核心库 | **临时债务（v1.0 前必须归零）** |
+| `ASM-004` | `ACTIVE` | `runtime/ffi_guard/`, `prototypes/ffi_guard_python_demo/`, `verified_libs/rattlex_core/src/SliceGuard.antt`, `tasks/P1-02-ffi-guard/` | 通过守卫边界传入的外部指针，在本次 RattleX 函数执行期间不被外部其他线程并发释放或发生数据竞争 | 外部不可信宿主若并发破坏内存，将破坏内存隔离；Python 绑定须保持 GIL 或强制不可变拷贝（见下方已知缺陷） | 长期边界契约 |
+| `ASM-005` | `ACTIVE` | `verified_libs/`, `runtime/` (Tier 0 过渡) | 仅允许 Phase 1–3 在 **Tier 0** 开发阶段临时使用的显式验证占位符，必须在升级至 Tier 2 前全部消除（`--strict-tier2` CI 禁止出现） | 标记为 `ASM-005` 的模块不得宣称已达 Tier 2，且禁止进入 `v1.0` 正式发行核心库 | **临时债务（v1.0 前必须归零）** |
 
 ---
 
 ## 三、验证债务燃尽追踪（Burn-down Ledger）
 
-每次合并变更 Tier 等级或消除 `ASM-005` 临时假设时，同步更新下表：
+> **等级诚实声明**：按 [BLUEPRINT.md](./BLUEPRINT.md) 定义，只有真实 `.rt` 源码与 MIR 契约经 AnTT 验证后才可标为 `Tier 1`；当前所有独立 `.antt` 数学模型（尚未与 `.rt` 机械精化连接）统一如实标为 **`Tier 0.5`**，所有纯 C/Python 参比与测试原型标为 **`Tier 0`**。
 
-| 蓝图节点 | 模块路径 | 当前等级 | 活跃 `ASM-005` 计数 | 上次真机差分测试 |
-| :--- | :--- | :--- | :--- | :--- |
-| `P0-01` | `rattle/examples/zlib/`（上游基线） | `Baseline` | `0` | 上游已验证 AVX-512 汇编 |
-| `P1-01b` | `verified_libs/rattlex_core/src/Bitmap64.antt` | `Tier 1 (AnTT 双核 · 11 实质定理，签名锁保护)` | `0` | Gate 2 CI (`antt-core --kernel both` + `THEOREM_SIGNATURES.lock`) |
-| `P1-01c` | `verified_libs/rattlex_core/src/SegmentAddr.antt` | `Tier 1 (AnTT 双核 · 3 实质定理，签名锁保护)` | `0` | Gate 2 CI (`antt-core --kernel both` + `THEOREM_SIGNATURES.lock`) |
-| `P1-02a` | `verified_libs/rattlex_core/src/SliceGuard.antt` + `runtime/ffi_guard/` | `Tier 1 (AnTT 双核 · 10 实质定理，含 validate_slice / validate_disjoint_pair) + Gate 3 C/Python 对抗原型` | `0` | Gate 2 + Gate 3 (`test_slice_guard.c` + `prototypes/ffi_guard_python_demo/`) |
-| `P1-03a` | `verified_libs/rattlex_core/src/NumaModel.antt` | `Tier 1 (AnTT 双核 · 4 实质定理 + 1 条 ASM-003 定义桩)` | `0` | Gate 2 CI（严格 `< 2^64` 边界，`THEOREM_SIGNATURES.lock` 锁定） |
-| `P1-01d` | `runtime/arena_heap/bench/vma_128gib_stress.c`（C 模拟对比 `alloc.rt`） | `Tier 0 (Gate 3 原型实测，.rt 未改造)` | `0` | 128 GiB 活跃 / 256 GiB 累计，峰值 VMA < 4,096 |
-| `P1-03b` | `models/diff_fuzz/test_numa_kernel_diff.c`（真机内核差分） | `Tier 1 (Gate 3 实测，.rt 未接线)` | `0` | 265 组真实 `SYS_mbind` 差分通过（含 `2^64` 边界），32 MiB 零篡改 |
-| `P2-01/P2-03` | `verified_libs/rattlex_core/src/SafeTensors.antt` + `test_safetensors_mmap.c` | `Tier 1 (AnTT 双核 · 5 实质定理 + 1 条 ASM-002 定义桩) + Gate 3 C 参比` | `0` | `F_SEAL_WRITE` 强制不可变 + 8/8 畸形权重攻击拦截 |
-| `P3-01/P3-02` | `verified_libs/rattlex_core/src/QuantMath.antt` + `test_quant_vnni_diff.c` | `Tier 1 (AnTT 双核 · 6 实质定理) + Gate 3 C 参比` | `0` | 65,536 维 `i32` 零溢出 + 1,000 组 AVX2/VNNI 逐位差分 |
+| 蓝图节点 | 模块路径 | 当前等级 | 活跃 `ASM-005` 计数 | 最近验证证据 |
+| :--- | :--- | :--- | :---: | :--- |
+| `P0-01` | `rattle/examples/zlib/`（上游基线） | `Baseline` | `0` | 上游已验证 AVX-512 汇编；冷自举进行中（Issue `#2`） |
+| `P1-01b` | `verified_libs/rattlex_core/src/Bitmap64.antt` | `Tier 0.5（独立 AnTT 双核模型 · 11 实质定理，签名锁保护）` | `0` | Gate 2 CI (`antt-core --kernel both` + 零未登记公开定理) + Gate 3 `test_bitmap64.c` |
+| `P1-01c` | `verified_libs/rattlex_core/src/SegmentAddr.antt` | `Tier 0.5（独立 AnTT 双核模型 · 3 实质定理，待补全规格义务）` | `0` | Gate 2 CI（缺 `ptr_to_slot` / 对齐 / `< 2^64`，见已知缺陷） |
+| `P1-02a` | `verified_libs/rattlex_core/src/SliceGuard.antt` + `runtime/ffi_guard/` | `Tier 0.5（独立 AnTT 双核模型 · 10 实质定理）+ Tier 0（C/Python 原型）` | `0` | Gate 2 + Gate 3（首个目标 `.rt` 机器码 `verdict` 候选） |
+| `P1-03a` | `verified_libs/rattlex_core/src/NumaModel.antt` | `Tier 0.5（独立 AnTT 双核模型 · 4 实质定理 + 1 条 ASM-003 定义桩）` | `0` | Gate 2 CI（严格 `< 2^64` 边界；下游将直接复用上游 `X86User.Linux.Mm.Mlock.mbind`） |
+| `P1-01d` | `runtime/arena_heap/bench/vma_128gib_stress.c`（C 模拟对比） | `Tier 0（Gate 3 C 原型模拟，.rt 未改造）` | `0` | 模拟 128 GiB 活跃 / 256 GiB 累计（待自举后用上游 `library/heap/tests/stress` 复测） |
+| `P1-03b` | `models/diff_fuzz/test_numa_kernel_diff.c`（真机内核差分） | `Tier 0（Gate 3 真机 C 差分原型，.rt 未接线）` | `0` | 265 组真实 `SYS_mbind` 差分用例（见已知缺陷：需收紧 `EFAULT`/`EINVAL` 判定） |
+| `P2-01/P2-03` | `verified_libs/rattlex_core/src/SafeTensors.antt` + `test_safetensors_mmap.c` | `Tier 0.5（独立 AnTT 模型 · 5 定理 + 1 定义桩）+ Tier 0（C 参比原型）` | `0` | Gate 2 + Gate 3（`F_SEAL_WRITE` 实测；见已知缺陷：`__metadata__`/对齐/重复键待修） |
+| `P3-01/P3-02` | `verified_libs/rattlex_core/src/QuantMath.antt` + `test_quant_vnni_diff.c` | `Tier 0.5（独立 AnTT 自然数模型 · 6 定理）+ Tier 0（C SIMD 参比）` | `0` | 65,536 维无溢出上界 + 真机 AVX2/AVX-512 VNNI（1,000 组逐位差分实测通过） |
+
+---
+
+## 四、已知缺陷与审计整改追踪（Known Defects — Channel A / B）
+
+依据 [GOVERNANCE.md](./GOVERNANCE.md) 原则三（快披露、严合入双通道），所有经本地复现确认的缺陷均公开登记于此：
+
+### 4.1 活跃已知缺陷（Channel A — Open）
+
+| 缺陷编号 | 影响模块 | 严重程度 | 复现事实与影响边界 | 计划修复阶段 |
+| :--- | :--- | :---: | :--- | :---: |
+| `KD-001` | `rattle/`（全量编译器） | High | 尚未产出任何 RattleX 新增 `.rt` 机器码 `verdict`；所有 `.antt` 模型与 C/Python 代码无机械精化连接 | P3（Issue `#2` 冷自举后优先落地 `SliceGuard.rt`） |
+| `KD-002` | `prototypes/ffi_guard_python_demo/rattlex_bridge.py` | High | 使用 `ctypes.CDLL` 会释放 Python GIL，导致多线程并发改写 `bytearray` 违反 `ASM-004`；且默认把 `.so` 编译到可预测 `/tmp/rattlex_ffi_guard_build/` 路径（CWE-377/426） | P2（切换 `ctypes.PyDLL` 或不可变快照 + `mkdtemp` 隔离） |
+| `KD-003` | `models/diff_fuzz/test_numa_kernel_diff.c` | High | `EFAULT`/`EINVAL` 被折叠为 `RX_NUMA_ERR_UNSUPPORTED` 并放行，极端情况下会掩盖错误 syscall 参数 | P2（显式拒绝 `EFAULT`/`EINVAL` 并补强变异测试） |
+| `KD-004` | `verified_libs/safetensors/test_safetensors_mmap.c` | High | 原型拒绝 Hugging Face 标准 `__metadata__`，硬编码 64 张量/63 字符上限，静默接受重复 JSON 键/张量名，且未校验张量数据对齐（自带用例产出未对齐 F32/BF16 指针） | P2（拆分加载器与测试，补齐校验与对齐检查） |
+| `KD-005` | `verified_libs/rattlex_core/src/{SegmentAddr,SafeTensors,SliceGuard,NumaModel,QuantMath}.antt` | Medium | `SegmentAddr`/`SafeTensors` 仍用 `≤ 2^64`（规格要求 `< 2^64`）；`SegmentAddr` 缺 `ptr_to_slot` 与对齐证明；`SliceGuard`/`NumaModel` 缺 `is_power_of_two` 谓词；`SafeTensors` 无可执行解析器；`QuantMath` 缺 IEEE-754 浮点与有符号 `i32` 语义 | P2（Track-1 补齐规格义务 + Gate 3 接入 AnTT 求值对拍 C） |
+| `KD-006` | `antt/` 上游遗留健全性清单 | High | 上游文档已列出的其余 AnTT 待修健全性问题（见 Issue `#11`），尚未全部写入 `tests/soundness_regressions/known_fail/` | 持续按 `P0-04` / `U1-02` 分批登记并消债 |
+
+### 4.2 已闭环缺陷（Channel B — Fixed & Verified）
+
+| 缺陷编号 | 影响模块 | 修复内容与验证证据 |
+| :--- | :--- | :--- |
+| `P0-04 / #1446` | `antt-bytes`, `antt-text`, `antt-tree`, `antt-values`, `antt-proved` (`books.rs:rank`), `antt-elab` (`second_reading.rs:strings`) | 全部 LEB128 解码器（含 Aeneas `proved` 内核包装层 `books.rs:rank`）强制按位宽上限校验，拒绝 `2^64`/`2^128` 移位截断与未终止输入（带回归单测） |
+| `P0-04 / #1451` | `antt-formats` (`head.rs`) | 拒绝 `.oantt` 头部重复的单例字段行（防止“后者覆盖前者”篡改头信息） |
+| `P0-04 / #1452` | `antt-formats` (`rows.rs` `Interface::of_json` / `Object::takes` / `Rows::from`, `parts/index.rs:marks_of`) + `antt-elab` (`artifact.rs`, `carried/shelf.rs`) | 消除所有 `as u32` 与 `levels << LEVELS_AT` 静默截断，实测拒绝 `2^24` / `2^32` 越界值 |
+| `CI-SEC-01..05` | `.github/`, `scripts/`, `tasks/` | 改为默认全审 `.github/CODEOWNERS`；全量 `python3 -I` 阻断 `/unittest.py` 劫持；禁 `.cargo/config*` 阻断 Gate 2 伪造；开启 `--strict-tier2`、作用域校验与零未登记公开定理检查；接入 `test_bitmap64.c` |

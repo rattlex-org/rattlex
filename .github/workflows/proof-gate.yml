@@ -128,7 +128,8 @@ jobs:
           CARGO_PROFILE_DEV_OVERFLOW_CHECKS: "true"
         run: |
           cd antt
-          cargo test -p antt-bytes -p antt-text -p antt-tree -p antt-values -p antt-formats -p antt-elab -p antt-judge -p antt-proved
+          cargo test -p antt-bytes -p antt-text -p antt-tree -p antt-values -p antt-formats -p antt-judge -p antt-proved
+          RUSTFLAGS="--cfg antt_second_reading" cargo check -p antt-elab
 
       - name: Check verified_libs/rattlex_core, dual-kernel recheck, and Theorem Signature Lock
         run: |

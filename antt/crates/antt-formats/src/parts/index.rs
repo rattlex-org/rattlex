@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): checked 24-bit `levels` range in `marks_of` (P0-04 / #1452)
 
 //! The index of a part. It follows from the clusters and from the table that the part shows, and each entry is read where it lies.
 
@@ -78,7 +79,7 @@ pub(super) fn sum(bytes: &[u8]) -> u64 {
 }
 
 /// The marks of a row, as far as the row itself tells them.
-pub fn marks_of(row: &Value) -> u32 {
+pub fn marks_of(row: &Value) -> Result<u32, String> {
     let marks = [
         (row["kind"] == "record", RECORD),
         (row["kind"].get("field").is_some(), FIELD),
@@ -91,8 +92,23 @@ pub fn marks_of(row: &Value) -> u32 {
     ];
     // (`ModuleId::OF_THE_LINE` is `u32::MAX`)
     let line = Some(&row["module"][0]).filter(|it| it[0] == u32::MAX);
-    let levels = line.and_then(|it| it[1].as_u64()).unwrap_or(0) as u32;
-    marks.iter().filter(|it| it.0).map(|it| it.1).sum::<u32>() | levels << LEVELS_AT
+    let levels = match line.and_then(|it| it.get(1)) {
+        None | Some(Value::Null) => 0u32,
+        Some(v) => {
+            let raw = v
+                .as_u64()
+                .ok_or_else(|| "module level count in row marks is not an integer".to_string())?;
+            let max_levels = u64::from(u32::MAX >> LEVELS_AT);
+            if raw > max_levels {
+                return Err(format!(
+                    "module level count {raw} exceeds {}-bit row marks field",
+                    32 - LEVELS_AT
+                ));
+            }
+            raw as u32
+        }
+    };
+    Ok(marks.iter().filter(|it| it.0).map(|it| it.1).sum::<u32>() | (levels << LEVELS_AT))
 }
 
 /// The index of a part of `module`. `clusters` stand in their order from the byte `begins` of the body on; `table` is the interface line.
@@ -215,7 +231,7 @@ pub fn index_of(
                 )
             })?;
             names[at].2 = rows.len() as u32;
-            rows.push((at, marks_of(row)));
+            rows.push((at, marks_of(row)?));
         }
     }
     out[0].extend([begins as u64, 0].map(u64::to_le_bytes).as_flattened());

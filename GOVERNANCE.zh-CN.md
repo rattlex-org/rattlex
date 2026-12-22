@@ -54,9 +54,10 @@
 
 RattleX 属于开源社区，不归属于任何商业实体或终身独裁者。项目按三阶段平滑移交治理权：
 
-1. **`v0.x` 启动期**：
-   - Track-2 PR（不触碰锁定规格与 TCB 路径的实现、证明与测试）通过 DCO + Gates 1–3 后由 Merge Queue **零人工自动合入**；
-   - 发起人与早期核心维护者（`@rattlex-org/core-maintainers`）承担 Track-1 RFC 与通道 B 语义复核责任。
+1. **`v0.x` 启动期（单维护者 + 默认全审）**：
+   - `.github/CODEOWNERS` 执行**默认全审（Default-Deny：`* @rattlex-org/core-maintainers`）**并配合 GitHub 分支规则强制要求 Code Owner 审批：**`v0.x` 阶段暂停外部 PR 零人工自动合入**，直至端到端 `.rt` 机器码 `verdict` 与隔离 CI 沙盒全部落成。
+   - 在早期单维护者阶段（`Bus Factor = 1`，详见 [MAINTAINERS.md](./MAINTAINERS.md)），由发起人承担规格/TCB 变更与通道 B 语义复核，并附上公开审计记录与 Gates 1–3 全绿验证。
+   - 从上游或社区分支吸收安全补丁时，优先原样摘取保持可比性与可审计性，再另开独立提交做 RattleX 语义适配。
 2. **`v1.0` 多维护者共治期**：
    - 按 [`MAINTAINERS.md`](./MAINTAINERS.md) 中的客观晋升阶梯与**单一机构席位不超过 1/3 防垄断上限**，吸纳持续贡献高质量证明与评审的外部开发者加入 `@rattlex-org/core-maintainers`；
    - **撤销 `main` 分支上临时的 Phase 0 组织管理员绕过权限（Admin Bypass）**，确保包括发起人在内任何个人均无绕过门禁特权；

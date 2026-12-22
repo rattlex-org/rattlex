@@ -624,7 +624,8 @@ impl Derived {
         let tail = |it: &Value| match it.as_array().map(Vec::as_slice) {
             Some([at, name]) => {
                 let n = at.as_u64().ok_or("tail position")?;
-                let pos = usize::try_from(n).map_err(|_| format!("tail position out of range: {n}"))?;
+                let pos =
+                    usize::try_from(n).map_err(|_| format!("tail position out of range: {n}"))?;
                 Ok((pos, string(name)?))
             }
             _ => Err("tail".to_string()),
@@ -682,10 +683,6 @@ impl Interface {
             list(v, key)?.iter().map(of).collect()
         }
         let taken_at = v[TAKEN_AT].as_object().into_iter().flatten();
-        let takes = match v.get(TAKES) {
-            None | Some(Value::Null) => 0,
-            Some(n) => count32(n, TAKES)?,
-        };
         Ok(Interface {
             globals: all(v, "globals", |it| {
                 Ok((Declared::of_json(it)?, Global::of_json(it)?))
@@ -697,7 +694,7 @@ impl Interface {
             beside_a_child: Object(v).beside_a_child()?,
             taken_at: (taken_at.map(|(spelling, it)| Ok((spelling.clone(), string(it)?))))
                 .collect::<Result<_, String>>()?,
-            takes,
+            takes: Object(v).takes()?,
             blocks: Object(v).blocks()?,
         })
     }
@@ -755,7 +752,7 @@ pub struct Rows {
     /// each with [`Object::taken_at`]
     pub modules: Read<Vec<Read<(Module, Read<Option<String>>)>>>,
     pub beside_a_child: Read<Vec<String>>,
-    pub takes: u32,
+    pub takes: Read<u32>,
     pub blocks: Read<Vec<Block>>,
     pub lines_named: Vec<String>,
     /// whether a row names another by its stable name
@@ -817,8 +814,11 @@ impl<'v> Object<'v> {
         passes(self.0[TAKEN_AT].get(spelling))
     }
 
-    pub fn takes(self) -> u32 {
-        self.0[TAKES].as_u64().unwrap_or(0) as u32
+    pub fn takes(self) -> Result<u32, String> {
+        match self.0.get(TAKES) {
+            None | Some(Value::Null) => Ok(0),
+            Some(n) => count32(n, TAKES),
+        }
     }
 
     /// Each after those to which it has rows.

@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): propagate checked `marks_of` error (P0-04 / #1452)
 
 //! THE INDEX of a part, and its SHELF: so that a check pays for what it reaches of a part, and not for all that the part holds.
 //!
@@ -415,7 +416,7 @@ impl Shelf {
             let hash = *hashes.get(at).ok_or_else(unlike)?;
             let told = index.marks(its.start + at) & !(SHOWN | UNFOLDS);
             let name = index.text(Of::Names, index.name_of(its.start + at), 0);
-            match (marks_of(row), &*it.name) == (told, name) {
+            match (marks_of(row)?, &*it.name) == (told, name) {
                 true => Ok((entry, it, hash)),
                 false => Err(unlike()),
             }

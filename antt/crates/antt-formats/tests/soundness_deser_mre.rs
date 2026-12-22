@@ -11,7 +11,8 @@ use antt_bytes::bytes::Reader;
 use antt_bytes::wire::Bytes as WireBytes;
 use antt_formats::envelope::FORMAT;
 use antt_formats::head::Stated;
-use antt_formats::rows::{Declared, Derived, Fixity, Global, Interface};
+use antt_formats::parts::index::{LEVELS_AT, RECORD, marks_of};
+use antt_formats::rows::{Declared, Derived, Fixity, Global, Interface, Object, Rows};
 use serde_json::json;
 
 /// Upstream #1446: 2^64 encoded as 10-byte LEB128 ([0x80; 9, 0x02]) must be rejected, not wrapped to 0.
@@ -223,7 +224,7 @@ fn mre_1452_interface_json_rejects_u32_wraparound() {
         "Derived::of_json must reject tails constructor = 2^32 instead of wrapping to 0"
     );
 
-    // 5. Interface takes
+    // 5. Interface takes + live Rows::from / Object::takes paths
     let iface_takes = json!({
         "globals": [],
         "exports": [],
@@ -235,5 +236,56 @@ fn mre_1452_interface_json_rejects_u32_wraparound() {
     assert!(
         Interface::of_json(&iface_takes).is_err(),
         "Interface::of_json must reject takes = 2^32 instead of wrapping to 0"
+    );
+    assert!(
+        Object(&iface_takes).takes().is_err(),
+        "Object::takes must reject takes = 2^32 instead of wrapping to 0"
+    );
+    let rows_takes = Rows::from(&iface_takes);
+    assert!(
+        rows_takes.takes.is_err(),
+        "Rows::from must reject takes = 2^32 on the live artifact-loading path"
+    );
+
+    let iface_takes_max = json!({
+        "globals": [],
+        "exports": [],
+        "uses": [],
+        "modules": [],
+        "derived": [],
+        "takes": u32::MAX
+    });
+    assert_eq!(Rows::from(&iface_takes_max).takes, Ok(u32::MAX));
+
+    // 6. parts::index::marks_of must reject level counts overflowing 24 bits or u32
+    let max_levels = u64::from(u32::MAX >> LEVELS_AT);
+    let row_ok = json!({
+        "kind": "record",
+        "kernel": {},
+        "module": [[u32::MAX, max_levels, 0]]
+    });
+    assert_eq!(
+        marks_of(&row_ok),
+        Ok(RECORD | ((max_levels as u32) << LEVELS_AT))
+    );
+
+    let row_over_24 = json!({
+        "kind": "record",
+        "kernel": {},
+        "module": [[u32::MAX, max_levels + 1, 0]]
+    });
+    assert!(
+        marks_of(&row_over_24).is_err(),
+        "marks_of must reject module level count >= 2^24 instead of shifting out high bits"
+    );
+
+    let row_over_32 = json!({
+        "kind": "record",
+        "kernel": {},
+        "module": [[u32::MAX, wrap, 0]]
+    });
+    assert!(
+        marks_of(&row_over_32).is_err(),
+        "marks_of must reject module level count = 2^32 instead of truncating to 0"
     );
 }
