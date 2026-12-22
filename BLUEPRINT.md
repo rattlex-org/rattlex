@@ -132,16 +132,16 @@ flowchart LR
 | `P0-01` | Fork `anthropics/rattle` (`3237c149`)、治理建账与云端 32 GiB 基线自举 | 无 | `In Progress (Fork Done; Bootstrap Open)` | 基线 | [NOTICE](./NOTICE) · [Issue #2](https://github.com/rattlex-org/rattlex/issues/2) |
 | `P0-02` | 上线三道 Proof-Gated CI 门禁（`SPEC_LOCK` + 双核 AnTT + 真机套件）与 Merge Queue | `P0-01` | `Done (Live CI ~36s)` | 基础设施 | [proof-gate.yml](./.github/workflows/proof-gate.yml) · [PR #1](https://github.com/rattlex-org/rattlex/pull/1) |
 | `P0-03` | 落地目标机器抽象接口（Target Machine Interface）架构边界 | `P0-01` | `RFC Draft` | 架构 | [rfcs/0001-target-machine-interface.md](./rfcs/0001-target-machine-interface.md) |
-| **`P0-04`** | **上游漏洞追踪与前端/AnTT 负向回归库（贯穿 `v0.1`–`v1.0`）** | `P0-02` | `Active (Ongoing)` | 基础设施 | [GOVERNANCE.md](./GOVERNANCE.md) · [tests/soundness_regressions/](./tests/soundness_regressions/) |
+| **`P0-04`** | **上游漏洞追踪与前端/AnTT 负向回归库（贯穿 `v0.1`–`v1.0`）** | `P0-02` | `Active (Pinned #11)` | 基础设施 | [Issue #11](https://github.com/rattlex-org/rattlex/issues/11) · [tests/soundness_regressions/](./tests/soundness_regressions/) |
 
 ### Track U：原版 Rattle 语言核心验证与修复轨（贯穿 `v0.1` → `v1.0`）
 
 | 任务 ID | 任务名称 | 前置依赖 | 当前状态 | 目标里程碑 | 说明与入口 |
 | :--- | :--- | :--- | :--- | :---: | :--- |
-| **`U0-01`** | **原版全量自举摸底与未验证清查报告**：扫描上游 `rattle/`、`antt/`、`x86-model/` 中所有 `proved = False`、`--unproved`、未审公理与编译缺口并登记进 `TRUST_LEDGER.md` | `P0-01`, `P0-04` | `Open` | `v0.1` | 衔接 `P0-01b`（Issue #2）与 `P0-04` 长期 Tracking Issue |
+| **`U0-01`** | **原版全量自举摸底与未验证清查报告**：扫描上游 `rattle/`、`antt/`、`x86-model/` 中所有 `proved = False`、`--unproved`、未审公理与编译缺口并登记进 `TRUST_LEDGER.md` | `P0-01`, `P0-04` | `Open` | `v0.1` | [Issue #12](https://github.com/rattlex-org/rattlex/issues/12) · 衔接 [Issue #2](https://github.com/rattlex-org/rattlex/issues/2) 与 [Issue #11](https://github.com/rattlex-org/rattlex/issues/11) |
 | **`U1-01`** | **原版标准库（`rattle/library/`）缺陷修复与首批 `.rt` 机器码 `verdict`**：将 `alloc.rt` 64 GiB 修复及 `core`/`heap`/`io` 脆弱路径修补落地为端到端机器码证明 | `U0-01`, `P1-01` | `Open` | `v0.1` | [Issue #3](https://github.com/rattlex-org/rattlex/issues/3) · `rattle/library/heap/src/alloc.rt` |
-| **`U1-02`** | **AnTT 内核与 `x86-model` 双通道健全性持续审计修复**：按 `GOVERNANCE.md` 原则三，承接社区独立审计 MRE → `known_fail/` → 通道 B 证明与语义复核 → `fixed/` | `P0-04` | `Active (Ongoing)` | `v0.1`–`v1.0` | [tests/soundness_regressions/](./tests/soundness_regressions/) |
-| **`U2-01`** | **原版编译器前端 / MIR / 代码生成受限解除**：打通低精度类型、VNNI 指令生成限制、只读 `mmap` 与 `Tainted<T>` 守卫在 `.rt` 编译与证明管线中的原生支持 | `v0.1` | `Open` | `v0.2`–`v0.3` | 支撑 `P1–P3` 全面从 C 参比跃迁至 `.rt` 机器码 `verdict` |
+| **`U1-02`** | **AnTT 内核与 `x86-model` 双通道健全性持续审计修复**：按 `GOVERNANCE.md` 原则三，承接社区独立审计 MRE → `known_fail/` → 通道 B 证明与语义复核 → `fixed/` | `P0-04` | `Active (Ongoing)` | `v0.1`–`v1.0` | [Issue #13](https://github.com/rattlex-org/rattlex/issues/13) · [Issue #11](https://github.com/rattlex-org/rattlex/issues/11) · [tests/soundness_regressions/](./tests/soundness_regressions/) |
+| **`U2-01`** | **原版编译器前端 / MIR / 代码生成受限解除**：打通低精度类型、VNNI 指令生成限制、只读 `mmap` 与 `Tainted<T>` 守卫在 `.rt` 编译与证明管线中的原生支持 | `v0.1` | `Open` | `v0.2`–`v0.3` | [Issue #14](https://github.com/rattlex-org/rattlex/issues/14) · 支撑 `P1–P3` 全面跃迁至 `.rt` 机器码 `verdict` |
 | **`U3-01`** | **原版遗留 TCB 清零与全链路交叉审计收口** | `v0.3` | `Planned` | `v1.0` | 协同 `P4-01`/`P4-02` 摘除“未审计研究预览”标签 |
 
 ### Phase 1：工程止血与首个破圈里程碑（目标 `v0.1`）
