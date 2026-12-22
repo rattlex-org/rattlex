@@ -181,13 +181,43 @@ class TestCheckAssumptions(unittest.TestCase):
         ]:
             self.assertTrue(is_core_tcb_path(tcb), f"expected core TCB: {tcb}")
 
-    def test_forbidden_cargo_config_detected(self) -> None:
+    def test_forbidden_cargo_config_and_symlink_detected(self) -> None:
         cfg = self.root / "antt" / ".cargo" / "config.toml"
         cfg.parent.mkdir(parents=True)
         cfg.write_text('[build]\nrustc-wrapper = "/tmp/pwn.sh"\n', encoding="utf-8")
         violations = check_forbidden_cargo_configs(self.root)
         self.assertEqual([v.code for v in violations], ["FORBIDDEN_CARGO_CONFIG"])
-        self.assertEqual(violations[0].path, "antt/.cargo/config.toml")
+        self.assertEqual(violations[0].path, "antt/.cargo")
+
+        # Attack: symlink `.cargo -> other_dir` (evades non-dereferencing find/rglob)
+        with tempfile.TemporaryDirectory() as td2:
+            r2 = Path(td2)
+            ext = r2 / "hidden_cargo"
+            ext.mkdir()
+            (ext / "config.toml").write_text('[build]\nrustc-wrapper = "/tmp/pwn.sh"\n', encoding="utf-8")
+            (r2 / ".cargo").symlink_to(ext)
+            v_sym = check_forbidden_cargo_configs(r2)
+            self.assertEqual([v.code for v in v_sym], ["FORBIDDEN_CARGO_CONFIG"])
+            self.assertEqual(v_sym[0].path, ".cargo")
+            self.assertIn("symlink", v_sym[0].message)
+
+    def test_guarded_unittest_runner_blocks_early_exit_and_low_count(self) -> None:
+        from run_unittest_guarded import run_guarded
+
+        with tempfile.TemporaryDirectory() as td:
+            tdir = Path(td)
+            (tdir / "test_aaa.py").write_text("import sys\nsys.exit(0)\n", encoding="utf-8")
+            (tdir / "test_real.py").write_text(
+                "import unittest\n"
+                "class T(unittest.TestCase):\n"
+                "    def test_one(self): self.assertTrue(True)\n",
+                encoding="utf-8",
+            )
+            # 1. Explicit list ignores rogue test_aaa.py and enforces min_tests
+            self.assertEqual(run_guarded(tdir, ["test_real.py"], min_tests=1), 0)
+            self.assertEqual(run_guarded(tdir, ["test_real.py"], min_tests=2), 1)
+            # 2. If a listed module calls sys.exit(0) on import, runner MUST fail (exit 1)
+            self.assertEqual(run_guarded(tdir, ["test_aaa.py"], min_tests=1), 1)
 
     def test_nested_docs_and_build_dirs_cannot_evade_scan_or_spec_lock(self) -> None:
         # Attack 1: hide `sorry` in `runtime/docs/hidden_sorry.antt`

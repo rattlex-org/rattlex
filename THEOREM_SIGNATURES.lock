@@ -11,6 +11,8 @@ allow_native_ext: nat
 axioms: none
 substantive_count: 39
 boundary_stub_count: 2
+module_declarations: Bitmap64.antt=25, Lib.antt=0, NumaModel.antt=14, QuantMath.antt=16, SafeTensors.antt=18, SegmentAddr.antt=6, SliceGuard.antt=24
+total_admitted_declarations: 103
 
 [substantive rattlex_core.Bitmap64.set_slot_marks_live]
 block_sha256: 2230311f4b57f65464b49d9d2b3617059aae087e12acd2f36bb7379fb1aa1dd3

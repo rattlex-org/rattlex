@@ -87,9 +87,9 @@ python3 -I scripts/check_theorem_signatures.py --cache-dir "${CACHE_DIR}" --src-
 
 | 核心支柱 | 治理与 AnTT 双核证明（Gate 1–2） | 真机内核与硬件差分（Gate 3） | `.rt` 机器码 `verdict` |
 | :--- | :---: | :---: | :---: |
-| **冻结契约与签名锁**（`SPEC_LOCK.sha256`、`THEOREM_SIGNATURES.lock`、默认全审 `CODEOWNERS`） | 🟢 49 份锁定文件 + 默认全审 + 禁未登记公开定理 | 🟢 23/23 扫描器、防 RCE 与防掏空单测 | — |
+| **冻结契约与签名锁**（`SPEC_LOCK.sha256`、`THEOREM_SIGNATURES.lock`、默认全审 `CODEOWNERS`） | 🟢 50 份锁定文件 + 默认全审 + 逐文件声明数锁定（共 `103` 条） | 🟢 25/25 受保护扫描器、`.cargo` 软链、防 RCE 与防掏空单测 | — |
 | **AnTT 双核交叉验签**（`judge` + Aeneas `proved`） | 🟢 **39 条实质零公理定理** + 2 条边界定义桩（Tier 0.5 模型） | 🟢 精确哈希缓存 + `antt/` 变更强制 `cargo test`（含 `books.rs`/`rows.rs` 修复） | 🔵 第三独立校验内核（`P4-01`） |
-| **>128 GiB Arena 堆**（`Bitmap64`、`SegmentAddr`、`vma_128gib_stress`） | 🟢 14 条定理（`P1-01b/c`，Tier 0.5） | 🟡 C `test_bitmap64.c` + VMA 模拟器（`>= 1.53 MiB` 交替块） | 🔵 自举后先复测上游 `alloc.rt`（Issue `#3`） |
+| **>128 GiB Arena 堆**（`Bitmap64`、`SegmentAddr`、`vma_128gib_stress`） | 🟢 14 条定理（`P1-01b/c`，Tier 0.5） | 🟡 C `test_bitmap64.c` + VMA 模拟器（`>= 1.50 MiB` 交替块） | 🔵 自举后先复测上游 `alloc.rt`（Issue `#3`） |
 | **受守卫 Python / C `.so` FFI**（`SliceGuard`、`Tainted<T>`） | 🟢 10 条定理（`P1-02a`，Tier 0.5） | 🟡 C `slice_guard.h` + Python RLE (`RXZ1`) 原型 | 🔵 **首个 `.rt` `verdict` 目标**（待 `#2`） |
 | **NUMA `SYS_mbind` 白名单**（`NumaModel`、`ASM-003`） | 🟢 4 条定理（`P1-03a`，严格 `< 2^64`）+ 1 条 `ASM-003` 定义桩 | 🟡 265 组真机 `SYS_mbind` 差分，32 MiB 零变更 | 🔵 接入运行时系统调用白名单 |
 | **零拷贝只读 `mmap` SafeTensors**（`SafeTensors`、`ASM-002`） | 🟢 5 条定理（`P2-01/03`）+ 1 条 `ASM-002` 定义桩 | 🟡 C 参比：`F_SEAL_WRITE` EPERM + 8 大畸形攻击拦截 | 🔵 原生 `.rt` 加载器 |
@@ -126,7 +126,7 @@ python3 -I scripts/check_theorem_signatures.py --cache-dir "${CACHE_DIR}" --src-
 
 > 完整创立声明见 **[MANIFESTO.md](./MANIFESTO.md)**（[English](./MANIFESTO.en.md)）。
 
-面对 AI 生成代码泛滥、人工审查与传统测试难以验证的现实，Rattle 给出了穿透至机器码字节的形式化证明范式；但原版明确不再维护且存在 `>= 1.53 MiB` 清零/未清零大块交替分配导致的 VMA 碎片上限（`alloc.rt` `LEAST_DECLINING ≈ 1.53 MiB`，默认 `vm.max_map_count = 65,530` 下视块组合于约 63–128 GiB 撞墙）、跨 `.so` FFI 必须 `proved = False`、以及 `rattle/library/os` / `std` 缺少安全只读 `mmap`、`O_DIRECT` 与编译器低精度类型封装等局限（上游 `x86-model/` 本身已包含 `mbind`、`mmap`、`VPDPBUSD`、`BF16`、`FP16` 与 `FP8` 模型）。
+面对 AI 生成代码泛滥、人工审查与传统测试难以验证的现实，Rattle 给出了穿透至机器码字节的形式化证明范式；但原版明确不再维护且存在 `>= 1.50 MiB`（`1,532 KiB`）清零/未清零大块交替分配导致的 VMA 碎片上限（`alloc.rt` `LEAST_DECLINING = 1,532 KiB ≈ 1.50 MiB`，默认 `vm.max_map_count = 65,530` 下 1.5–2 MiB 块约在 63–128 GiB 撞墙，更大块撞墙位随块尺寸推后）、跨 `.so` FFI 必须 `proved = False`、以及 `rattle/library/os` / `std` 缺少安全只读 `mmap`、`O_DIRECT` 与编译器低精度类型封装等局限（上游 `x86-model/` 本身已包含 `mbind`、`mmap`、`VPDPBUSD`、`BF16`、`FP16` 与 `FP8` 模型）。
 
 我们相信技术应当服务于人，而非成为限制人的工具。尊重真实的安全责任，不意味着可以将安全对齐的不足转嫁给守法的普通开发者，或借此抬高技术准入门槛、将前沿能力集中于少数大机构。RattleX 选择独立与全面开源，希望在有限资源与权限条件下，以可机器核验的工程成果证明个人与社区的能力，把个人创造沉淀为公共技术积累——**所有人共同服务一件事，而这件事反过来为所有人提供便利。**
 
@@ -134,7 +134,7 @@ python3 -I scripts/check_theorem_signatures.py --cache-dir "${CACHE_DIR}" --src-
 | :--- | :--- | :--- |
 | **维护与协作状态** | 官方声明不维护、不接受 PR、未审计 | 社区持续维护、加密 `SPEC_LOCK` + `THEOREM_SIGNATURES.lock`、默认全审 `CODEOWNERS` 与 Proof-Gated CI |
 | **信任与边界模型** | 全有或全无的封闭孤岛（`.so` FFI 须 `proved = False`） | **分层信任（Verified Core + Guarded Boundary）**：`SliceGuard` Tier 0.5 AnTT + C/Python 原型，首个 `.rt` `verdict` 优先落地 |
-| **大内存与现代算力** | `>= 1.53 MiB` 交替块 VMA 撞墙（约 63–128 GiB）；`os`/`std` 缺安全 `mmap`/`O_DIRECT` 与 MIR 低精度类型 | Arena 池化（自举后先复测 `alloc.rt`）、只读 `mmap` SafeTensors（原型）、`O_DIRECT`（`P2-02` 规划中）及基于上游 `x86-model` 的 VNNI/低精度接线 |
+| **大内存与现代算力** | `>= 1.50 MiB` 交替块 VMA 撞墙（1.5–2 MiB 块约 63–128 GiB）；`os`/`std` 缺安全 `mmap`/`O_DIRECT` 与 MIR 低精度类型 | Arena 池化（自举后先复测 `alloc.rt`）、只读 `mmap` SafeTensors（原型）、`O_DIRECT`（`P2-02` 规划中）及基于上游 `x86-model` 的 VNNI/低精度接线 |
 | **公信力与多架构** | 单内核验证、硬绑定 x86-64 Linux | 双核（`judge` + Aeneas `proved`）+ 定理签名锁 CI + 真机差分测试 + `RFC-0001` 多架构接口 |
 
 ---

@@ -14,6 +14,7 @@ from check_theorem_signatures import (
     format_lock_file,
     parse_antt_core_stdout,
     parse_lock_file,
+    verify_declaration_counts,
     verify_entries,
     verify_no_unlisted_public_theorems,
 )
@@ -90,6 +91,7 @@ class TestTheoremSignatureLock(unittest.TestCase):
                     statement="",
                 )
             ],
+            module_declarations={},
         )
         p_orig = parse_antt_core_stdout(make_stdout("/tmp/c1", ORIG_STMT), names, "both")
         with tempfile.TemporaryDirectory() as td:
@@ -123,7 +125,7 @@ class TestTheoremSignatureLock(unittest.TestCase):
             self.assertEqual(len(errs_b), 1)
             self.assertIn("REFERENCED DEFINITION CHANGED", errs_b[0])
 
-    def test_rejects_unlisted_public_trivial_theorems(self) -> None:
+    def test_rejects_unlisted_public_trivial_theorems_and_all_three_variants(self) -> None:
         lock = LockFile(
             kernel="both",
             allow_native_ext="nat",
@@ -136,6 +138,8 @@ class TestTheoremSignatureLock(unittest.TestCase):
                     statement="...",
                 )
             ],
+            module_declarations={"Demo.antt": 4, "Lib.antt": 0},
+            total_admitted_declarations=4,
         )
         with tempfile.TemporaryDirectory() as td:
             src = Path(td) / "src"
@@ -157,19 +161,64 @@ class TestTheoremSignatureLock(unittest.TestCase):
             # Clean source with only locked `real_thm` passes
             self.assertEqual(verify_no_unlisted_public_theorems(lock, src), [])
 
-            # Attack 1: add unlisted `pub impressive_name : (x : ℕ) → x ≤ x`
+            # Variant 1: plain `pub impressive_name : (x : ℕ) → x ≤ x`
             with (src / "Demo.antt").open("a", encoding="utf-8") as f:
                 f.write("pub impressive_name : (x : ℕ) → x ≤ x\nimpressive_name x = omega\n")
             errs1 = verify_no_unlisted_public_theorems(lock, src)
             self.assertEqual(len(errs1), 1)
-            self.assertIn("UNLISTED PUBLIC THEOREM: rattlex_core.Demo.impressive_name", errs1[0])
+            self.assertIn("rattlex_core.Demo.impressive_name", errs1[0])
 
-            # Attack 2: sneak a proposition-typed `abbrev pub` theorem
+            # Variant 2: `unfoldable pub fake_unfoldable : (x : ℕ) → x ≤ x`
             with (src / "Demo.antt").open("a", encoding="utf-8") as f:
-                f.write("abbrev pub sneaky_prop : (x : ℕ) → x ≤ x\nsneaky_prop x = omega\n")
-            errs2 = verify_no_unlisted_public_theorems(lock, src)
-            self.assertEqual(len(errs2), 2)
-            self.assertTrue(any("rattlex_core.Demo.sneaky_prop" in e for e in errs2))
+                f.write("unfoldable pub fake_unfoldable : (x : ℕ) → x ≤ x\nfake_unfoldable x = omega\n")
+
+            # Variant 3: alias-hidden `abbrev pub` (no `≤` or `≡` in signature line)
+            with (src / "Demo.antt").open("a", encoding="utf-8") as f:
+                f.write(
+                    "abbrev HiddenProp : Type 0\nHiddenProp = (x : ℕ) → x ≤ x\n"
+                    "abbrev pub fake_alias : HiddenProp\nfake_alias x = omega\n"
+                )
+
+            # Variant 4: nested `mod Sub where` indented `pub`
+            with (src / "Demo.antt").open("a", encoding="utf-8") as f:
+                f.write(
+                    "mod Sub where\n"
+                    "  pub nested_fake : (x : ℕ) → x ≤ x\n"
+                    "  nested_fake x = omega\n"
+                )
+
+            errs_all = verify_no_unlisted_public_theorems(lock, src)
+            joined = "\n".join(errs_all)
+            self.assertIn("rattlex_core.Demo.impressive_name", joined)
+            self.assertIn("rattlex_core.Demo.fake_unfoldable", joined)
+            self.assertIn("rattlex_core.Demo.fake_alias", joined)
+            self.assertIn("rattlex_core.Demo.Sub.nested_fake", joined)
+
+    def test_compiler_declaration_count_lock_catches_any_added_decl(self) -> None:
+        lock = LockFile(
+            kernel="both",
+            allow_native_ext="nat",
+            axioms="none",
+            entries=[],
+            module_declarations={"Lib.antt": 0, "SegmentAddr.antt": 6},
+            total_admitted_declarations=6,
+        )
+        ok_log = (
+            "src/Lib.antt: 0 declaration(s) admitted, 0 rejected, 0 with holes\n"
+            "src/SegmentAddr.antt: 6 declaration(s) admitted, 0 rejected, 0 with holes\n"
+            "antt-project.json: library `rattlex_core`: 2 module(s), 6 declaration(s) admitted, 0 not\n"
+        )
+        self.assertEqual(verify_declaration_counts(lock, ok_log), [])
+
+        # Adding ANY declaration (6 -> 7) fails immediately at compiler level
+        tampered_log = (
+            "src/Lib.antt: 0 declaration(s) admitted, 0 rejected, 0 with holes\n"
+            "src/SegmentAddr.antt: 7 declaration(s) admitted, 0 rejected, 0 with holes\n"
+            "antt-project.json: library `rattlex_core`: 2 module(s), 7 declaration(s) admitted, 0 not\n"
+        )
+        errs = verify_declaration_counts(lock, tampered_log)
+        self.assertTrue(any("TOTAL ADMITTED DECLARATION COUNT MISMATCH" in e for e in errs))
+        self.assertTrue(any("DECLARATION COUNT CHANGED in SegmentAddr.antt" in e for e in errs))
 
     def test_live_repo_has_zero_unlisted_public_theorems(self) -> None:
         repo_root = Path(__file__).resolve().parents[1]
@@ -180,6 +229,8 @@ class TestTheoremSignatureLock(unittest.TestCase):
         self.assertEqual(parse_errs, [])
         self.assertEqual(discovered, {e.name for e in lock.entries})
         self.assertEqual(verify_no_unlisted_public_theorems(lock, src_dir), [])
+        self.assertEqual(lock.total_admitted_declarations, 103)
+        self.assertEqual(sum(lock.module_declarations.values()), 103)
 
 
 if __name__ == "__main__":

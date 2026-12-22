@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import os
 import re
 import subprocess
 import sys
@@ -113,6 +114,7 @@ CORE_LOCKED_FILES = (
     "runtime/ffi_guard/test_slice_guard.c",
     "scripts/check_assumptions.py",
     "scripts/check_theorem_signatures.py",
+    "scripts/run_unittest_guarded.py",
     "scripts/test_check_assumptions.py",
     "scripts/test_check_theorem_signatures.py",
     "verified_libs/quant_kernels/test_quant_vnni_diff.c",
@@ -308,26 +310,33 @@ def verify_spec_lock(root: Path, lock_path: Path) -> List[Violation]:
 
 
 def check_forbidden_cargo_configs(root: Path) -> List[Violation]:
-    """Reject any `.cargo/config` or `.cargo/config.toml` anywhere in the repo (blocks rustc-wrapper RCE)."""
+    """
+    Reject ANY entry named `.cargo` (directory, regular file, OR symlink) anywhere in the repo.
+
+    Blocks both direct `.cargo/config.toml` and symlink-based `.cargo -> some_dir` Cargo overrides
+    that bypass non-dereferencing `find`/`rglob` scans while still being honored by Cargo.
+    """
     violations: List[Violation] = []
-    for path in sorted(root.rglob("*")):
-        rel_parts = path.relative_to(root).parts
-        if ".git" in rel_parts:
-            continue
-        if (
-            len(rel_parts) >= 2
-            and rel_parts[-2] == ".cargo"
-            and rel_parts[-1] in CARGO_CONFIG_NAMES
-            and path.is_file()
-        ):
-            violations.append(
-                Violation(
-                    path.relative_to(root).as_posix(),
-                    0,
-                    "FORBIDDEN_CARGO_CONFIG",
-                    "Repository-local .cargo/config* is forbidden (prevents rustc-wrapper Gate 2 hijack / RCE).",
+    for dirpath, dirnames, filenames in os.walk(root, topdown=True, followlinks=False):
+        if ".git" in dirnames:
+            dirnames.remove(".git")
+        base = Path(dirpath)
+        for name in sorted(dirnames) + sorted(filenames):
+            if name == ".cargo":
+                target = base / name
+                rel = target.relative_to(root).as_posix()
+                kind = "symlink" if target.is_symlink() else ("directory" if target.is_dir() else "file")
+                violations.append(
+                    Violation(
+                        rel,
+                        0,
+                        "FORBIDDEN_CARGO_CONFIG",
+                        f"Repository-local `.cargo` {kind} is forbidden (prevents rustc-wrapper Gate 2 hijack / RCE).",
+                    )
                 )
-            )
+        # Do not descend into any `.cargo` directory after flagging it
+        if ".cargo" in dirnames:
+            dirnames.remove(".cargo")
     return violations
 
 

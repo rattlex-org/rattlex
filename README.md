@@ -87,9 +87,9 @@ We keep our verified claims 100% honest and machine-checkable:
 
 | Pillar | Governance / AnTT Proof (Gate 1–2) | Real-Kernel / Hardware Suite (Gate 3) | `.rt` Machine-Code `verdict` |
 | :--- | :---: | :---: | :---: |
-| **Frozen Spec & Signature Lock** (`SPEC_LOCK.sha256`, `THEOREM_SIGNATURES.lock`, Default-Deny `CODEOWNERS`) | 🟢 49 locked files + Default-Deny review + zero unlisted public theorems | 🟢 23/23 scanner, RCE-defense & anti-hollowing tests | — |
+| **Frozen Spec & Signature Lock** (`SPEC_LOCK.sha256`, `THEOREM_SIGNATURES.lock`, Default-Deny `CODEOWNERS`) | 🟢 50 locked files + Default-Deny + per-file declaration count lock (`103` total) | 🟢 25/25 guarded scanner, symlink `.cargo`, RCE & anti-hollowing tests | — |
 | **Dual-Kernel AnTT Checking** (`judge` + Aeneas `proved`) | 🟢 **39 substantive theorems** + 2 boundary stubs (0 axioms; Tier 0.5 models) | 🟢 Exact-hash CI cache + `cargo test` on `antt/` diffs (incl. `books.rs`/`rows.rs` fixes) | 🔵 Independent 3rd checker (`P4-01`) |
-| **>128 GiB Arena Heap** (`Bitmap64`, `SegmentAddr`, `vma_128gib_stress`) | 🟢 14 theorems (`P1-01b/c`, Tier 0.5) | 🟡 C `test_bitmap64.c` + VMA simulator (`>= 1.53 MiB` alternating blocks) | 🔵 Stress-test upstream `alloc.rt` first (Issue `#3`) |
+| **>128 GiB Arena Heap** (`Bitmap64`, `SegmentAddr`, `vma_128gib_stress`) | 🟢 14 theorems (`P1-01b/c`, Tier 0.5) | 🟡 C `test_bitmap64.c` + VMA simulator (`>= 1.50 MiB` alternating blocks) | 🔵 Stress-test upstream `alloc.rt` first (Issue `#3`) |
 | **Guarded Python / C `.so` FFI** (`SliceGuard`, `Tainted<T>`) | 🟢 10 theorems (`P1-02a`, Tier 0.5) | 🟡 C `slice_guard.h` + Python RLE (`RXZ1`) prototype | 🔵 **First `.rt` `verdict` target** (needs `#2`) |
 | **NUMA `SYS_mbind` Whitelist** (`NumaModel`, `ASM-003`) | 🟢 4 theorems (`P1-03a`, strict `< 2^64`) + 1 `ASM-003` stub | 🟡 265 real `SYS_mbind` cases, 32 MiB zero-mutation | 🔵 Wire syscall whitelist into runtime |
 | **Zero-Copy Read-Only `mmap` SafeTensors** (`SafeTensors`, `ASM-002`) | 🟢 5 theorems (`P2-01/03`) + 1 `ASM-002` stub | 🟡 C harness: `F_SEAL_WRITE` EPERM + 8 adversarial blocks | 🔵 Native `.rt` SafeTensors loader |
@@ -139,7 +139,7 @@ Every item below is checked on every PR by **both** `antt/kernels/judge` and `an
 
 > Read the full founding statement in **[MANIFESTO.en.md](./MANIFESTO.en.md)** ([中文](./MANIFESTO.md)).
 
-Upstream `anthropics/rattle` demonstrated that machine-checked proofs down to machine-code bytes can anchor AI-generated systems software—yet explicitly left the snapshot unmaintained, partially unaudited, and constrained by VMA fragmentation on alternating zeroed/uninitialized large blocks (`alloc.rt` `LEAST_DECLINING ≈ 1.53 MiB`, hitting default `vm.max_map_count = 65,530` around ~63–128 GiB depending on workload mix), all-or-nothing `--unproved` FFI exports, and missing `rattle/library/os` / `std` bindings for safe read-only `mmap`, `O_DIRECT`, and compiler-level low-precision types (while upstream `x86-model/` already models `mbind`, `mmap`, `VPDPBUSD`, `BF16`, `FP16`, and `FP8`).
+Upstream `anthropics/rattle` demonstrated that machine-checked proofs down to machine-code bytes can anchor AI-generated systems software—yet explicitly left the snapshot unmaintained, partially unaudited, and constrained by VMA fragmentation on alternating zeroed/uninitialized large blocks (`alloc.rt` `LEAST_DECLINING = 1,532 KiB ≈ 1.50 MiB`, hitting default `vm.max_map_count = 65,530` around ~63–128 GiB for ~1.5–2 MiB blocks, scaling up with larger blocks), all-or-nothing `--unproved` FFI exports, and missing `rattle/library/os` / `std` bindings for safe read-only `mmap`, `O_DIRECT`, and compiler-level low-precision types (while upstream `x86-model/` already models `mbind`, `mmap`, `VPDPBUSD`, `BF16`, `FP16`, and `FP8`).
 
 We believe technology should empower people rather than gatekeep them. Respecting real technical safety does not justify shifting alignment burdens onto lawful independent developers or concentrating frontier infrastructure inside a few institutions. RattleX chooses independence and full open source—proving through verifiable engineering, even under modest compute and model constraints, that community-built tools can turn individual craft into shared public infrastructure.
 
@@ -147,7 +147,7 @@ We believe technology should empower people rather than gatekeep them. Respectin
 | :--- | :--- | :--- |
 | **Governance & Collaboration** | Unmaintained research snapshot; PRs closed | Community-governed, cryptographic `SPEC_LOCK` + `THEOREM_SIGNATURES.lock`, Default-Deny `CODEOWNERS` & Proof-Gated CI |
 | **Trust & FFI Model** | Closed island (`.so` FFI requires `proved = False`) | **Tiered Trust (`Verified Core + Guarded Boundary`)**: `SliceGuard` Tier 0.5 AnTT + C/Python prototype today, first `.rt` `verdict` next |
-| **Memory & Modern Compute** | Alternating `>= 1.53 MiB` block VMA wall (~63–128 GiB); `os`/`std` lacks safe `mmap`/`O_DIRECT` & MIR `fp8`/`bf16` | Arena pooling (re-testing `alloc.rt` post-bootstrap), read-only `mmap` SafeTensors (prototype), `O_DIRECT` (planned `P2-02`), & VNNI/low-precision wiring on upstream `x86-model` |
+| **Memory & Modern Compute** | Alternating `>= 1.50 MiB` block VMA wall (~63–128 GiB for 1.5–2 MiB blocks); `os`/`std` lacks safe `mmap`/`O_DIRECT` & MIR `fp8`/`bf16` | Arena pooling (re-testing `alloc.rt` post-bootstrap), read-only `mmap` SafeTensors (prototype), `O_DIRECT` (planned `P2-02`), & VNNI/low-precision wiring on upstream `x86-model` |
 | **Verification Assurance** | Single-kernel check; x86-64 Linux only | Dual-kernel (`judge` + Aeneas `proved`) + signature-locked CI + real-kernel diff suites + `RFC-0001` target interface |
 
 **Everyone contributes to one shared foundation; that foundation serves everyone in return.**

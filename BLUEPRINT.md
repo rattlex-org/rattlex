@@ -151,7 +151,7 @@ flowchart LR
 
 | 任务 ID | 任务名称 | 前置依赖 | 当前状态 | 目标等级 | 任务包与切片目录 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `P1-01` | 大块连续 Arena/Slab 堆改造（先用上游 `library/heap/tests/stress` 实测 `>= 1.53 MiB` 交替块 VMA 撞墙再定方案） | `P0-02`, `P0-03` | `In Progress (Tier 0.5/0 Done; .rt 待自举后复测)` | Tier 0.5 $\rightarrow$ Tier 2 | [P1-01-arena-heap.md](./blueprint/phase1/P1-01-arena-heap.md) · [4 个切片](./tasks/P1-01-arena-heap/README.md) · [Issue #3](https://github.com/rattlex-org/rattlex/issues/3) |
+| `P1-01` | 大块连续 Arena/Slab 堆改造（先用上游 `library/heap/tests/stress` 实测 `>= 1.50 MiB` 交替块 VMA 撞墙再定方案） | `P0-02`, `P0-03` | `In Progress (Tier 0.5/0 Done; .rt 待自举后复测)` | Tier 0.5 $\rightarrow$ Tier 2 | [P1-01-arena-heap.md](./blueprint/phase1/P1-01-arena-heap.md) · [4 个切片](./tasks/P1-01-arena-heap/README.md) · [Issue #3](https://github.com/rattlex-org/rattlex/issues/3) |
 | `P1-02` | 污点边界类型与 `.so` 自动守卫包装器（**首个 `.rt` `verdict` 优先级最高目标：`SliceGuard`**） | `P0-02`, `P0-03` | `In Progress (Tier 0.5 AnTT + Tier 0 C/Py Done; P1-02b 阻塞于 #2)` | Tier 0.5 $\rightarrow$ Tier 2 | [P1-02-ffi-guard.md](./blueprint/phase1/P1-02-ffi-guard.md) · [3 个切片](./tasks/P1-02-ffi-guard/README.md) · [Issues #4/#5](https://github.com/rattlex-org/rattlex/issues) |
 | `P1-03` | NUMA 亲和性运行时接线（复用上游 `X86User.Linux.Mm.Mlock.mbind`，打通 `Executable.antt` 与 `rattle/library/os`） | `P0-02` | `In Progress (Tier 0.5/0 Done; 待接线至上游 Mlock)` | Tier 2 | [P1-03-numa-hints.md](./blueprint/phase1/P1-03-numa-hints.md) · [2 个切片](./tasks/P1-03-numa-hints/README.md) |
 | **`v0.1` 发版门禁** | 对 `v0.1` 新增 `.rt` 模块执行 Rattle 前端差分 Fuzz + 清零首批高危上游已知缺陷 | `P1-01/02/03`, `U1-01` | `Release Gate` | Tier 2 | [GOVERNANCE.md](./GOVERNANCE.md) · `P0-04` Tracker |

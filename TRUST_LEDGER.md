@@ -14,7 +14,7 @@
 | `antt/kernels/judge/` | AnTT 主快速立方类型论内核 | `UNAUDITED`（`antt/kernels/` 合计 ~43,925 LOC Rust） | 保持开发期快检，Gate 2 发布模式由 `antt-core --kernel both` 复核 |
 | `antt/kernels/proved/` | AnTT 慢核（上游宣称经 Aeneas 验证核心规则） | 核心 `src/` 仅 **2,093 LOC Rust**；外围包装代码已修 `books.rs:rank` LEB128 溢出，其余未独立审计 | Gate 2 已启用 `--kernel both`；`P4-01` 增补完全独立语言的外部第三核 |
 | `x86-model/` | x86-64 处理器与 Linux 进程形式化模型（Lean + AnTT） | `PARTIALLY_TESTED`（上游已含 `mbind`/`mmap`/`VPDPBUSD`/`BF16`/`FP16`/`FP8` 语义；见 [x86 CLAIM](./x86-model/x86/docs/CLAIM.md)、[Linux CLAIM](./x86-model/x86-user/docs/CLAIM.md)） | `P3-02` 复用既有模型并接通运行时/编译器降级与真机差分测试 |
-| `rattle/library/heap/src/` | 上游 Mimalloc 风格多线程验证堆（~5,025 LOC `.rt`） | `alloc.rt:83,254` 设 `LEAST_DECLINING = 3 * 512 KiB - 4096 ≈ 1.53 MiB`（小于该阈值的块不做 `MADV_NOHUGEPAGE` 标记，相邻 VMA 可合并）；当 `>= 1.53 MiB` 的清零与未清零大块交替分配时，默认 `vm.max_map_count = 65,530` 下视块组合于约 ~63–128 GiB 撞墙 | 自举完成后先用上游 `library/heap/tests/stress` 实测，再决定 `P1-01` 补丁或区段池改造（Issue `#3`） |
+| `rattle/library/heap/src/` | 上游 Mimalloc 风格多线程验证堆（~5,025 LOC `.rt`） | `alloc.rt:83,254` 设 `LEAST_DECLINING = 3 * 512 KiB - 4096 = 1,532 KiB`（约 **1.50 MiB**；小于该阈值的块不做 `MADV_NOHUGEPAGE` 标记，相邻 VMA 可合并）；当 `>= 1.50 MiB` 的清零与未清零大块交替分配时，默认 `vm.max_map_count = 65,530` 下 1.5–2 MiB 块约在 ~63–128 GiB 撞墙，更大块撞墙位随块尺寸等比例推后 | 自举完成后先用上游 `library/heap/tests/stress` 实测，再决定 `P1-01` 补丁或区段池改造（Issue `#3`） |
 | `runtime/ffi_guard/` | C 参考守卫边界头文件与原型（计划升级为 `.rt` 自动生成包装器） | `PROTOTYPE`（`SliceGuard.antt` 数学核心已入 `verified_libs/rattlex_core/`；`.rt` 尚未编译） | 自举后优先将 `SliceGuard` 落地为第一条端到端 `.rt` 机器码 `verdict`（Tier 2） |
 | 物理硅片与宿主内核 | 实际 CPU 微架构与 Linux 内核实现 | `EXTERNAL_TRUST` | 永久处于形式化软件边界之外（仅做差分测试缓解） |
 

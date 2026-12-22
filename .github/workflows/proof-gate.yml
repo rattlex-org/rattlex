@@ -22,16 +22,21 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Block Cargo config overrides (prevent Gate 2 rustc-wrapper RCE/forgery)
+      - name: Block any .cargo entry (dir/file/symlink) to prevent Gate 2 rustc-wrapper RCE/forgery
         run: |
-          if find . -path './.git' -prune -o -path '*/.cargo/config*' -print | grep -q .; then
-            echo "[FAIL] Forbidden .cargo/config* detected in repository:" >&2
-            find . -path './.git' -prune -o -path '*/.cargo/config*' -print >&2
+          if find . -path './.git' -prune -o -name '.cargo' -print | grep -q .; then
+            echo "[FAIL] Forbidden .cargo entry detected in repository:" >&2
+            find . -path './.git' -prune -o -name '.cargo' -print >&2
             exit 1
           fi
 
-      - name: Run Proof-Gate scanner unit tests (isolated Python mode)
-        run: python3 -I -m unittest discover -s scripts -t scripts -p "test_*.py" -v
+      - name: Run Proof-Gate scanner unit tests (isolated Python + minimum test count guard)
+        run: |
+          python3 -I scripts/run_unittest_guarded.py \
+            --root-dir scripts \
+            --min-tests 25 \
+            test_check_assumptions.py \
+            test_check_theorem_signatures.py
 
       - name: Verify SPEC_LOCK.sha256 and scan assumptions against TRUST_LEDGER.md (--strict-tier2)
         run: |
@@ -71,10 +76,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Block Cargo config overrides before invoking Cargo
+      - name: Block any .cargo entry (dir/file/symlink) before invoking Cargo
         run: |
-          if find . -path './.git' -prune -o -path '*/.cargo/config*' -print | grep -q .; then
-            echo "[FAIL] Forbidden .cargo/config* detected in repository!" >&2
+          if find . -path './.git' -prune -o -name '.cargo' -print | grep -q .; then
+            echo "[FAIL] Forbidden .cargo entry detected in repository!" >&2
+            find . -path './.git' -prune -o -name '.cargo' -print >&2
             exit 1
           fi
 
@@ -135,15 +141,18 @@ jobs:
         run: |
           chmod +x ./antt/target/debug/antt ./antt/target/debug/antt-core
           CACHE_DIR="$(mktemp -d)"
+          CHECK_LOG="$(mktemp)"
+          trap 'rm -rf "${CACHE_DIR}" "${CHECK_LOG}"' EXIT
           export ANTT_CACHE_DIR="${CACHE_DIR}"
           echo "=== Step A: antt check verified_libs/rattlex_core/src ==="
-          (cd verified_libs/rattlex_core && ../../antt/target/debug/antt check src)
+          (cd verified_libs/rattlex_core && ../../antt/target/debug/antt check src 2>&1 | tee "${CHECK_LOG}")
 
-          echo "=== Step B: Dual-kernel antt-core recheck + Anti-Hollowing & Unlisted-Theorem Lock ==="
+          echo "=== Step B: Dual-kernel antt-core recheck + Anti-Hollowing, Unlisted-Theorem & Declaration-Count Lock ==="
           python3 -I scripts/check_theorem_signatures.py \
             --antt-core ./antt/target/debug/antt-core \
             --cache-dir "${CACHE_DIR}" \
             --src-dir verified_libs/rattlex_core/src \
+            --antt-check-log "${CHECK_LOG}" \
             --lock THEOREM_SIGNATURES.lock
 
   gate-3-differential-fuzzing:
@@ -173,7 +182,10 @@ jobs:
         run: |
           gcc -O2 -Wall -Wextra -Werror -Iruntime/ffi_guard runtime/ffi_guard/test_slice_guard.c -o /tmp/test_slice_guard
           /tmp/test_slice_guard
-          python3 -I -m unittest discover -s prototypes/ffi_guard_python_demo -t prototypes/ffi_guard_python_demo -p "test_*.py" -v
+          python3 -I scripts/run_unittest_guarded.py \
+            --root-dir prototypes/ffi_guard_python_demo \
+            --min-tests 5 \
+            test_adversarial_ffi.py
 
       - name: Run P2-01 + P2-03 read-only mmap safetensors security & F_SEAL_WRITE suite
         run: |

@@ -43,10 +43,29 @@ CHECKED_DIR_RE = re.compile(
     r'^"[^"]+":\s+\d+\s+modules checked;\s+'
     r"not checked:\s+0 files with statements alone,\s+0 second files with the same items;"
 )
-ANTT_MODIFIER_WORDS = {"pub", "abbrev", "sealed", "opaque", "private", "abstract", "inline"}
+ANTT_MODIFIER_WORDS = {
+    "pub",
+    "abbrev",
+    "unfoldable",
+    "sealed",
+    "opaque",
+    "private",
+    "abstract",
+    "inline",
+}
 ANTT_TYPE_DECL_KEYWORDS = {"record", "data", "mod"}
 ANTT_PROP_SYMBOLS = ("≡", "≤", "<", "≢", "↔", "⊎")
+BUILTIN_DATA_RETURN_HEADS = {"ℕ", "Bool", "Option", "Type"}
 IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_'-]*$")
+FILE_ADMITTED_RE = re.compile(
+    r"^(?P<file>[^\s:]+\.antt):\s+(?P<admitted>\d+)\s+declaration\(s\)\s+admitted"
+    r"(?:,\s+(?P<rejected>\d+)\s+rejected)?"
+    r"(?:,\s+(?P<holes>\d+)\s+with\s+holes)?"
+)
+LIB_ADMITTED_RE = re.compile(
+    r":\s+library\s+`(?P<lib>[^`]+)`[^:]*:\s+(?P<modules>\d+)\s+module\(s\)"
+    r"[^,]*,\s+(?P<admitted>\d+)\s+declaration\(s\)\s+admitted,\s+(?P<not_admitted>\d+)\s+not\b"
+)
 
 
 @dataclass
@@ -63,6 +82,8 @@ class LockFile:
     allow_native_ext: str
     axioms: str
     entries: List[TheoremEntry]
+    module_declarations: Dict[str, int]
+    total_admitted_declarations: int | None = None
 
 
 def sha256_text(text: str) -> str:
@@ -127,17 +148,57 @@ def strip_antt_comments(text: str) -> str:
     return "".join(out)
 
 
+def _extract_final_return_type(sig_rhs: str) -> str:
+    """Return the final codomain segment after the top-level `→` arrow."""
+    depth = 0
+    last_arrow = -1
+    for idx, ch in enumerate(sig_rhs):
+        if ch in "({[":
+            depth += 1
+        elif ch in ")}]":
+            depth = max(0, depth - 1)
+        elif ch == "→" and depth == 0:
+            last_arrow = idx
+    return sig_rhs[last_arrow + 1 :].strip() if last_arrow != -1 else sig_rhs.strip()
+
+
+def _is_pure_value_return_type(
+    sig_rhs: str, declared_types: Set[str], bound_type_vars: Set[str]
+) -> bool:
+    """
+    Return True only if an `abbrev pub` signature returns a concrete data/record/Type value
+    (never a proposition operator or an opaque type alias hiding a theorem like `x ≤ x`).
+    """
+    if any(sym in sig_rhs for sym in ANTT_PROP_SYMBOLS):
+        return False
+    codomain = _extract_final_return_type(sig_rhs)
+    if not codomain:
+        return False
+    # Allow product of concrete data/type components (e.g. `Mem × NumaResult`)
+    parts = [p.strip().lstrip("(").rstrip(")") for p in codomain.split("×")]
+    allowed_heads = BUILTIN_DATA_RETURN_HEADS | declared_types | bound_type_vars
+    for part in parts:
+        tokens = part.split()
+        if not tokens:
+            return False
+        head = tokens[0].lstrip("(").rstrip(")")
+        if head not in allowed_heads:
+            return False
+    return True
+
+
 def find_public_theorems_in_src(
     src_dir: Path, library_name: str = "rattlex_core"
 ) -> Tuple[Set[str], List[str]]:
     """
-    Scan `<src_dir>/*.antt` for top-level public theorem declarations.
+    Scan `<src_dir>/*.antt` for public theorem declarations (top-level AND nested `mod ... where`).
 
     Returns `(qualified_public_theorem_names, parse_errors)`.
     - Allows `pub mod <M>` inside `Lib.antt` and `pub record` / `pub data` type decls.
-    - Treats every other top-level `pub` declaration (excluding pure value/predicate
-      `abbrev pub` definitions whose type signature does not contain proposition operators)
-      as a public theorem that MUST be listed in `THEOREM_SIGNATURES.lock`.
+    - Skips indented record fields inside `record ... where` / `data ... where` blocks,
+      while catching indented `pub` items inside `mod ... where` blocks.
+    - Catches `unfoldable pub`, `sealed pub`, `opaque pub`, and alias-hidden `abbrev pub`
+      whose codomain is not a concrete declared `record`/`data`/builtin type.
     """
     found: Set[str] = set()
     errors: List[str] = []
@@ -151,24 +212,66 @@ def find_public_theorems_in_src(
         cleaned = strip_antt_comments(path.read_text(encoding="utf-8"))
         lines = cleaned.splitlines()
 
+        # Pass 1: collect concrete `record` / `data` type names declared in this module
+        declared_types: Set[str] = set()
+        for raw_ln in lines:
+            stripped = raw_ln.strip()
+            toks = stripped.split()
+            k = 0
+            while k < len(toks) and toks[k] in ANTT_MODIFIER_WORDS:
+                k += 1
+            if k + 1 < len(toks) and toks[k] in ("record", "data"):
+                declared_types.add(toks[k + 1].split(":", 1)[0].split("{", 1)[0])
+
+        # Pass 2: walk declarations tracking `record`/`data` block indentation vs `mod ... where`
+        # Stack entries: (indent_level, block_kind, submod_name_or_none)
+        block_stack: List[Tuple[int, str, str | None]] = []
         i = 0
         while i < len(lines):
             line = lines[i]
-            # Only inspect column-0 top-level declarations (skip indented record fields / bodies)
-            if not line or line[0].isspace():
+            stripped = line.strip()
+            if not stripped:
                 i += 1
                 continue
-            tokens = line.split()
-            if not tokens:
+            indent = len(line) - len(line.lstrip(" \t"))
+
+            # Pop blocks whose indentation we have exited
+            while block_stack and indent <= block_stack[-1][0]:
+                block_stack.pop()
+
+            # Inside a `record` or `data` body, indented `pub field : T` lines are fields/constructors
+            if block_stack and block_stack[-1][1] in ("record", "data"):
                 i += 1
                 continue
 
-            # Collect leading modifier keywords (e.g., `pub`, `abbrev pub`, `sealed pub`, `pub opaque`)
+            tokens = stripped.split()
             mods: List[str] = []
             tok_idx = 0
             while tok_idx < len(tokens) and tokens[tok_idx] in ANTT_MODIFIER_WORDS:
                 mods.append(tokens[tok_idx])
                 tok_idx += 1
+
+            # Track nested `mod Name ... where` blocks (with or without `pub`)
+            if tok_idx < len(tokens) and tokens[tok_idx] == "mod":
+                if "where" in tokens[tok_idx + 1 :]:
+                    sub_name = (
+                        tokens[tok_idx + 1].split("{", 1)[0]
+                        if tok_idx + 1 < len(tokens)
+                        else None
+                    )
+                    block_stack.append((indent, "mod", sub_name))
+                elif "pub" in mods and not is_root_lib:
+                    errors.append(
+                        f"{rel.as_posix()}:{i + 1}: unexpected `pub mod` outside Lib.antt"
+                    )
+                i += 1
+                continue
+
+            if tok_idx < len(tokens) and tokens[tok_idx] in ("record", "data"):
+                if "where" in tokens[tok_idx + 1 :]:
+                    block_stack.append((indent, tokens[tok_idx], None))
+                i += 1
+                continue
 
             if "pub" not in mods:
                 i += 1
@@ -180,14 +283,6 @@ def find_public_theorems_in_src(
                 continue
 
             head = tokens[tok_idx]
-            if head in ANTT_TYPE_DECL_KEYWORDS:
-                if head == "mod" and not is_root_lib:
-                    errors.append(
-                        f"{rel.as_posix()}:{i + 1}: unexpected `pub mod` outside Lib.antt"
-                    )
-                i += 1
-                continue
-
             if is_root_lib:
                 errors.append(
                     f"{rel.as_posix()}:{i + 1}: unexpected public item `{head}` in Lib.antt (only `pub mod` allowed)"
@@ -195,31 +290,40 @@ def find_public_theorems_in_src(
                 i += 1
                 continue
 
-            # Extract declaration name (strip any trailing `:` or `{...}`)
             decl_name = head.split(":", 1)[0].split("{", 1)[0]
             if not IDENT_RE.match(decl_name):
                 errors.append(
-                    f"{rel.as_posix()}:{i + 1}: could not parse public declaration name from `{line.strip()}`"
+                    f"{rel.as_posix()}:{i + 1}: could not parse public declaration name from `{stripped}`"
                 )
                 i += 1
                 continue
 
-            # Gather full type signature lines (current line + indented continuation lines)
-            sig_lines = [line]
+            sig_lines = [stripped]
             j = i + 1
-            while j < len(lines) and (lines[j].startswith(" ") or lines[j].startswith("\t")):
-                sig_lines.append(lines[j])
+            while j < len(lines):
+                nxt_line = lines[j]
+                if not nxt_line.strip():
+                    break
+                nxt_indent = len(nxt_line) - len(nxt_line.lstrip(" \t"))
+                if nxt_indent <= indent:
+                    break
+                sig_lines.append(nxt_line.strip())
                 j += 1
             full_sig = "\n".join(sig_lines)
-            qual_name = ".".join([library_name, *mod_parts, decl_name])
 
-            if "abbrev" in mods:
-                # Pure value/predicate `abbrev pub` definitions (returning ℕ, Bool, Type 0, etc.)
-                # are already hashed via `block_sha256` whenever referenced. However, block sneaky
-                # proposition-typed `abbrev pub fake_thm : (x : ℕ) → x ≤ x` unless locked.
+            nested_mods = [m for _, kind, m in block_stack if kind == "mod" and m]
+            qual_name = ".".join([library_name, *mod_parts, *nested_mods, decl_name])
+
+            if "abbrev" in mods and "unfoldable" not in mods:
                 colon_idx = full_sig.find(":")
                 sig_rhs = full_sig[colon_idx + 1 :] if colon_idx != -1 else full_sig
-                if any(sym in sig_rhs for sym in ANTT_PROP_SYMBOLS):
+                # Extract implicit type parameter names like `{A B : Type 0}` or `{View : Type ℓ}`
+                bound_type_vars: Set[str] = set()
+                for grp in re.findall(r"\{([^}]+):\s*Type\b", sig_rhs):
+                    for tok in grp.split():
+                        if IDENT_RE.match(tok):
+                            bound_type_vars.add(tok)
+                if not _is_pure_value_return_type(sig_rhs, declared_types, bound_type_vars):
                     found.add(qual_name)
             else:
                 found.add(qual_name)
@@ -227,6 +331,107 @@ def find_public_theorems_in_src(
             i = j
 
     return found, errors
+
+
+def parse_antt_check_log(
+    log_text: str, library_name: str = "rattlex_core"
+) -> Tuple[Dict[str, int], Tuple[int, int] | None, List[str]]:
+    """
+    Parse `antt check src` output for per-file admitted declaration counts and library summary.
+
+    Returns `(per_file_admitted_by_basename, (modules, total_admitted) | None, errors)`.
+    """
+    per_file: Dict[str, int] = {}
+    lib_summary: Tuple[int, int] | None = None
+    errors: List[str] = []
+
+    for raw in log_text.replace("\r\n", "\n").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        fm = FILE_ADMITTED_RE.match(line)
+        if fm:
+            fname = Path(fm.group("file")).name
+            admitted = int(fm.group("admitted"))
+            rejected = int(fm.group("rejected") or "0")
+            holes = int(fm.group("holes") or "0")
+            if rejected != 0 or holes != 0:
+                errors.append(
+                    f"antt check reported rejected/holes in {fname}: rejected={rejected}, holes={holes}"
+                )
+            per_file[fname] = admitted
+            continue
+        lm = LIB_ADMITTED_RE.search(line)
+        if lm and lm.group("lib") == library_name:
+            modules = int(lm.group("modules"))
+            admitted = int(lm.group("admitted"))
+            not_admitted = int(lm.group("not_admitted"))
+            if not_admitted != 0:
+                errors.append(
+                    f"antt check library `{library_name}` reported {not_admitted} declaration(s) not admitted"
+                )
+            lib_summary = (modules, admitted)
+
+    return per_file, lib_summary, errors
+
+
+def verify_declaration_counts(
+    lock: LockFile, check_log_text: str, library_name: str = "rattlex_core"
+) -> List[str]:
+    """
+    Enforce compiler-reported per-file and total admitted declaration counts from `antt check src`.
+
+    Catches EVERY unlisted declaration variant (`unfoldable pub`, alias-hidden `abbrev pub`,
+    `mod ... where` nested `pub`, or hidden shadow files) regardless of surface syntax.
+    """
+    if not lock.module_declarations and lock.total_admitted_declarations is None:
+        return []
+
+    per_file, lib_summary, errors = parse_antt_check_log(check_log_text, library_name)
+    if lib_summary is None:
+        errors.append(
+            f"could not find `library `{library_name}`: ... declaration(s) admitted` summary in antt check log"
+        )
+    else:
+        actual_mods, actual_total = lib_summary
+        if lock.module_declarations and actual_mods != len(lock.module_declarations):
+            errors.append(
+                f"ADMITTED MODULE COUNT MISMATCH: locked {len(lock.module_declarations)} module(s), "
+                f"antt check reported {actual_mods}"
+            )
+        if (
+            lock.total_admitted_declarations is not None
+            and actual_total != lock.total_admitted_declarations
+        ):
+            errors.append(
+                f"TOTAL ADMITTED DECLARATION COUNT MISMATCH: locked {lock.total_admitted_declarations}, "
+                f"antt check reported {actual_total} (an unlisted declaration was added or removed)"
+            )
+
+    if lock.module_declarations:
+        if not per_file:
+            errors.append("no per-file `*.antt: N declaration(s) admitted` lines found in antt check log")
+        else:
+            locked_files = set(lock.module_declarations.keys())
+            actual_files = set(per_file.keys())
+            for extra in sorted(actual_files - locked_files):
+                errors.append(
+                    f"UNLISTED ANTT MODULE CHECKED: {extra} ({per_file[extra]} declarations) is not in THEOREM_SIGNATURES.lock"
+                )
+            for missing in sorted(locked_files - actual_files):
+                errors.append(
+                    f"LOCKED ANTT MODULE MISSING FROM CHECK LOG: {missing}"
+                )
+            for fname in sorted(locked_files & actual_files):
+                exp = lock.module_declarations[fname]
+                got = per_file[fname]
+                if got != exp:
+                    errors.append(
+                        f"DECLARATION COUNT CHANGED in {fname}: locked {exp}, antt check reported {got} "
+                        "(catches unlisted `unfoldable pub`, alias-hidden `abbrev pub`, or `mod ... where` declarations)"
+                    )
+
+    return errors
 
 
 def verify_no_unlisted_public_theorems(
@@ -408,11 +613,28 @@ def parse_lock_file(lock_path: Path) -> LockFile:
     if not entries:
         raise ValueError(f"no theorem entries found in {lock_path}")
 
+    mod_decls: Dict[str, int] = {}
+    if "module_declarations" in meta and meta["module_declarations"]:
+        for pair in meta["module_declarations"].split(","):
+            pair = pair.strip()
+            if not pair:
+                continue
+            if "=" not in pair:
+                raise ValueError(f"invalid module_declarations entry in {lock_path}: {pair!r}")
+            fname, cnt_s = pair.split("=", 1)
+            mod_decls[fname.strip()] = int(cnt_s.strip())
+
+    total_decl: int | None = None
+    if "total_admitted_declarations" in meta and meta["total_admitted_declarations"]:
+        total_decl = int(meta["total_admitted_declarations"])
+
     return LockFile(
         kernel=meta.get("kernel", "both"),
         allow_native_ext=meta.get("allow_native_ext", "nat"),
         axioms=meta.get("axioms", "none"),
         entries=entries,
+        module_declarations=mod_decls,
+        total_admitted_declarations=total_decl,
     )
 
 
@@ -433,8 +655,16 @@ def format_lock_file(lock: LockFile, parsed: Dict[str, Tuple[str, str]]) -> str:
         "axioms: none",
         f"substantive_count: {n_sub}",
         f"boundary_stub_count: {n_stub}",
-        "",
     ]
+    if lock.module_declarations:
+        pairs = ", ".join(
+            f"{k}={lock.module_declarations[k]}"
+            for k in sorted(lock.module_declarations.keys())
+        )
+        lines.append(f"module_declarations: {pairs}")
+    if lock.total_admitted_declarations is not None:
+        lines.append(f"total_admitted_declarations: {lock.total_admitted_declarations}")
+    lines.append("")
     for entry in lock.entries:
         block_sha, stmt = parsed[entry.name]
         lines.append(f"[{entry.kind} {entry.name}]")
@@ -526,6 +756,12 @@ def main(argv: List[str] | None = None) -> int:
         help="Optional library src/ directory to enforce zero unlisted public theorems",
     )
     parser.add_argument(
+        "--antt-check-log",
+        type=Path,
+        default=None,
+        help="Optional captured stdout+stderr log from `antt check src` to lock per-file & total declaration counts",
+    )
+    parser.add_argument(
         "--library-name",
         type=str,
         default="rattlex_core",
@@ -576,6 +812,17 @@ def main(argv: List[str] | None = None) -> int:
         errors.extend(
             verify_no_unlisted_public_theorems(lock, args.src_dir, args.library_name)
         )
+    if args.antt_check_log is not None:
+        if not args.antt_check_log.is_file():
+            errors.append(f"antt check log file not found: {args.antt_check_log}")
+        else:
+            errors.extend(
+                verify_declaration_counts(
+                    lock,
+                    args.antt_check_log.read_text(encoding="utf-8"),
+                    args.library_name,
+                )
+            )
 
     if errors:
         for err in errors:
