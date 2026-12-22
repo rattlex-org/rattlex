@@ -38,7 +38,7 @@
 | **初次了解 RattleX** | 先看下方 [2 分钟本地试跑](#2-分钟本地试跑无需-32-gib-编译服务器) 与 [能力与验证状态矩阵](#能力与验证状态矩阵) |
 | **准备提交首个 PR（人类或 AI Agent）** | 在 [GitHub Issues](https://github.com/rattlex-org/rattlex/issues) 认领 `5h-ai-budget` 微任务并查阅 [`tasks/`](./tasks/)（参考零人工样板 [PR #1](https://github.com/rattlex-org/rattlex/pull/1)） |
 | **使用 AI 编程助手（Claude / Gemini / Codex）** | 引导它阅读 [`AGENTS.md`](./AGENTS.md)（[`CLAUDE.md`](./CLAUDE.md) 已自动引用）与 [`skills/rattlex/SKILL.md`](./skills/rattlex/SKILL.md) |
-| **审计可信计算基（TCB）与外部假设** | 直接检查 [`TRUST_LEDGER.md`](./TRUST_LEDGER.md)（`ASM-001`–`ASM-005`）与 [`SPEC_LOCK.sha256`](./SPEC_LOCK.sha256) |
+| **审计可信计算基（TCB）与治理章程** | 直接检查 [`TRUST_LEDGER.md`](./TRUST_LEDGER.md)（`ASM-001`–`ASM-005`）、[`SPEC_LOCK.sha256`](./SPEC_LOCK.sha256) 与 [`GOVERNANCE.zh-CN.md`](./GOVERNANCE.zh-CN.md) |
 | **了解总目标与多架构路线图** | 阅读 [`NORTH_STAR.md`](./NORTH_STAR.md)、[`BLUEPRINT.md`](./BLUEPRINT.md) 与 [`rfcs/0001-target-machine-interface.md`](./rfcs/0001-target-machine-interface.md) |
 | **阅读项目创立声明** | [`MANIFESTO.md`](./MANIFESTO.md) · [`MANIFESTO.en.md`](./MANIFESTO.en.md) (English) |
 
@@ -138,7 +138,7 @@ antt/target/debug/antt check --project verified_libs/rattlex_core/antt-project.j
 - [`tasks/`](./tasks/)：5 小时 \$20 AI 套餐自包含微任务包（`NorthStar.spec`、`SPEC.spec`、`CONTEXT.md`、`verify_task.sh`）
 - [`models/`](./models/)：系统调用迁移模型与真机内核差分模糊测试套件
 - [`rattle/`](./rattle/)、[`antt/`](./antt/)、[`x86-model/`](./x86-model/)：上游编译器、立方类型论证明助手与形式化 x86-64 处理器模型
-- 治理与规范：[`NORTH_STAR.md`](./NORTH_STAR.md) · [`BLUEPRINT.md`](./BLUEPRINT.md) · [`TRUST_LEDGER.md`](./TRUST_LEDGER.md) · [`CONTRIBUTING.md`](./CONTRIBUTING.md) · [`docs/TASK_SLICING_GUIDE.md`](./docs/TASK_SLICING_GUIDE.md) · [`SECURITY.md`](./SECURITY.md) · [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md) · [`CHANGELOG.md`](./CHANGELOG.md)
+- 治理与规范：[`GOVERNANCE.zh-CN.md`](./GOVERNANCE.zh-CN.md)（[EN](./GOVERNANCE.md)） · [`NORTH_STAR.md`](./NORTH_STAR.md) · [`BLUEPRINT.md`](./BLUEPRINT.md) · [`TRUST_LEDGER.md`](./TRUST_LEDGER.md) · [`CONTRIBUTING.md`](./CONTRIBUTING.md) · [`docs/TASK_SLICING_GUIDE.md`](./docs/TASK_SLICING_GUIDE.md) · [`SECURITY.md`](./SECURITY.md) · [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md) · [`CHANGELOG.md`](./CHANGELOG.md)
 
 ---
 
