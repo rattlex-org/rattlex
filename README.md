@@ -133,6 +133,8 @@ Every theorem below is checked on every PR by **both** `antt/kernels/judge` and 
 
 Upstream `anthropics/rattle` demonstrated that machine-checked proofs down to machine-code bytes can anchor AI-generated systems software—yet explicitly left the snapshot unmaintained, partially unaudited, and constrained by ~64 GiB VMA fragmentation, all-or-nothing `--unproved` FFI loss, and missing read-only `mmap`/low-precision/VNNI primitives.
 
+We believe technology should empower people rather than gatekeep them. Respecting real technical safety does not justify shifting alignment burdens onto lawful independent developers or concentrating frontier infrastructure inside a few institutions. RattleX chooses independence and full open source—proving through verifiable engineering, even under modest compute and model constraints, that community-built tools can turn individual craft into shared public infrastructure.
+
 | Dimension | Upstream `anthropics/rattle` | **RattleX** |
 | :--- | :--- | :--- |
 | **Governance & Collaboration** | Unmaintained research snapshot; PRs closed | Community-governed, cryptographic `SPEC_LOCK`, dual-track Proof-Gated CI & Merge Queue |
