@@ -1,6 +1,6 @@
 # RattleX 难题蓝图与阶段路线图（BLUEPRINT.md）
 
-本文件以**有向无环依赖图（DAG）+ 原子任务表**的形式，把 [NORTH_STAR.md](./NORTH_STAR.md) 中的 v1.0 / v2.0 终局目标拆解为社区与 AI Agent 可并行认领、逐个证明的可执行步骤。
+本文件以**有向无环依赖图（DAG）+ 原子任务表 + 版本发版硬门禁**的形式，把 [NORTH_STAR.md](./NORTH_STAR.md) 中的 v1.0 / v2.0 终局目标与 [GOVERNANCE.md](./GOVERNANCE.md) 中的上游合规吸收/审计双通道机制，拆解为社区与 AI Agent 可并行认领、逐个证明的可执行步骤。
 
 ---
 
@@ -9,40 +9,67 @@
 每个节点都有明确的目标验证等级，并由 CI 强制守护（**绝不允许 Tier 2 节点退化降级**）：
 
 - **Tier 0（契约冻结与跑通）**：接口 `.spec` 已冻结，工程可编译运行且通过压测/单测；允许显式登记在 `TRUST_LEDGER.md` 中的 `ASSUME_TODO(ASM-XXX)`。
-- **Tier 1（逻辑与 MIR 验证）**：源码与 MIR 层契约已在 AnTT 中完成证明，无空洞前置条件与新增未登记公理。
-- **Tier 2（机器码闭环）**：端到端机器码证明通过 + 真机/内核差分模糊测试通过 + 双核验签通过（Phase 4 启用）+ **零临时债务**。
+- **Tier 1（逻辑与 MIR 验证）**：源码与 MIR 层契约已在 AnTT 双核（`judge` + `proved`）中完成证明，无空洞前置条件与新增未登记公理。
+- **Tier 2（机器码闭环）**：端到端 `.rt` 机器码 `verdict` 通过 + 真机/内核差分模糊测试通过 + 双核验签通过 + **零临时债务**。
 
 ---
 
-## 二、总体难题依赖图（Blueprint DAG）
+## 二、总体难题依赖图（Blueprint DAG：新特性主线 + 原版 Rattle 验证修复轨 Track U）
 
 ```mermaid
 flowchart LR
-    P0_01["P0-01 合规 Fork 与基线构建"]
-    P0_02["P0-02 证明门禁 CI 与假设扫描器"]
-    P0_03["P0-03 目标机器抽象层 (RFC-0001)"]
+    subgraph P0["Phase 0: 底座与审计基础设施"]
+        P0_01["P0-01 合规 Fork 与基线构建"]
+        P0_02["P0-02 三道证明门禁 CI 与假设扫描器"]
+        P0_03["P0-03 目标机器抽象层 (RFC-0001)"]
+        P0_04["P0-04 上游漏洞追踪与负向回归库 (贯穿全程)"]
+    end
 
-    P1_01["P1-01 Arena/Slab 大内存堆分配器"]
-    P1_02["P1-02 污点类型与 .so 守卫边界"]
-    P1_03["P1-03 NUMA 透明性能提示建模"]
-    V01["发布 v0.1: >128 GiB 堆 + Python 可调用验证 zlib"]
+    subgraph TU["Track U: 原版 Rattle 语言核心验证与修复轨"]
+        U0_01["U0-01 原版自举与全量未验证/漏洞基线摸底"]
+        U1_01["U1-01 原版 stdlib 修复与首批 .rt 机器码 verdict"]
+        U1_02["U1-02 AnTT/x86-model 双通道健全性持续审计"]
+        U2_01["U2-01 编译器前端/MIR/代码生成受限解除"]
+        U3_01["U3-01 原版遗留 TCB 清零与交叉审计"]
+    end
 
-    P2_01["P2-01 只读不可变 mmap 建模"]
-    P2_02["P2-02 页对齐 O_DIRECT 同步读建模"]
-    P2_03["P2-03 验证 safetensors 加载器 (NS-1)"]
+    subgraph P1["Phase 1 -> v0.1"]
+        P1_01["P1-01 Arena/Slab >128 GiB 堆"]
+        P1_02["P1-02 Tainted FFI 与 .so 守卫边界"]
+        P1_03["P1-03 NUMA 透明性能提示建模"]
+        V01["v0.1 发版门禁: .rt 前端差分 Fuzz + 首批高危上游消债"]
+    end
 
-    P3_01["P3-01 参数化 f16/bf16/fp8 与误差界"]
-    P3_02["P3-02 VNNI/SIMD 建模 + XED 差分测试"]
-    P3_03["P3-03 翻译验证管线 + 量化 GEMM 核 (NS-2)"]
+    subgraph P2["Phase 2 -> v0.2 (NS-1)"]
+        P2_01["P2-01 只读不可变 mmap 建模"]
+        P2_02["P2-02 页对齐 O_DIRECT 同步读建模"]
+        P2_03["P2-03 验证 safetensors 加载器"]
+        V02["v0.2 发版门禁: .rt 前端差分 Fuzz + 第二批上游消债"]
+    end
 
-    P4_01["P4-01 极简证明导出 + 独立第二校验核"]
-    P4_02["P4-02 TCB 审计与信任账本清零 (v1.0)"]
+    subgraph P3["Phase 3 -> v0.3 (NS-2)"]
+        P3_01["P3-01 参数化 f16/bf16/fp8 与误差界"]
+        P3_02["P3-02 VNNI/SIMD 建模 + 硬件差分"]
+        P3_03["P3-03 翻译验证管线 + 量化 GEMM 核"]
+        V03["v0.3 发版门禁: .rt 前端差分 Fuzz + 第三批上游消债"]
+    end
 
-    P5_01["P5-01 ARM64 / RISC-V 目标机器模型"]
-    P5_02["P5-02 Host-Device 契约 + PTX/SPIR-V 验证 (v2.0)"]
+    subgraph P4["Phase 4 -> v1.0"]
+        P4_01["P4-01 独立第三校验核与极简证明导出"]
+        P4_02["P4-02 TCB 审计清零 + 撤销 Admin Bypass (v1.0)"]
+    end
+
+    subgraph P5["Phase 5 -> v2.0 (NS-3)"]
+        P5_01["P5-01 ARM64 / RISC-V 目标机器模型"]
+        P5_02["P5-02 Host-Device 契约 + PTX/SPIR-V 验证 (v2.0)"]
+    end
 
     P0_01 --> P0_02
     P0_01 --> P0_03
+    P0_02 --> P0_04
+    P0_01 --> U0_01
+    P0_04 --> U0_01
+    P0_04 --> U1_02
 
     P0_02 --> P1_01
     P0_02 --> P1_02
@@ -50,25 +77,36 @@ flowchart LR
     P0_03 --> P1_01
     P0_03 --> P1_02
 
+    U0_01 --> U1_01
+    P1_01 --> U1_01
+    U1_01 --> V01
+    U1_02 --> V01
     P1_01 --> V01
     P1_02 --> V01
     P1_03 --> V01
 
-    P1_01 --> P2_01
-    P1_01 --> P2_02
+    V01 --> P2_01
+    V01 --> P2_02
+    V01 --> U2_01
     P2_01 --> P2_03
     P2_02 --> P2_03
-    P1_03 --> P2_03
+    U2_01 --> P2_03
+    P2_03 --> V02
+    U1_02 --> V02
 
-    P0_03 --> P3_01
-    P0_03 --> P3_02
+    V02 --> P3_01
+    V02 --> P3_02
+    U2_01 --> P3_03
     P3_01 --> P3_03
     P3_02 --> P3_03
     P1_02 --> P3_03
+    P3_03 --> V03
+    U1_02 --> V03
 
-    P2_03 --> P4_01
-    P3_03 --> P4_01
+    V03 --> P4_01
+    V03 --> U3_01
     P4_01 --> P4_02
+    U3_01 --> P4_02
 
     P4_02 --> P5_01
     P4_02 --> P5_02
@@ -76,48 +114,73 @@ flowchart LR
 
 ---
 
-## 三、分阶段原子任务看板
+## 三、小版本发版前置硬检查项（把上游审计压力平摊到每个小版本）
 
-### Phase 0：合规底座、门禁与抽象边界（v0.0）
+为避免把原版 Rattle 的编译器与形式化健全性债务全部堆积到 `P4-02 (v1.0)` 集中爆发，**`v0.1`、`v0.2`、`v0.3` 三个里程碑发版前均强制执行以下两条硬检查项**（缺一不可打正式版本标签）：
+
+1. **增量 `.rt` 前端差分 Fuzz 门禁**：针对本阶段新落地或改动的全部 `.rt` 模块，运行一轮面向 Rattle 前端（词法/解析/类型检查/MIR 降级/契约导出）的定向差分 Fuzz 与边界变异测试；凡发现可复现崩溃或健全性异常，按 [GOVERNANCE.md](./GOVERNANCE.md) 原则三立即登记通道 A 负向用例并阻断发版。
+2. **上游高危已知缺陷分批消债**：每个小版本发版前，必须从 `P0-04` 长期 Tracking Issue 与 [`tests/soundness_regressions/known_fail/`](./tests/soundness_regressions/) 中**彻底清掉一批（按当期 Milestone 划定的）高危原版 Rattle/AnTT/`x86-model` 已知缺陷**，通过通道 B（回归迁入 `fixed/` 转绿 + 双核证明 + 核心维护者语义复核）闭环后再发版。
+
+---
+
+## 四、分阶段原子任务看板
+
+### Phase 0：合规底座、门禁、抽象边界与上游回归库（`v0.1-alpha` 基线）
 
 | 任务 ID | 任务名称 | 前置依赖 | 当前状态 | 目标等级 | 文档/规格入口 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `P0-01` | Fork `anthropics/rattle` (`3237c149`) 并复现基线构建与 `zlib` 验证 | 无 | `In Progress` | 基线 | [NOTICE](./NOTICE) |
-| `P0-02` | 上线四道 Proof-Gated CI 门禁与假设/公理防偷渡扫描器 | `P0-01` | `Ready` | 基础设施 | [scripts/check_assumptions.py](./scripts/check_assumptions.py) |
+| `P0-01` | Fork `anthropics/rattle` (`3237c149`)、治理建账与云端 32 GiB 基线自举 | 无 | `In Progress (Fork Done; Bootstrap Open)` | 基线 | [NOTICE](./NOTICE) · [Issue #2](https://github.com/rattlex-org/rattlex/issues/2) |
+| `P0-02` | 上线三道 Proof-Gated CI 门禁（`SPEC_LOCK` + 双核 AnTT + 真机套件）与 Merge Queue | `P0-01` | `Done (Live CI ~36s)` | 基础设施 | [proof-gate.yml](./.github/workflows/proof-gate.yml) · [PR #1](https://github.com/rattlex-org/rattlex/pull/1) |
 | `P0-03` | 落地目标机器抽象接口（Target Machine Interface）架构边界 | `P0-01` | `RFC Draft` | 架构 | [rfcs/0001-target-machine-interface.md](./rfcs/0001-target-machine-interface.md) |
+| **`P0-04`** | **上游漏洞追踪与前端/AnTT 负向回归库（贯穿 `v0.1`–`v1.0`）** | `P0-02` | `Active (Ongoing)` | 基础设施 | [GOVERNANCE.md](./GOVERNANCE.md) · [tests/soundness_regressions/](./tests/soundness_regressions/) |
+
+### Track U：原版 Rattle 语言核心验证与修复轨（贯穿 `v0.1` → `v1.0`）
+
+| 任务 ID | 任务名称 | 前置依赖 | 当前状态 | 目标里程碑 | 说明与入口 |
+| :--- | :--- | :--- | :--- | :---: | :--- |
+| **`U0-01`** | **原版全量自举摸底与未验证清查报告**：扫描上游 `rattle/`、`antt/`、`x86-model/` 中所有 `proved = False`、`--unproved`、未审公理与编译缺口并登记进 `TRUST_LEDGER.md` | `P0-01`, `P0-04` | `Open` | `v0.1` | 衔接 `P0-01b`（Issue #2）与 `P0-04` 长期 Tracking Issue |
+| **`U1-01`** | **原版标准库（`rattle/library/`）缺陷修复与首批 `.rt` 机器码 `verdict`**：将 `alloc.rt` 64 GiB 修复及 `core`/`heap`/`io` 脆弱路径修补落地为端到端机器码证明 | `U0-01`, `P1-01` | `Open` | `v0.1` | [Issue #3](https://github.com/rattlex-org/rattlex/issues/3) · `rattle/library/heap/src/alloc.rt` |
+| **`U1-02`** | **AnTT 内核与 `x86-model` 双通道健全性持续审计修复**：按 `GOVERNANCE.md` 原则三，承接社区独立审计 MRE → `known_fail/` → 通道 B 证明与语义复核 → `fixed/` | `P0-04` | `Active (Ongoing)` | `v0.1`–`v1.0` | [tests/soundness_regressions/](./tests/soundness_regressions/) |
+| **`U2-01`** | **原版编译器前端 / MIR / 代码生成受限解除**：打通低精度类型、VNNI 指令生成限制、只读 `mmap` 与 `Tainted<T>` 守卫在 `.rt` 编译与证明管线中的原生支持 | `v0.1` | `Open` | `v0.2`–`v0.3` | 支撑 `P1–P3` 全面从 C 参比跃迁至 `.rt` 机器码 `verdict` |
+| **`U3-01`** | **原版遗留 TCB 清零与全链路交叉审计收口** | `v0.3` | `Planned` | `v1.0` | 协同 `P4-01`/`P4-02` 摘除“未审计研究预览”标签 |
 
 ### Phase 1：工程止血与首个破圈里程碑（目标 `v0.1`）
 
 | 任务 ID | 任务名称 | 前置依赖 | 当前状态 | 目标等级 | 任务包与 5h 切片目录 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `P1-01` | 大块连续 Arena/Slab 堆分配器（彻底消除 64 GiB VMA 耗尽） | `P0-02`, `P0-03` | `Open` | Tier 0 $\rightarrow$ Tier 2 | [P1-01-arena-heap.md](./blueprint/phase1/P1-01-arena-heap.md) · [4 个 5h 切片](./tasks/P1-01-arena-heap/README.md) |
-| `P1-02` | 污点边界类型与 `.so` 自动守卫包装器（Python 安全调用验证核心） | `P0-02`, `P0-03` | `Open` | Tier 0 $\rightarrow$ Tier 2 | [P1-02-ffi-guard.md](./blueprint/phase1/P1-02-ffi-guard.md) · [3 个 5h 切片](./tasks/P1-02-ffi-guard/README.md) |
-| `P1-03` | NUMA 亲和性系统调用语义透明化（`mbind`/`set_mempolicy`） | `P0-02` | `Open` | Tier 2 | [P1-03-numa-hints.md](./blueprint/phase1/P1-03-numa-hints.md) · [2 个 5h 切片](./tasks/P1-03-numa-hints/README.md) |
+| `P1-01` | 大块连续 Arena/Slab 堆分配器（彻底消除 64 GiB VMA 耗尽） | `P0-02`, `P0-03` | `In Progress (Gate 2+3 Done; .rt Open)` | Tier 0 $\rightarrow$ Tier 2 | [P1-01-arena-heap.md](./blueprint/phase1/P1-01-arena-heap.md) · [4 个 5h 切片](./tasks/P1-01-arena-heap/README.md) · [Issue #3](https://github.com/rattlex-org/rattlex/issues/3) |
+| `P1-02` | 污点边界类型与 `.so` 自动守卫包装器（Python 安全调用验证核心） | `P0-02`, `P0-03` | `In Progress (P1-02a AnTT Done; C/Py Open)` | Tier 0 $\rightarrow$ Tier 2 | [P1-02-ffi-guard.md](./blueprint/phase1/P1-02-ffi-guard.md) · [3 个 5h 切片](./tasks/P1-02-ffi-guard/README.md) · [Issues #4/#5](https://github.com/rattlex-org/rattlex/issues) |
+| `P1-03` | NUMA 亲和性系统调用语义透明化（`mbind`/`set_mempolicy`） | `P0-02` | `In Progress (Gate 2+3 Done; .rt Open)` | Tier 2 | [P1-03-numa-hints.md](./blueprint/phase1/P1-03-numa-hints.md) · [2 个 5h 切片](./tasks/P1-03-numa-hints/README.md) |
+| **`v0.1` 发版门禁** | 对 `v0.1` 新增 `.rt` 模块执行 Rattle 前端差分 Fuzz + 清零首批高危上游已知缺陷 | `P1-01/02/03`, `U1-01` | `Release Gate` | Tier 2 | [GOVERNANCE.md](./GOVERNANCE.md) · `P0-04` Tracker |
 
 ### Phase 2：最小安全 OS 子集与零拷贝权重加载（目标 `v0.2` / `NS-1`）
 
-| 任务 ID | 任务名称 | 前置依赖 | 当前状态 | 目标等级 | 核心参考设计 |
+| 任务 ID | 任务名称 | 前置依赖 | 当前状态 | 目标等级 | 核心参考设计与入口 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `P2-01` | 只读不可变 `mmap` 形式化语义建模 + 真机内核差分测试 | `P1-01` | `In Progress (Gate 2+3)` | Tier 2 | [SafeTensors.antt](./verified_libs/rattlex_core/src/SafeTensors.antt) + `ASM-002` |
-| `P2-02` | 页对齐同步 `O_DIRECT` 块读取抽象建模 | `P1-01` | `Planned` | Tier 2 | MIT `FSCQ` |
-| `P2-03` | 端到端机器码级验证的零拷贝 `safetensors` 权重加载器 | `P2-01`, `P2-02`, `P1-03` | `In Progress (Gate 2+3)` | Tier 2 | [SafeTensors.antt](./verified_libs/rattlex_core/src/SafeTensors.antt) · [test_safetensors_mmap.c](./verified_libs/safetensors/test_safetensors_mmap.c) |
+| `P2-01` | 只读不可变 `mmap` 形式化语义建模 + 真机内核差分测试 | `v0.1` | `In Progress (Gate 2+3 Done; .rt Open)` | Tier 2 | [SafeTensors.antt](./verified_libs/rattlex_core/src/SafeTensors.antt) + `ASM-002` |
+| `P2-02` | 页对齐同步 `O_DIRECT` 块读取抽象建模 | `v0.1` | `Open` | Tier 2 | MIT `FSCQ` · [Issue #6](https://github.com/rattlex-org/rattlex/issues/6) |
+| `P2-03` | 端到端机器码级验证的零拷贝 `safetensors` 权重加载器 | `P2-01`, `P2-02`, `U2-01` | `In Progress (Gate 2+3 Done; .rt Open)` | Tier 2 | [SafeTensors.antt](./verified_libs/rattlex_core/src/SafeTensors.antt) · [test_safetensors_mmap.c](./verified_libs/safetensors/test_safetensors_mmap.c) |
+| **`v0.2` 发版门禁** | 对 `v0.2` 新增 `.rt` IO/加载器模块执行前端差分 Fuzz + 清零第二批高危上游已知缺陷 | `P2-01/02/03`, `U2-01` | `Release Gate` | Tier 2 | [GOVERNANCE.md](./GOVERNANCE.md) · `P0-04` Tracker |
 
 ### Phase 3：低精度量化、VNNI 硬件建模与翻译验证（目标 `v0.3` / `NS-2`）
 
-| 任务 ID | 任务名称 | 前置依赖 | 当前状态 | 目标等级 | 核心参考设计 |
+| 任务 ID | 任务名称 | 前置依赖 | 当前状态 | 目标等级 | 核心参考设计与入口 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `P3-01` | 参数化 `f16`/`bf16`/`fp8` 浮点模型与误差上界契约 | `P0-03` | `In Progress (Gate 2+3)` | Tier 1 $\rightarrow$ Tier 2 | [QuantMath.antt](./verified_libs/rattlex_core/src/QuantMath.antt)（`Flocq` 启发） |
-| `P3-02` | `x86-model` AVX-512/VNNI (`vpdpbusd`) 扩充 + 真机差分测试 | `P0-03` | `In Progress (Gate 2+3)` | Tier 2 | [QuantMath.antt](./verified_libs/rattlex_core/src/QuantMath.antt) · [test_quant_vnni_diff.c](./verified_libs/quant_kernels/test_quant_vnni_diff.c) |
-| `P3-03` | 逐次翻译验证管线 + PyTorch 可调用量化 GEMM 微内核 | `P3-01`, `P3-02`, `P1-02` | `Planned` | Tier 2 | `CompCert`/`Alive2` + `Jasmin`/`HACL*` |
+| `P3-01` | 参数化 `f16`/`bf16`/`fp8` 浮点模型与误差上界契约 | `v0.2` | `In Progress (Gate 2+3 Partial; FP16/FP8 Open)` | Tier 1 $\rightarrow$ Tier 2 | [QuantMath.antt](./verified_libs/rattlex_core/src/QuantMath.antt) · [Issue #7](https://github.com/rattlex-org/rattlex/issues/7) |
+| `P3-02` | `x86-model` AVX-512/VNNI (`vpdpbusd`) 扩充 + 真机差分测试 | `v0.2` | `In Progress (Gate 2+3 Done; x86-model Open)` | Tier 2 | [test_quant_vnni_diff.c](./verified_libs/quant_kernels/test_quant_vnni_diff.c) · [Issue #8](https://github.com/rattlex-org/rattlex/issues/8) |
+| `P3-03` | 逐次翻译验证管线 + PyTorch 可调用量化 GEMM 微内核 | `P3-01`, `P3-02`, `P1-02`, `U2-01` | `Planned` | Tier 2 | `CompCert`/`Alive2` + `Jasmin`/`HACL*` |
+| **`v0.3` 发版门禁** | 对 `v0.3` 新增 `.rt` 数值/SIMD 模块执行前端差分 Fuzz + 清零第三批高危上游已知缺陷 | `P3-01/02/03`, `U2-01` | `Release Gate` | Tier 2 | [GOVERNANCE.md](./GOVERNANCE.md) · `P0-04` Tracker |
 
-### Phase 4：双核交叉验证与生产级 TCB 审计（目标 `v1.0`）
+### Phase 4：独立第三校验核与生产级 TCB 审计收口（目标 `v1.0`）
 
-| 任务 ID | 任务名称 | 前置依赖 | 当前状态 | 目标等级 | 核心参考设计 |
+| 任务 ID | 任务名称 | 前置依赖 | 当前状态 | 目标等级 | 核心参考设计与入口 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `P4-01` | 极简证明项导出格式 + 独立第二校验内核（双核验签） | `P2-03`, `P3-03` | `Planned` | Tier 2 | `lean4lean`/`nanoda` + `Metamath` |
-| `P4-02` | `TRUST_LEDGER.md` 债务清零 + 公开第三方审计赏金 | `P4-01` | `Planned` | Tier 2 | `seL4` / `CakeML` |
+| `P4-01` | 极简证明项导出格式 + 独立第三校验内核（完全独立实现） | `v0.3` | `Open` | Tier 2 | `lean4lean`/`nanoda` · [Issue #9](https://github.com/rattlex-org/rattlex/issues/9) |
+| `P4-02` | `TRUST_LEDGER.md` 债务清零 + 撤销 Admin Bypass + 公开第三方审计赏金 | `P4-01`, `U3-01` | `Planned` | Tier 2 | `seL4` / `CakeML` · [GOVERNANCE.md](./GOVERNANCE.md) |
 
 ### Phase 5：真正的多机器与异构验证（目标 `v2.0` / `NS-3`）
+
+> 根据 [GOVERNANCE.md](./GOVERNANCE.md) 原则二与原则四，`v2.0` 正式发布后，Non-Goals 硬冻结自动解除，后续方向交由社区 RFC 共识治理。
 
 | 任务 ID | 任务名称 | 前置依赖 | 当前状态 | 目标等级 | 核心参考设计 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -126,8 +189,8 @@ flowchart LR
 
 ---
 
-## 四、认领流程
+## 五、认领流程
 
-1. 从看板中选择状态为 `Open` 的任务，阅读对应任务包文档；
-2. 在 Issue 中留言认领，明确拟交付的验证等级（如先交 Tier 0 压测基线，还是直达 Tier 2）；
+1. 从看板或 [GitHub Milestones](https://github.com/rattlex-org/rattlex/milestones) 中选择状态为 `Open` 的任务，阅读对应任务包文档；
+2. 若提交外部独立审计发现，请先阅读 [GOVERNANCE.md](./GOVERNANCE.md) 原则三并附带最小可复现反例（MRE）提交至 `P0-04` Tracking Issue（未公开高危漏洞请走 [SECURITY.md](./SECURITY.md) 私密渠道）；
 3. 严禁私自修改已冻结契约，按照 [CONTRIBUTING.md](./CONTRIBUTING.md) 提交带 DCO 签名的 PR。
