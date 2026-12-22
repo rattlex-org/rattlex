@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): fixes taken from Open Rattle, see NOTICE (P0-04)
 
 //! Where a dotted name begins, and the way down from there: one walk over the graph of names (docs/elaborator/s3-scope-and-resolution.md, §3.5).
 //!
@@ -550,7 +551,7 @@ impl<'a, 't> Scoper<'a, 't> {
     }
 
     /// Whether `first` is a library that the text may name. With no list of them, a plug-in's root counts where a `*` brings a field of that name.
-    fn is_a_library(&self, first: &str, by_a_star: bool) -> bool {
+    pub(super) fn is_a_library(&self, first: &str, by_a_star: bool) -> bool {
         match &self.libraries {
             Some(all) => all.iter().any(|it| it == first),
             None => by_a_star && self.plugins.of_root(first).is_some(),

@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): fixes taken from Open Rattle, see NOTICE (P0-04)
 
 //! What a module exports, and what a file has asked of other modules' tables.
 
@@ -1658,6 +1659,19 @@ impl Asked {
         match self.has_gone_through_a_row() {
             true => self.behind_a_row.set(Some(true)),
             false => self.asking.borrow_mut().push(module.to_string()),
+        }
+    }
+
+    /// Records a rooted path probe for the module loader when a glob row may cover a library whose
+    /// list of roots was not given ahead of time (e.g. `MemoryModules`).
+    pub(crate) fn probe_library_root(&self, names: String, at: Span) {
+        if !self.for_the_help.get() {
+            self.paths.borrow_mut().push(PathRead {
+                names,
+                rooted: true,
+                at,
+                after_a_refusal: self.after_a_refusal.get(),
+            });
         }
     }
 

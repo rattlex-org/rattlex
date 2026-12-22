@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): fixes taken from Open Rattle, see NOTICE (P0-04)
 
 //! `Scope`: what the scope checker finds. So far: most of what it finds at one leaf of a `use` line
 //! (`Scoper::import_item`); a dotted name of a term that leads into a module which has no such name; a dotted name that is all a module's path, that a module bars, before whose last dot nothing is in scope, or whose first name a declaration hides; a field that the file may not name; a name that is a row of the module's table already, whoever wants it again; and much of what it refuses of a declaration, a
@@ -316,6 +317,11 @@ pub enum Finding in Scope {
     ModulePassedOnAmongDeclarations = "module-passed-on-among-declarations",
     /// A glob stands below the header.
     GlobAmongDeclarations = "glob-among-declarations",
+    /// A glob of the header brings `name`, which is the first name of a `use` line of this file where it means the library `name`.
+    GlobCoversALibrary = "glob-covers-a-library" {
+        glob: NamedItem,
+        name: NamedItem,
+    },
     /// A `use` line gives arguments to a named block in which it stands.
     BlockIsAppliedInsideItself = "block-is-applied-inside-itself" { module: NamedModule },
     /// A named block stands in a module under a plug-in's root. The error's place is the block's name.
@@ -3338,6 +3344,18 @@ impl Worded for Finding {
             }
             Finding::GlobAmongDeclarations => {
                 to.words("a glob works only in the header: list the names, `from a.b use x`");
+            }
+            Finding::GlobCoversALibrary { glob, name } => {
+                ticked(to.words("the glob of "), glob);
+                ticked(to.words(" brings "), name);
+                to.words(
+                    ", which is the first name of a `use` line of this file, where it means the library ",
+                );
+                ticked(to, name);
+                to.words(
+                    ". What a glob brings is nearer than a library, so it would cover that one: begin that line's path with `package.",
+                );
+                to.name(name).words("`");
             }
             Finding::BlockIsAppliedInsideItself { module } => {
                 ticked(to, &module.0);
