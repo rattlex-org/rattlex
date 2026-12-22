@@ -10,7 +10,10 @@ from pathlib import Path
 from check_assumptions import (
     detect_protected_changes,
     iter_project_files,
+    main as cli_main,
+    normalize_repo_path,
     parse_active_assumptions,
+    read_nul_changed_files,
     scan_file,
     verify_spec_lock,
     write_spec_lock,
@@ -117,37 +120,95 @@ class TestCheckAssumptions(unittest.TestCase):
             [
                 "runtime/arena_heap/pool.rt",
                 "verified_libs/rattlex_core/src/Bitmap64.antt",
+                ".github/CODEOWNERS",
+                "./.github/workflows/proof-gate.yml",
+                "AGENTS.md",
+                "CLAUDE.md",
+                "skills/rattlex/SKILL.md",
                 "tasks/demo.spec",
+                "tasks/P1-01/verify_task.sh",
                 "TRUST_LEDGER.md",
                 "SPEC_LOCK.sha256",
                 "THEOREM_SIGNATURES.lock",
                 "scripts/check_theorem_signatures.py",
+                "scripts/test_check_assumptions.py",
                 "tasks/P1-01/NorthStar.antt",
                 "models/x86_64/vnni.antt",
                 "antt/kernels/judge/src/lib.rs",
                 "antt/kernels/proved/src/lib.rs",
                 "antt/crates/antt-bytes/src/wire.rs",
+                "antt/lib/src/Path.antt",
+                "rattle/compiler/cli/rattle/src/main.rt",
+                "rattle/bootstrap.sh",
                 "rattle/logic/mir/Lib.antt",
                 "x86-model/x86/Lib.antt",
+                "runtime/arena_heap/bench/vma_128gib_stress.c",
+                "runtime/ffi_guard/test_slice_guard.c",
+                "prototypes/ffi_guard_python_demo/test_adversarial_ffi.py",
+                "verified_libs/safetensors/test_safetensors_mmap.c",
+                "verified_libs/quant_kernels/test_quant_vnni_diff.c",
             ]
         )
         self.assertEqual(
             hits,
             [
+                ".github/CODEOWNERS",
+                ".github/workflows/proof-gate.yml",
+                "AGENTS.md",
+                "CLAUDE.md",
+                "skills/rattlex/SKILL.md",
                 "tasks/demo.spec",
+                "tasks/P1-01/verify_task.sh",
                 "TRUST_LEDGER.md",
                 "SPEC_LOCK.sha256",
                 "THEOREM_SIGNATURES.lock",
                 "scripts/check_theorem_signatures.py",
+                "scripts/test_check_assumptions.py",
                 "tasks/P1-01/NorthStar.antt",
                 "models/x86_64/vnni.antt",
                 "antt/kernels/judge/src/lib.rs",
                 "antt/kernels/proved/src/lib.rs",
                 "antt/crates/antt-bytes/src/wire.rs",
+                "antt/lib/src/Path.antt",
+                "rattle/compiler/cli/rattle/src/main.rt",
+                "rattle/bootstrap.sh",
                 "rattle/logic/mir/Lib.antt",
                 "x86-model/x86/Lib.antt",
+                "runtime/arena_heap/bench/vma_128gib_stress.c",
+                "runtime/ffi_guard/test_slice_guard.c",
+                "prototypes/ffi_guard_python_demo/test_adversarial_ffi.py",
+                "verified_libs/safetensors/test_safetensors_mmap.c",
+                "verified_libs/quant_kernels/test_quant_vnni_diff.c",
             ],
         )
+
+    def test_dotfile_normalization_preserves_dot_github(self) -> None:
+        self.assertEqual(normalize_repo_path(".github/CODEOWNERS"), ".github/CODEOWNERS")
+        self.assertEqual(normalize_repo_path("./.github/CODEOWNERS"), ".github/CODEOWNERS")
+        self.assertEqual(normalize_repo_path("././AGENTS.md"), "AGENTS.md")
+
+    def test_update_spec_lock_mutually_exclusive_and_nul_blocks_arg_injection(self) -> None:
+        # 1. Combining --update-spec-lock with --spec-lock MUST exit 2 (never early-exit 0)
+        rc = cli_main(
+            [
+                "--ledger",
+                str(self.ledger),
+                "--spec-lock",
+                str(self.root / "SPEC_LOCK.sha256"),
+                "--root",
+                str(self.root),
+                "--update-spec-lock",
+                str(self.root / "injected.lock"),
+            ]
+        )
+        self.assertEqual(rc, 2)
+        self.assertFalse((self.root / "injected.lock").exists())
+
+        # 2. NUL-delimited stdin safely treats flag-looking filenames as literal paths
+        raw = b"zz --update-spec-lock=x.lock\x00.github/CODEOWNERS\x00AGENTS.md\x00"
+        parsed = read_nul_changed_files(raw)
+        self.assertEqual(parsed, ["zz --update-spec-lock=x.lock", ".github/CODEOWNERS", "AGENTS.md"])
+        self.assertEqual(detect_protected_changes(parsed), [".github/CODEOWNERS", "AGENTS.md"])
 
     def test_spec_lock_roundtrip_and_tamper_detection(self) -> None:
         spec = self.root / "tasks" / "demo.spec"

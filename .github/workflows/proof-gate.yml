@@ -27,15 +27,20 @@ jobs:
 
       - name: Verify SPEC_LOCK.sha256 and scan assumptions against TRUST_LEDGER.md
         run: |
-          CHANGED=""
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            CHANGED=$(git diff --name-only origin/${{ github.base_ref }}...HEAD)
+            git diff -z --name-only "origin/${{ github.base_ref }}...HEAD" | \
+              python3 scripts/check_assumptions.py \
+                --ledger TRUST_LEDGER.md \
+                --spec-lock SPEC_LOCK.sha256 \
+                --base-ref "origin/${{ github.base_ref }}" \
+                --root . \
+                --changed-files-nul
+          else
+            python3 scripts/check_assumptions.py \
+              --ledger TRUST_LEDGER.md \
+              --spec-lock SPEC_LOCK.sha256 \
+              --root .
           fi
-          python3 scripts/check_assumptions.py \
-            --ledger TRUST_LEDGER.md \
-            --spec-lock SPEC_LOCK.sha256 \
-            --root . \
-            --changed-files $CHANGED
 
   gate-2-formal-verification:
     name: "Gate 2: AnTT Dual-Kernel Verification (judge + proved)"

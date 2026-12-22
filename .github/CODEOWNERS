@@ -1,26 +1,54 @@
 # Track-1 Protected Files: require Spec RFC + core-maintainer sign-off
-# Covers frozen specs, theorem signature locks, verification kernels, compiler logic, and CI gates.
+# Covers AI instructions/skills, governance, frozen specs, theorem signature locks,
+# verification kernels/stdlib, compiler/bootstrap TCB, CI workflows, and Gate 3 test suites.
 
-/NORTH_STAR.md                          @rattlex-org/core-maintainers
-/TRUST_LEDGER.md                        @rattlex-org/core-maintainers
-/SPEC_LOCK.sha256                       @rattlex-org/core-maintainers
-/THEOREM_SIGNATURES.lock                @rattlex-org/core-maintainers
-/LICENSE                                @rattlex-org/core-maintainers
-/NOTICE                                 @rattlex-org/core-maintainers
-/runtime/LLVM-EXCEPTION.txt             @rattlex-org/core-maintainers
-/scripts/check_assumptions.py           @rattlex-org/core-maintainers
-/scripts/check_theorem_signatures.py    @rattlex-org/core-maintainers
-/.github/workflows/proof-gate.yml       @rattlex-org/core-maintainers
-/.github/CODEOWNERS                     @rattlex-org/core-maintainers
-/rfcs/                                  @rattlex-org/core-maintainers
-/models/                                @rattlex-org/core-maintainers
-/antt/kernels/                          @rattlex-org/core-maintainers
-/antt/crates/                           @rattlex-org/core-maintainers
-/antt/Cargo.toml                        @rattlex-org/core-maintainers
-/antt/Cargo.lock                        @rattlex-org/core-maintainers
-/antt/rust-toolchain.toml               @rattlex-org/core-maintainers
-/rattle/logic/                          @rattlex-org/core-maintainers
-/rattle/bootstrap/                      @rattlex-org/core-maintainers
-/x86-model/                             @rattlex-org/core-maintainers
-*.spec                                  @rattlex-org/core-maintainers
-**/NorthStar.antt                       @rattlex-org/core-maintainers
+# 1. AI agent instructions & skills (prevent prompt-injection supply-chain attacks)
+/AGENTS.md                                              @rattlex-org/core-maintainers
+/CLAUDE.md                                              @rattlex-org/core-maintainers
+/skills/                                                @rattlex-org/core-maintainers
+
+# 2. Governance, trust ledger, frozen locks & legal
+/NORTH_STAR.md                                          @rattlex-org/core-maintainers
+/TRUST_LEDGER.md                                        @rattlex-org/core-maintainers
+/GOVERNANCE.md                                          @rattlex-org/core-maintainers
+/GOVERNANCE.zh-CN.md                                    @rattlex-org/core-maintainers
+/MAINTAINERS.md                                         @rattlex-org/core-maintainers
+/SECURITY.md                                            @rattlex-org/core-maintainers
+/SPEC_LOCK.sha256                                       @rattlex-org/core-maintainers
+/THEOREM_SIGNATURES.lock                                @rattlex-org/core-maintainers
+/LICENSE                                                @rattlex-org/core-maintainers
+/NOTICE                                                 @rattlex-org/core-maintainers
+/runtime/LLVM-EXCEPTION.txt                             @rattlex-org/core-maintainers
+/rfcs/                                                  @rattlex-org/core-maintainers
+
+# 3. CI workflows, CODEOWNERS & proof-gate scripts/tests
+/.github/                                               @rattlex-org/core-maintainers
+/scripts/                                               @rattlex-org/core-maintainers
+
+# 4. Formal specs & task verification scripts
+*.spec                                                  @rattlex-org/core-maintainers
+**/NorthStar.antt                                       @rattlex-org/core-maintainers
+**/verify_task.sh                                       @rattlex-org/core-maintainers
+
+# 5. Upstream proof assistant, compiler, bootstrap & hardware/OS models (TCB)
+/models/                                                @rattlex-org/core-maintainers
+/antt/kernels/                                          @rattlex-org/core-maintainers
+/antt/crates/                                           @rattlex-org/core-maintainers
+/antt/lib/                                              @rattlex-org/core-maintainers
+/antt/Cargo.toml                                        @rattlex-org/core-maintainers
+/antt/Cargo.lock                                        @rattlex-org/core-maintainers
+/antt/rust-toolchain.toml                               @rattlex-org/core-maintainers
+/rattle/compiler/                                       @rattlex-org/core-maintainers
+/rattle/logic/                                          @rattlex-org/core-maintainers
+/rattle/bootstrap/                                      @rattlex-org/core-maintainers
+/rattle/bootstrap.sh                                    @rattlex-org/core-maintainers
+/rattle/reference/                                      @rattlex-org/core-maintainers
+/rattle/bazel/                                          @rattlex-org/core-maintainers
+/x86-model/                                             @rattlex-org/core-maintainers
+
+# 6. Gate 3 verification & differential test suites (prevent test hollowing)
+/runtime/arena_heap/bench/                              @rattlex-org/core-maintainers
+/runtime/ffi_guard/test_slice_guard.c                   @rattlex-org/core-maintainers
+/prototypes/ffi_guard_python_demo/test_adversarial_ffi.py @rattlex-org/core-maintainers
+/verified_libs/safetensors/test_safetensors_mmap.c      @rattlex-org/core-maintainers
+/verified_libs/quant_kernels/test_quant_vnni_diff.c     @rattlex-org/core-maintainers

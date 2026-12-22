@@ -86,10 +86,10 @@ We keep our verified claims 100% honest and machine-checkable:
 
 | Pillar | Governance / AnTT Proof (Gate 1–2) | Real-Kernel / Hardware Suite (Gate 3) | `.rt` Machine-Code `verdict` |
 | :--- | :---: | :---: | :---: |
-| **Frozen Spec & Signature Lock** (`SPEC_LOCK.sha256`, `THEOREM_SIGNATURES.lock`, `CODEOWNERS`) | 🟢 19 locked files + `antt/kernels/` TCB protection | 🟢 16/16 scanner & anti-hollowing unit tests | — |
-| **Dual-Kernel AnTT Checking** (`judge` + Aeneas `proved`) | 🟢 **32 substantive theorems** + 2 boundary stubs (0 axioms) | 🟢 Exact-hash CI cache + `cargo test` on `antt/` diffs | 🔵 Independent 3rd checker (`P4-01`) |
+| **Frozen Spec & Signature Lock** (`SPEC_LOCK.sha256`, `THEOREM_SIGNATURES.lock`, `CODEOWNERS`) | 🟢 27 locked files + full TCB, AI docs & Gate-3 test locks | 🟢 18/18 scanner, arg-injection & anti-hollowing tests | — |
+| **Dual-Kernel AnTT Checking** (`judge` + Aeneas `proved`) | 🟢 **39 substantive theorems** + 2 boundary stubs (0 axioms) | 🟢 Exact-hash CI cache + `cargo test` on `antt/` diffs | 🔵 Independent 3rd checker (`P4-01`) |
 | **>128 GiB Arena Heap** (`Bitmap64`, `SegmentAddr`, `vma_128gib_stress`) | 🟢 14 theorems (`P1-01b/c`, incl. `live_count` & `alloc_none_iff_full`) | 🟡 C prototype: 128 GiB live / 256 GiB cumul., peak 1,049 VMAs | 🔵 Integrate into `rattle/library/heap` (Issue `#3`) |
-| **Guarded Python / C `.so` FFI** (`SliceGuard`, `Tainted<T>`) | 🟢 3 theorems (`P1-02a`) | 🟡 C `slice_guard.h` + Python RLE (`RXZ1`) adversarial prototype | 🔵 Compile real `rattle/examples/zlib` `.rt` (needs `#2`) |
+| **Guarded Python / C `.so` FFI** (`SliceGuard`, `Tainted<T>`) | 🟢 10 theorems (`P1-02a`, incl. `validate_slice` & `validate_disjoint_pair`) | 🟡 C `slice_guard.h` + Python RLE (`RXZ1`) adversarial prototype | 🔵 Compile real `rattle/examples/zlib` `.rt` (needs `#2`) |
 | **NUMA `SYS_mbind` Whitelist** (`NumaModel`, `ASM-003`) | 🟢 4 theorems (`P1-03a`, strict `< 2^64`) + 1 `ASM-003` stub | 🟡 265 real `SYS_mbind` cases, 32 MiB zero-mutation | 🔵 Wire syscall whitelist into runtime |
 | **Zero-Copy Read-Only `mmap` SafeTensors** (`SafeTensors`, `ASM-002`) | 🟢 5 theorems (`P2-01/03`) + 1 `ASM-002` stub | 🟡 C harness: `F_SEAL_WRITE` EPERM + 8 adversarial blocks | 🔵 Native `.rt` SafeTensors loader |
 | **Low-Precision `FP16/BF16/FP8` & AVX2/VNNI** (`QuantMath`) | 🟢 6 theorems (`P3-01/02`, symbolic bounds) | 🟡 C harness: 65,536-dim `i32` overflow-free + 1k AVX2/VNNI diff | 🔴 Compiler intrinsic lowering |
@@ -117,17 +117,17 @@ Every task under [`tasks/`](./tasks/) is intentionally sliced to fit inside a **
 > **Fork PR Checklist**:
 > 1. Sign commits with DCO (`git commit -s`).
 > 2. When opening a PR from your fork on GitHub, ensure the **base repository** is **`rattlex-org/rattlex` (`main`)**—not upstream `anthropics/rattle`.
-> 3. Track-1 edits (`.spec`, `TRUST_LEDGER.md`, `SPEC_LOCK.sha256`, `THEOREM_SIGNATURES.lock`, `models/`, `antt/kernels/`, `antt/crates/`, `rattle/logic/`, `x86-model/`) require an RFC under [`rfcs/`](./rfcs/) and core maintainer sign-off.
+> 3. Track-1 edits (`AGENTS.md`, `CLAUDE.md`, `skills/`, `.spec`, `TRUST_LEDGER.md`, `SPEC_LOCK.sha256`, `THEOREM_SIGNATURES.lock`, `.github/`, `scripts/`, Gate-3 test suites, `models/`, `antt/{kernels,crates,lib}/`, `rattle/{compiler,logic,bootstrap,reference,bazel}/`, `x86-model/`) require an RFC under [`rfcs/`](./rfcs/) and core maintainer sign-off.
 
 ---
 
-## Verified Core Modules (`verified_libs/rattlex_core/`, 32 Substantive Zero-Axiom Theorems + 2 Boundary Stubs)
+## Verified Core Modules (`verified_libs/rattlex_core/`, 39 Substantive Zero-Axiom Theorems + 2 Boundary Stubs)
 
 Every item below is checked on every PR by **both** `antt/kernels/judge` and `antt/kernels/proved`, and cryptographically pinned (statement + transitively referenced definitions) in [`THEOREM_SIGNATURES.lock`](./THEOREM_SIGNATURES.lock):
 
 1. **[`Bitmap64.antt`](./verified_libs/rattlex_core/src/Bitmap64.antt)** (`P1-01b`, 11 theorems): 64-slot slab bitmap disjointness, `u64` bound preservation, `alloc`/`free` round-trip, recursive `live_count` decrement on free (`free_preserves_other_slots`), `alloc_slot` soundness, and full exhaustiveness (`alloc_none_iff_full`).
 2. **[`SegmentAddr.antt`](./verified_libs/rattlex_core/src/SegmentAddr.antt)** (`P1-01c`, 3 theorems): Aligned segment virtual-address bounds, zero `u64` wraparound, and pairwise disjoint byte intervals.
-3. **[`SliceGuard.antt`](./verified_libs/rattlex_core/src/SliceGuard.antt)** (`P1-02a`, 3 theorems): Tainted FFI slice bounds, zero wraparound, element indexing safety, and disjointness symmetry.
+3. **[`SliceGuard.antt`](./verified_libs/rattlex_core/src/SliceGuard.antt)** (`P1-02a`, 10 theorems): Strict `< 2^64` tainted-slice bounds, element indexing safety, disjointness symmetry, plus executable `validate_slice` & `validate_disjoint_pair` validators with full `Ok`/error-branch soundness proofs matching `P1-02a SPEC.spec`.
 4. **[`NumaModel.antt`](./verified_libs/rattlex_core/src/NumaModel.antt)** (`P1-03a`, 4 substantive theorems + 1 definitional `ASM-003` stub): Whitelisted Linux `mbind` transition model rejecting invalid/unaligned ranges, strict `addr + len >= 2^64` rejection (`u64_limit_range_rejected`), zero-mask rejection, and valid forwarding (`numa_hint_preserves_memory` is a definitional `refl` model stub backed empirically by Gate 3).
 5. **[`SafeTensors.antt`](./verified_libs/rattlex_core/src/SafeTensors.antt)** (`P2-01` + `P2-03`, 5 substantive theorems + 1 definitional `ASM-002` stub): 100 MB header DoS cap, zero-copy read-only `mmap` pointer & element bounds, and non-overlapping relative offsets implying disjoint virtual-address intervals (`readonly_mmap_preserves_view` is a definitional `refl` model stub backed empirically by Gate 3 `F_SEAL_WRITE`).
 6. **[`QuantMath.antt`](./verified_libs/rattlex_core/src/QuantMath.antt)** (`P3-01` + `P3-02`, 6 theorems): Parameterized `FP32`/`FP16`/`BF16`/`FP8` formats, bit-exact `FP32 -> BF16` sign & exponent preservation, VNNI `vpdpbusd` quad-MAC bound, strict `i32` overflow-freedom up to 65,536 inner dimensions, linear dot-product error induction, and universal symbolic half-step quantization error bounds for all $x \in \mathbb{N}, q > 0$.

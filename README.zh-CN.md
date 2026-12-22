@@ -86,10 +86,10 @@ python3 scripts/check_theorem_signatures.py --cache-dir "${CACHE_DIR}" --lock TH
 
 | 核心支柱 | 治理与 AnTT 双核证明（Gate 1–2） | 真机内核与硬件差分（Gate 3） | `.rt` 机器码 `verdict` |
 | :--- | :---: | :---: | :---: |
-| **冻结契约与签名锁**（`SPEC_LOCK.sha256`、`THEOREM_SIGNATURES.lock`、`CODEOWNERS`） | 🟢 19 份锁定文件 + `antt/kernels/` TCB 保护 | 🟢 16/16 扫描器与防掏空单测 | — |
-| **AnTT 双核交叉验签**（`judge` + Aeneas `proved`） | 🟢 **32 条实质零公理定理** + 2 条边界定义桩 | 🟢 精确哈希缓存 + `antt/` 变更强制 `cargo test` | 🔵 第三独立校验内核（`P4-01`） |
+| **冻结契约与签名锁**（`SPEC_LOCK.sha256`、`THEOREM_SIGNATURES.lock`、`CODEOWNERS`） | 🟢 27 份锁定文件 + 全量 TCB / AI 指令 / Gate 3 测试锁定 | 🟢 18/18 扫描器、防注入与防掏空单测 | — |
+| **AnTT 双核交叉验签**（`judge` + Aeneas `proved`） | 🟢 **39 条实质零公理定理** + 2 条边界定义桩 | 🟢 精确哈希缓存 + `antt/` 变更强制 `cargo test` | 🔵 第三独立校验内核（`P4-01`） |
 | **>128 GiB Arena 堆**（`Bitmap64`、`SegmentAddr`、`vma_128gib_stress`） | 🟢 14 条定理（`P1-01b/c`，含 `live_count` 与 `alloc_none_iff_full`） | 🟡 C 原型：128 GiB 活跃 / 256 GiB 累计，峰值 1,049 VMA | 🔵 合入 `rattle/library/heap`（Issue `#3`） |
-| **受守卫 Python / C `.so` FFI**（`SliceGuard`、`Tainted<T>`） | 🟢 3 条定理（`P1-02a`） | 🟡 C `slice_guard.h` + Python RLE (`RXZ1`) 对抗原型 | 🔵 接入真实 `rattle/examples/zlib` `.rt`（待 `#2`） |
+| **受守卫 Python / C `.so` FFI**（`SliceGuard`、`Tainted<T>`） | 🟢 10 条定理（`P1-02a`，含 `validate_slice` 与 `validate_disjoint_pair`） | 🟡 C `slice_guard.h` + Python RLE (`RXZ1`) 对抗原型 | 🔵 接入真实 `rattle/examples/zlib` `.rt`（待 `#2`） |
 | **NUMA `SYS_mbind` 白名单**（`NumaModel`、`ASM-003`） | 🟢 4 条定理（`P1-03a`，严格 `< 2^64`）+ 1 条 `ASM-003` 定义桩 | 🟡 265 组真机 `SYS_mbind` 差分，32 MiB 零变更 | 🔵 接入运行时系统调用白名单 |
 | **零拷贝只读 `mmap` SafeTensors**（`SafeTensors`、`ASM-002`） | 🟢 5 条定理（`P2-01/03`）+ 1 条 `ASM-002` 定义桩 | 🟡 C 参比：`F_SEAL_WRITE` EPERM + 8 大畸形攻击拦截 | 🔵 原生 `.rt` 加载器 |
 | **低精度 `FP16/BF16/FP8` 与 AVX2/VNNI**（`QuantMath`） | 🟢 6 条定理（`P3-01/02`，全称符号误差界） | 🟡 C 参比：65,536 维 `i32` 零溢出 + 1,000 组 VNNI 差分 | 🔴 编译器内建指令下沉 |
@@ -117,7 +117,7 @@ python3 scripts/check_theorem_signatures.py --cache-dir "${CACHE_DIR}" --lock TH
 > **Fork 提交 PR 提醒**：
 > 1. 所有提交需携带 DCO 签名（`git commit -s`）。
 > 2. 在 GitHub 上从你的 Fork 发起 PR 时，请确认 **base repository** 指向 **`rattlex-org/rattlex` 的 `main`**（而非上游 `anthropics/rattle`）。
-> 3. Track 1 修改（`.spec`、`TRUST_LEDGER.md`、`SPEC_LOCK.sha256`、`THEOREM_SIGNATURES.lock`、`models/`、`antt/kernels/`、`antt/crates/`、`rattle/logic/`、`x86-model/`）需先在 [`rfcs/`](./rfcs/) 提交 Spec RFC 并经核心维护者审批。
+> 3. Track 1 修改（`AGENTS.md`、`CLAUDE.md`、`skills/`、`.spec`、`TRUST_LEDGER.md`、`SPEC_LOCK.sha256`、`THEOREM_SIGNATURES.lock`、`.github/`、`scripts/`、Gate 3 测试套件、`models/`、`antt/{kernels,crates,lib}/`、`rattle/{compiler,logic,bootstrap,reference,bazel}/`、`x86-model/`）需先在 [`rfcs/`](./rfcs/) 提交 Spec RFC 并经核心维护者审批。
 
 ---
 

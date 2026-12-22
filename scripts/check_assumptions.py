@@ -23,10 +23,11 @@ from __future__ import annotations
 import argparse
 import hashlib
 import re
+import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Iterable, List, Set
+from typing import Dict, Iterable, List, Set, Tuple
 
 # Extensions subject to proof/code assumption scanning
 CODE_EXTENSIONS = {
@@ -80,37 +81,69 @@ UPSTREAM_ROOT_DIRS = {
     "x86-model",
 }
 
-# Fixed core governance & gate files locked in SPEC_LOCK.sha256 (when present)
+# Fixed core governance, AI instruction, gate & Gate-3 test files locked in SPEC_LOCK.sha256 (when present)
 CORE_LOCKED_FILES = (
     ".github/CODEOWNERS",
     ".github/workflows/proof-gate.yml",
+    "AGENTS.md",
+    "CLAUDE.md",
     "NORTH_STAR.md",
     "THEOREM_SIGNATURES.lock",
     "TRUST_LEDGER.md",
+    "models/diff_fuzz/test_numa_kernel_diff.c",
+    "prototypes/ffi_guard_python_demo/test_adversarial_ffi.py",
+    "runtime/arena_heap/bench/vma_128gib_stress.c",
+    "runtime/ffi_guard/test_slice_guard.c",
     "scripts/check_assumptions.py",
     "scripts/check_theorem_signatures.py",
+    "verified_libs/quant_kernels/test_quant_vnni_diff.c",
+    "verified_libs/safetensors/test_safetensors_mmap.c",
 )
 
 # Protected paths requiring Spec RFC + core-maintainer review (Track 1)
+# Mirrors .github/CODEOWNERS to prevent prompt injection, test hollowing, or TCB bypasses.
 PROTECTED_PREFIXES = (
+    # AI agent instructions & skills
+    "AGENTS.md",
+    "CLAUDE.md",
+    "skills/",
+    # Governance, locks, legal & RFCs
+    "NORTH_STAR.md",
+    "TRUST_LEDGER.md",
+    "GOVERNANCE.md",
+    "GOVERNANCE.zh-CN.md",
+    "MAINTAINERS.md",
+    "SECURITY.md",
+    "SPEC_LOCK.sha256",
+    "THEOREM_SIGNATURES.lock",
+    "LICENSE",
+    "NOTICE",
+    "runtime/LLVM-EXCEPTION.txt",
+    "rfcs/",
+    # CI workflows, CODEOWNERS & proof-gate scripts/tests
+    ".github/",
+    "scripts/",
+    # Upstream proof assistant, compiler, bootstrap & hardware/OS models (TCB)
+    "models/",
     "antt/kernels/",
     "antt/crates/",
+    "antt/lib/",
     "antt/Cargo.toml",
     "antt/Cargo.lock",
     "antt/rust-toolchain.toml",
+    "rattle/compiler/",
     "rattle/logic/",
     "rattle/bootstrap/",
+    "rattle/bootstrap.sh",
+    "rattle/reference/",
+    "rattle/bazel/",
     "x86-model/",
-    "models/",
-    "rfcs/",
-    "THEOREM_SIGNATURES.lock",
-    "scripts/check_assumptions.py",
-    "scripts/check_theorem_signatures.py",
-    ".github/workflows/proof-gate.yml",
-    ".github/CODEOWNERS",
-    "SPEC_LOCK.sha256",
-    "TRUST_LEDGER.md",
-    "NORTH_STAR.md",
+    # Gate 3 verification & differential test suites (prevent test hollowing)
+    "runtime/arena_heap/bench/",
+    "runtime/ffi_guard/test_slice_guard.c",
+    "prototypes/ffi_guard_python_demo/test_adversarial_ffi.py",
+    "verified_libs/safetensors/test_safetensors_mmap.c",
+    "verified_libs/quant_kernels/test_quant_vnni_diff.c",
 )
 
 LEDGER_ROW_RE = re.compile(
@@ -402,23 +435,80 @@ def scan_file(
     return violations, asm005_count
 
 
+def normalize_repo_path(raw: str) -> str:
+    """Strip whitespace and leading `./` segments WITHOUT stripping leading dotfiles like `.github/`."""
+    norm = raw.strip()
+    while norm.startswith("./"):
+        norm = norm[2:]
+    return norm
+
+
 def detect_protected_changes(changed_files: List[str]) -> List[str]:
     flagged: List[str] = []
     for raw in changed_files:
-        norm = raw.strip().lstrip("./")
+        norm = normalize_repo_path(raw)
         if not norm:
             continue
         if (
             norm.endswith(".spec")
             or norm.endswith("/NorthStar.antt")
             or norm == "NorthStar.antt"
+            or norm.endswith("/verify_task.sh")
+            or norm == "verify_task.sh"
             or any(
-                norm == prefix or norm.startswith(prefix)
+                norm == prefix or (prefix.endswith("/") and norm.startswith(prefix))
                 for prefix in PROTECTED_PREFIXES
             )
         ):
             flagged.append(norm)
     return flagged
+
+
+def read_nul_changed_files(raw_bytes: bytes) -> List[str]:
+    """Parse NUL-delimited paths (from `git diff -z --name-only`) safely with zero option injection."""
+    return [
+        chunk.decode("utf-8", errors="surrogateescape")
+        for chunk in raw_bytes.split(b"\0")
+        if chunk
+    ]
+
+
+def compare_spec_lock_with_base(
+    root: Path, lock_path: Path, base_ref: str
+) -> Tuple[bool, List[str]]:
+    """
+    Compare current SPEC_LOCK.sha256 against `base_ref:SPEC_LOCK.sha256`.
+    Returns (changed, human_readable_diff_summary).
+    """
+    rel = lock_path.resolve().relative_to(root).as_posix()
+    proc = subprocess.run(
+        ["git", "-C", str(root), "show", f"{base_ref}:{rel}"],
+        capture_output=True,
+        text=True,
+    )
+    if proc.returncode != 0:
+        return False, [f"(could not read {base_ref}:{rel} for base comparison)"]
+
+    base_entries: Dict[str, str] = {}
+    for raw in proc.stdout.splitlines():
+        m = LOCK_LINE_RE.match(raw)
+        if m:
+            base_entries[m.group(2).strip()] = m.group(1).lower()
+
+    head_entries, _ = parse_spec_lock(lock_path)
+    if base_entries == head_entries:
+        return False, []
+
+    notes: List[str] = []
+    all_keys = sorted(set(base_entries) | set(head_entries))
+    for k in all_keys:
+        if k not in base_entries:
+            notes.append(f"+ added locked entry: {k}")
+        elif k not in head_entries:
+            notes.append(f"- removed locked entry: {k}")
+        elif base_entries[k] != head_entries[k]:
+            notes.append(f"~ updated hash for: {k}")
+    return True, notes
 
 
 def main(argv: List[str] | None = None) -> int:
@@ -444,10 +534,16 @@ def main(argv: List[str] | None = None) -> int:
         help="Optional path to SPEC_LOCK.sha256 to verify frozen spec/gate integrity",
     )
     parser.add_argument(
+        "--base-ref",
+        type=str,
+        default=None,
+        help="Optional git ref (e.g. origin/main) to report Track-1 SPEC_LOCK changes against base",
+    )
+    parser.add_argument(
         "--update-spec-lock",
         type=Path,
         default=None,
-        help="Regenerate SPEC_LOCK.sha256 at the given path (Track-1 RFC maintainers only)",
+        help="Regenerate SPEC_LOCK.sha256 at the given path (Track-1 RFC maintainers only; mutually exclusive with verification flags)",
     )
     parser.add_argument(
         "--strict-tier2",
@@ -463,13 +559,31 @@ def main(argv: List[str] | None = None) -> int:
         "--changed-files",
         nargs="*",
         default=[],
-        help="Optional list of changed paths to check whether Track-1 Spec RFC review is required",
+        help="Optional list of changed paths (prefer --changed-files-nul in CI to avoid arg injection)",
+    )
+    parser.add_argument(
+        "--changed-files-nul",
+        action="store_true",
+        help="Read NUL-delimited changed file paths from stdin (`git diff -z --name-only`)",
     )
     args = parser.parse_args(argv)
 
     root = args.root.resolve()
 
     if args.update_spec_lock is not None:
+        if (
+            args.spec_lock is not None
+            or args.changed_files
+            or args.changed_files_nul
+            or args.strict_tier2
+            or args.base_ref is not None
+        ):
+            print(
+                "[ERROR] --update-spec-lock cannot be combined with verification flags "
+                "(--spec-lock / --changed-files / --changed-files-nul / --strict-tier2 / --base-ref).",
+                file=sys.stderr,
+            )
+            return 2
         lock_out = (
             args.update_spec_lock
             if args.update_spec_lock.is_absolute()
@@ -482,6 +596,10 @@ def main(argv: List[str] | None = None) -> int:
         for rel in locked_files:
             print(f"  - {rel}")
         return 0
+
+    changed_files = list(args.changed_files)
+    if args.changed_files_nul:
+        changed_files.extend(read_nul_changed_files(sys.stdin.buffer.read()))
 
     ledger = args.ledger if args.ledger.is_absolute() else (root / args.ledger)
 
@@ -501,6 +619,8 @@ def main(argv: List[str] | None = None) -> int:
     all_violations: List[Violation] = []
     total_files = 0
     total_asm005 = 0
+    lock_changed_vs_base = False
+    lock_base_notes: List[str] = []
 
     if args.spec_lock is not None:
         lock_path = (
@@ -509,6 +629,10 @@ def main(argv: List[str] | None = None) -> int:
             else (root / args.spec_lock)
         )
         all_violations.extend(verify_spec_lock(root, lock_path))
+        if args.base_ref is not None and lock_path.is_file():
+            lock_changed_vs_base, lock_base_notes = compare_spec_lock_with_base(
+                root, lock_path, args.base_ref
+            )
 
     for file_path in iter_project_files(root, include_upstream=args.include_upstream):
         total_files += 1
@@ -518,7 +642,7 @@ def main(argv: List[str] | None = None) -> int:
         all_violations.extend(file_violations)
         total_asm005 += file_asm005
 
-    protected_hits = detect_protected_changes(args.changed_files)
+    protected_hits = detect_protected_changes(changed_files)
 
     print("RattleX Proof-Gate Scanner")
     print(f"  Active assumptions in ledger   : {sorted(active_ids)}")
@@ -526,12 +650,19 @@ def main(argv: List[str] | None = None) -> int:
     print(f"  Temporary Tier-0 debt (ASM-005): {total_asm005}")
     if args.spec_lock is not None:
         print(f"  Frozen Spec Lock checked       : {args.spec_lock}")
+    if lock_changed_vs_base:
+        print(
+            f"  [TRACK-1 LOCK DELTA] SPEC_LOCK.sha256 modified relative to {args.base_ref} "
+            "(mandatory CODEOWNERS approval enforced by protect-main Ruleset):"
+        )
+        for note in lock_base_notes:
+            print(f"    {note}")
 
     if protected_hits:
         print("  Track-1 Spec RFC Review        : REQUIRED")
         for hit in protected_hits:
             print(f"    - protected path modified: {hit}")
-    elif args.changed_files:
+    elif changed_files:
         print("  Track-1 Spec RFC Review        : not required (Track-2 Proof/Impl PR)")
 
     if all_violations:

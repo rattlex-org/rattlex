@@ -43,7 +43,7 @@
 | `P0-01` | `rattle/examples/zlib/`（上游基线） | `Baseline` | `0` | 上游已验证 AVX-512 汇编 |
 | `P1-01b` | `verified_libs/rattlex_core/src/Bitmap64.antt` | `Tier 1 (AnTT 双核 · 11 实质定理，签名锁保护)` | `0` | Gate 2 CI (`antt-core --kernel both` + `THEOREM_SIGNATURES.lock`) |
 | `P1-01c` | `verified_libs/rattlex_core/src/SegmentAddr.antt` | `Tier 1 (AnTT 双核 · 3 实质定理，签名锁保护)` | `0` | Gate 2 CI (`antt-core --kernel both` + `THEOREM_SIGNATURES.lock`) |
-| `P1-02a` | `verified_libs/rattlex_core/src/SliceGuard.antt` + `runtime/ffi_guard/` | `Tier 1 (AnTT 双核 · 3 实质定理) + Gate 3 C/Python 对抗原型` | `0` | Gate 2 + Gate 3 (`test_slice_guard.c` + `prototypes/ffi_guard_python_demo/`) |
+| `P1-02a` | `verified_libs/rattlex_core/src/SliceGuard.antt` + `runtime/ffi_guard/` | `Tier 1 (AnTT 双核 · 10 实质定理，含 validate_slice / validate_disjoint_pair) + Gate 3 C/Python 对抗原型` | `0` | Gate 2 + Gate 3 (`test_slice_guard.c` + `prototypes/ffi_guard_python_demo/`) |
 | `P1-03a` | `verified_libs/rattlex_core/src/NumaModel.antt` | `Tier 1 (AnTT 双核 · 4 实质定理 + 1 条 ASM-003 定义桩)` | `0` | Gate 2 CI（严格 `< 2^64` 边界，`THEOREM_SIGNATURES.lock` 锁定） |
 | `P1-01d` | `runtime/arena_heap/bench/vma_128gib_stress.c`（C 模拟对比 `alloc.rt`） | `Tier 0 (Gate 3 原型实测，.rt 未改造)` | `0` | 128 GiB 活跃 / 256 GiB 累计，峰值 VMA < 4,096 |
 | `P1-03b` | `models/diff_fuzz/test_numa_kernel_diff.c`（真机内核差分） | `Tier 1 (Gate 3 实测，.rt 未接线)` | `0` | 265 组真实 `SYS_mbind` 差分通过（含 `2^64` 边界），32 MiB 零篡改 |

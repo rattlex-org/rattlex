@@ -17,7 +17,7 @@ Changes touching any file listed in [`.github/CODEOWNERS`](./.github/CODEOWNERS)
 - Modifying frozen `.spec` contracts or `NORTH_STAR.md`;
 - Adding, loosening, or removing assumptions/defects in [`TRUST_LEDGER.md`](./TRUST_LEDGER.md);
 - Updating `SPEC_LOCK.sha256`, `scripts/check_assumptions.py`, or `.github/workflows/proof-gate.yml`;
-- Changing hardware/OS models under `models/`, proof-checker kernels/crates under `antt/kernels/` or `antt/crates/`, compiler logic under `rattle/logic/` or `x86-model/`, or frozen theorem signatures in `THEOREM_SIGNATURES.lock`.
+- Changing AI agent instructions (`AGENTS.md`, `CLAUDE.md`, `skills/`), CI/governance scripts (`.github/`, `scripts/`, `**/verify_task.sh`), Gate-3 test suites, hardware/OS models (`models/`), proof-checker kernels/crates/stdlib (`antt/{kernels,crates,lib}/`), compiler/bootstrap TCB (`rattle/{compiler,logic,bootstrap,reference,bazel}/`, `rattle/bootstrap.sh`, `x86-model/`), or frozen theorem signatures (`THEOREM_SIGNATURES.lock`).
 
 ### Track 2 — Implementations, Proofs & Tests *(Zero-Human Merge Queue)*
 Any PR targeting a blueprint node in [`BLUEPRINT.md`](./BLUEPRINT.md) or [`tasks/`](./tasks/) that **does not touch Track-1 protected files** requires **zero manual Code Owner approval**. Once DCO and all 3 automated CI gates pass, GitHub's **Merge Queue** merges it automatically (see live sample [PR #1](https://github.com/rattlex-org/rattlex/pull/1)):

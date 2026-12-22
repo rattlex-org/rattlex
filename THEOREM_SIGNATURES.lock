@@ -9,7 +9,7 @@
 kernel: both
 allow_native_ext: nat
 axioms: none
-substantive_count: 32
+substantive_count: 39
 boundary_stub_count: 2
 
 [substantive rattlex_core.Bitmap64.set_slot_marks_live]
@@ -69,16 +69,44 @@ block_sha256: 99011a565165502756834d482e2e0cd45886fc1ef2843d2c8a6ab03e82c36e28
 statement: "rattlex_core.SegmentAddr.distinct_slots_disjoint" : (s : "rattlex_core.SegmentAddr.SegmentLayout") → (i : "Prim.Native.Nat.ℕ") → (j : "Prim.Native.Nat.ℕ") → "Prim.Native.Nat.◌<◌" i (\nat 64) → "Prim.Native.Nat.◌<◌" j (\nat 64) → "std.Logic.◌≢◌" {0} "Prim.Native.Nat.ℕ" i j → "std.Logic.◌⊎◌" {0, 0} ("Prim.Native.Nat.◌≤◌" ("Prim.Native.Nat.◌+◌" ("rattlex_core.SegmentAddr.slot_ptr" s i) s.block_size) ("rattlex_core.SegmentAddr.slot_ptr" s j)) ("Prim.Native.Nat.◌≤◌" ("Prim.Native.Nat.◌+◌" ("rattlex_core.SegmentAddr.slot_ptr" s j) s.block_size) ("rattlex_core.SegmentAddr.slot_ptr" s i))
 
 [substantive rattlex_core.SliceGuard.slice_no_wrap]
-block_sha256: 65bfc1e31593c265f667839a55ea97bdd1349e74ec87ad5778f376ff7d78012e
-statement: "rattlex_core.SliceGuard.slice_no_wrap" : (s : "rattlex_core.SliceGuard.VerifiedSlice") → "Prim.Native.Nat.◌<◌" (\nat 0) s.elem_count → "Prim.Native.Nat.◌≤◌" ("Prim.Native.Nat.◌+◌" s.ptr s.byte_len) "rattlex_core.SliceGuard.U64_LIMIT"
+block_sha256: b21364dbc8871e79d72066ed2d56f733489a6ab462f330f763978415aca390a5
+statement: "rattlex_core.SliceGuard.slice_no_wrap" : (s : "rattlex_core.SliceGuard.VerifiedSlice") → "Prim.Native.Nat.◌<◌" (\nat 0) s.elem_count → "Prim.Native.Nat.◌<◌" ("Prim.Native.Nat.◌+◌" s.ptr s.byte_len) "rattlex_core.SliceGuard.U64_LIMIT"
 
 [substantive rattlex_core.SliceGuard.slice_elem_in_bounds]
-block_sha256: 1132c980ed6d6cc6bc63540ac722e7d618fbba61923e76961453b41e0f914c92
-statement: "rattlex_core.SliceGuard.slice_elem_in_bounds" : (s : "rattlex_core.SliceGuard.VerifiedSlice") → (i : "Prim.Native.Nat.ℕ") → "Prim.Native.Nat.◌<◌" i s.elem_count → "Prim.Native.Nat.◌≤◌" ("Prim.Native.Nat.◌+◌" ("Prim.Native.Nat.◌+◌" s.ptr ("Prim.Native.Nat.◌*◌" i s.elem_size)) s.elem_size) ("Prim.Native.Nat.◌+◌" s.ptr s.byte_len) × "Prim.Native.Nat.◌≤◌" ("Prim.Native.Nat.◌+◌" ("Prim.Native.Nat.◌+◌" s.ptr ("Prim.Native.Nat.◌*◌" i s.elem_size)) s.elem_size) "rattlex_core.SliceGuard.U64_LIMIT"
+block_sha256: 847465da7fa8cac7d0c4ed54dd8271294f89b3e6f4e5fdf73de0040c47af9f7a
+statement: "rattlex_core.SliceGuard.slice_elem_in_bounds" : (s : "rattlex_core.SliceGuard.VerifiedSlice") → (i : "Prim.Native.Nat.ℕ") → "Prim.Native.Nat.◌<◌" i s.elem_count → "Prim.Native.Nat.◌≤◌" ("Prim.Native.Nat.◌+◌" ("Prim.Native.Nat.◌+◌" s.ptr ("Prim.Native.Nat.◌*◌" i s.elem_size)) s.elem_size) ("Prim.Native.Nat.◌+◌" s.ptr s.byte_len) × "Prim.Native.Nat.◌<◌" ("Prim.Native.Nat.◌+◌" ("Prim.Native.Nat.◌+◌" s.ptr ("Prim.Native.Nat.◌*◌" i s.elem_size)) s.elem_size) "rattlex_core.SliceGuard.U64_LIMIT"
 
 [substantive rattlex_core.SliceGuard.disjoint_sym]
-block_sha256: e5151b46ad9e44d4ad52de68a35da879ff65cd5e2f331ffd747f21ad3351220e
+block_sha256: 3c6153cca8d1e358f66d3df1bd4d901110e0e9897daee08b3a427751397547e2
 statement: "rattlex_core.SliceGuard.disjoint_sym" : (a : "rattlex_core.SliceGuard.VerifiedSlice") → (b : "rattlex_core.SliceGuard.VerifiedSlice") → "rattlex_core.SliceGuard.DisjointSlices" a b → "rattlex_core.SliceGuard.DisjointSlices" b a
+
+[substantive rattlex_core.SliceGuard.validate_slice_ok_sound]
+block_sha256: 432fe3b93999b282a47b737491a77142159fde93218d483a4f363ad688f825e3
+statement: "rattlex_core.SliceGuard.validate_slice_ok_sound" : (r : "rattlex_core.SliceGuard.RawTaintedSlice") → (v : "rattlex_core.SliceGuard.VerifiedSliceDesc") → "Prim.Native.Nat.◌<◌" (\nat 0) r.elem_size → "Prim.Native.Nat.◌<◌" (\nat 0) r.align → "std.Path.◌≡◌" {0} ("rattlex_core.SliceGuard.GuardResult" "rattlex_core.SliceGuard.VerifiedSliceDesc") ("rattlex_core.SliceGuard.validate_slice" r) ("rattlex_core.SliceGuard.ok" v) → "rattlex_core.SliceGuard.ValidSliceDescProp" r v
+
+[substantive rattlex_core.SliceGuard.validate_slice_err_null]
+block_sha256: 1b263ee7a02fe436b5ff10ebb55ffc5bac1164706d2beed2913f89903bc21f41
+statement: "rattlex_core.SliceGuard.validate_slice_err_null" : (r : "rattlex_core.SliceGuard.RawTaintedSlice") → "std.Path.◌≡◌" {0} ("rattlex_core.SliceGuard.GuardResult" "rattlex_core.SliceGuard.VerifiedSliceDesc") ("rattlex_core.SliceGuard.validate_slice" r) ("rattlex_core.SliceGuard.err" "rattlex_core.SliceGuard.NullPointer") → "Prim.Native.Nat.◌<◌" (\nat 0) r.elem_count × "std.Path.◌≡◌" {0} "Prim.Native.Nat.ℕ" r.ptr (\nat 0)
+
+[substantive rattlex_core.SliceGuard.validate_slice_err_misaligned]
+block_sha256: b658914b322129dd549994c8f2e772e9b06c5eda5f0db513fde5b23efcd41d59
+statement: "rattlex_core.SliceGuard.validate_slice_err_misaligned" : (r : "rattlex_core.SliceGuard.RawTaintedSlice") → "std.Path.◌≡◌" {0} ("rattlex_core.SliceGuard.GuardResult" "rattlex_core.SliceGuard.VerifiedSliceDesc") ("rattlex_core.SliceGuard.validate_slice" r) ("rattlex_core.SliceGuard.err" "rattlex_core.SliceGuard.MisalignedPointer") → "Prim.Native.Nat.◌<◌" (\nat 0) r.elem_count × "Prim.Native.Nat.◌<◌" (\nat 0) r.ptr × "std.Logic.◌≢◌" {0} "Prim.Native.Nat.ℕ" ("Prim.Native.Nat.◌%◌" r.ptr r.align) (\nat 0)
+
+[substantive rattlex_core.SliceGuard.validate_slice_err_len_overflow]
+block_sha256: 11ef598ddfcb0911dccb78a303ecee151bb109c7f92c357cdd7172d100b2b1e0
+statement: "rattlex_core.SliceGuard.validate_slice_err_len_overflow" : (r : "rattlex_core.SliceGuard.RawTaintedSlice") → "std.Path.◌≡◌" {0} ("rattlex_core.SliceGuard.GuardResult" "rattlex_core.SliceGuard.VerifiedSliceDesc") ("rattlex_core.SliceGuard.validate_slice" r) ("rattlex_core.SliceGuard.err" "rattlex_core.SliceGuard.ByteLengthOverflow") → "Prim.Native.Nat.◌≤◌" "rattlex_core.SliceGuard.U64_LIMIT" ("Prim.Native.Nat.◌*◌" r.elem_count r.elem_size)
+
+[substantive rattlex_core.SliceGuard.validate_slice_err_addr_wrap]
+block_sha256: 1a5132ed1ec28f58b9580e4a937841c2a398a3d3362610fbdce68f53e17d8099
+statement: "rattlex_core.SliceGuard.validate_slice_err_addr_wrap" : (r : "rattlex_core.SliceGuard.RawTaintedSlice") → "std.Path.◌≡◌" {0} ("rattlex_core.SliceGuard.GuardResult" "rattlex_core.SliceGuard.VerifiedSliceDesc") ("rattlex_core.SliceGuard.validate_slice" r) ("rattlex_core.SliceGuard.err" "rattlex_core.SliceGuard.AddressWraparound") → "Prim.Native.Nat.◌<◌" (\nat 0) r.elem_count × "Prim.Native.Nat.◌<◌" ("Prim.Native.Nat.◌*◌" r.elem_count r.elem_size) "rattlex_core.SliceGuard.U64_LIMIT" × "Prim.Native.Nat.◌≤◌" "rattlex_core.SliceGuard.U64_LIMIT" ("Prim.Native.Nat.◌+◌" r.ptr ("Prim.Native.Nat.◌*◌" r.elem_count r.elem_size))
+
+[substantive rattlex_core.SliceGuard.validate_slice_never_overlap]
+block_sha256: c40ed3bc41b409d17e9577318b9f4a9c78f2cc2c199ec9c4ab83b665bd1f5a06
+statement: "rattlex_core.SliceGuard.validate_slice_never_overlap" : (r : "rattlex_core.SliceGuard.RawTaintedSlice") → "std.Logic.◌≢◌" {0} ("rattlex_core.SliceGuard.GuardResult" "rattlex_core.SliceGuard.VerifiedSliceDesc") ("rattlex_core.SliceGuard.validate_slice" r) ("rattlex_core.SliceGuard.err" "rattlex_core.SliceGuard.OverlappingBuffers")
+
+[substantive rattlex_core.SliceGuard.validate_disjoint_pair_ok_sound]
+block_sha256: b55ef47fe87350072a2247b78b62d50eff3e2dae25e443d99094b27993398306
+statement: "rattlex_core.SliceGuard.validate_disjoint_pair_ok_sound" : (src : "rattlex_core.SliceGuard.RawTaintedSlice") → (dst : "rattlex_core.SliceGuard.RawTaintedSlice") → (vs : "rattlex_core.SliceGuard.VerifiedSliceDesc") → (vd : "rattlex_core.SliceGuard.VerifiedSliceDesc") → "Prim.Native.Nat.◌<◌" (\nat 0) src.elem_size → "Prim.Native.Nat.◌<◌" (\nat 0) src.align → "Prim.Native.Nat.◌<◌" (\nat 0) dst.elem_size → "Prim.Native.Nat.◌<◌" (\nat 0) dst.align → "std.Path.◌≡◌" {0} ("rattlex_core.SliceGuard.GuardResult" ("rattlex_core.SliceGuard.VerifiedSliceDesc" × "rattlex_core.SliceGuard.VerifiedSliceDesc")) ("rattlex_core.SliceGuard.validate_disjoint_pair" src dst) ("rattlex_core.SliceGuard.ok" record {0 = vs; 1 = vd}) → "rattlex_core.SliceGuard.ValidSliceDescProp" src vs × "rattlex_core.SliceGuard.ValidSliceDescProp" dst vd × "rattlex_core.SliceGuard.DisjointDescsProp" vs vd
 
 [substantive rattlex_core.NumaModel.invalid_range_rejected]
 block_sha256: 2bc62b3e3c3fe0abc1be1b974785dbc43fc7d6d950e0b879184c9705b1a66f43

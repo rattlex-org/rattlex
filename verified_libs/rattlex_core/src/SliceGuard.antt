@@ -1,16 +1,24 @@
 -- Copyright 2026 The RattleX Contributors
 -- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
--- P1-02a: Pure Tainted-Slice Guard & Disjointness Proofs (AnTT).
+-- P1-02a: Pure Tainted-Slice Guard Validator & Disjointness Proofs (AnTT).
 -- Target-independent per RFC-0001. Zero custom axioms.
+-- Directly formalizes `tasks/P1-02-ffi-guard/P1-02a-tainted-slice-guard/SPEC.spec`:
+-- `validate_slice`, `validate_disjoint_pair`, all error branches, and `VerifiedSlice` bounds.
 
 from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from native.Bool use
+    eqb, eqb-eq-false_iff, eqb-eq-true_iff, leb, leb-eq-true_iff, ltb, ltb-eq-false_iff,
+    ltb-eq-true_iff
 from native.Nat use mul-le-mul_right
-from std.Logic use inl, inr, ◌⊎◌
-from std.Path use ◌≡◌
+from std.Bool use Bool, cond, false, true, ◌||◌
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
 abbrev pub U64_LIMIT : ℕ
 U64_LIMIT = 2 ^ 64
+
+-- ---- 1. Verified Slice Invariants & Disjointness Symmetry ----
 
 pub record VerifiedSlice : Type 0 where
   pub ptr : ℕ
@@ -21,7 +29,7 @@ pub record VerifiedSlice : Type 0 where
   pub elem_size_pos : 0 < elem_size
   pub align_pos : 0 < align
   pub byte_len_eq : byte_len ≡ elem_count * elem_size
-  pub non_empty_valid : 0 < elem_count → (0 < ptr) × (ptr % align ≡ 0) × (ptr + byte_len ≤ U64_LIMIT)
+  pub non_empty_valid : 0 < elem_count → (0 < ptr) × (ptr % align ≡ 0) × (ptr + byte_len < U64_LIMIT)
 
 abbrev pub DisjointSlices : VerifiedSlice → VerifiedSlice → Type 0
 DisjointSlices a b =
@@ -30,17 +38,17 @@ DisjointSlices a b =
     ⊎ (a.ptr + a.byte_len ≤ b.ptr)
     ⊎ (b.ptr + b.byte_len ≤ a.ptr)
 
--- 1. Any non-empty verified slice cannot wrap around the 64-bit address space.
-pub slice_no_wrap : (s : VerifiedSlice) → 0 < s.elem_count → s.ptr + s.byte_len ≤ U64_LIMIT
+-- 1. Any non-empty verified slice strictly satisfies `ptr + byte_len < 2^64` (i.e. `ptr <= UINT64_MAX - byte_len`).
+pub slice_no_wrap : (s : VerifiedSlice) → 0 < s.elem_count → s.ptr + s.byte_len < U64_LIMIT
 slice_no_wrap s h = (s.non_empty_valid h).2
 
--- 2. Any valid element index stays strictly inside [ptr, ptr + byte_len) and below 2^64.
+-- 2. Any valid element index stays strictly inside [ptr, ptr + byte_len) and strictly below 2^64.
 pub slice_elem_in_bounds : (s : VerifiedSlice) (i : ℕ) → i < s.elem_count
     → (s.ptr + i * s.elem_size + s.elem_size ≤ s.ptr + s.byte_len)
-      × (s.ptr + i * s.elem_size + s.elem_size ≤ U64_LIMIT)
+      × (s.ptr + i * s.elem_size + s.elem_size < U64_LIMIT)
 slice_elem_in_bounds s i hi =
     let step : (i + 1) * s.elem_size ≤ s.elem_count * s.elem_size = mul-le-mul_right s.elem_size omega
-    in let wrap : s.ptr + s.byte_len ≤ U64_LIMIT = (s.non_empty_valid omega).2
+    in let wrap : s.ptr + s.byte_len < U64_LIMIT = (s.non_empty_valid omega).2
     in (omega (step, s.byte_len_eq), omega (step, s.byte_len_eq, wrap))
 
 -- 3. Disjointness relation enforced by the guard is symmetric.
@@ -56,3 +64,520 @@ disjoint_sym a b h =
               ]
           ]
       ]
+
+-- ---- 2. `validate_slice` & `validate_disjoint_pair` (P1-02a SPEC.spec §§1–2) ----
+
+pub data GuardError : Type 0 where
+  NullPointer MisalignedPointer ByteLengthOverflow AddressWraparound OverlappingBuffers : GuardError
+
+pub record RawTaintedSlice : Type 0 where
+  pub ptr : ℕ
+  pub elem_count : ℕ
+  pub elem_size : ℕ
+  pub align : ℕ
+
+pub record VerifiedSliceDesc : Type 0 where
+  pub ptr : ℕ
+  pub elem_count : ℕ
+  pub byte_len : ℕ
+
+pub data GuardResult (A : Type 0) : Type 0 where
+  ok : A → GuardResult A
+  err : GuardError → GuardResult A
+
+abbrev pub guard_bind : {A B : Type 0} → GuardResult A → (A → GuardResult B) → GuardResult B
+guard_bind (err e) f = err e
+guard_bind (ok a) f = f a
+
+abbrev pub validate_slice : RawTaintedSlice → GuardResult VerifiedSliceDesc
+validate_slice r =
+    cond (eqb r.elem_count 0)
+      (ok (record { ptr = r.ptr; elem_count = 0; byte_len = 0 }))
+      (cond (eqb r.ptr 0)
+        (err NullPointer)
+        (cond (eqb (r.ptr % r.align) 0)
+          (cond (ltb (r.elem_count * r.elem_size) U64_LIMIT)
+            (cond {A = GuardResult VerifiedSliceDesc} (ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT)
+              (ok (record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size }))
+              (err AddressWraparound))
+            (err ByteLengthOverflow))
+          (err MisalignedPointer)))
+
+abbrev pub disjoint_descs_bool : VerifiedSliceDesc → VerifiedSliceDesc → Bool
+disjoint_descs_bool a b =
+    eqb a.byte_len 0
+    || eqb b.byte_len 0
+    || leb (a.ptr + a.byte_len) b.ptr
+    || leb (b.ptr + b.byte_len) a.ptr
+
+abbrev pub validate_disjoint_pair :
+    RawTaintedSlice → RawTaintedSlice → GuardResult (VerifiedSliceDesc × VerifiedSliceDesc)
+validate_disjoint_pair src dst =
+    guard_bind (validate_slice src) (λ vs.
+      guard_bind (validate_slice dst) (λ vd.
+        cond (disjoint_descs_bool vs vd)
+          (ok (vs, vd))
+          (err OverlappingBuffers)))
+
+abbrev pub ValidSliceDescProp : RawTaintedSlice → VerifiedSliceDesc → Type 0
+ValidSliceDescProp r v =
+    (0 < r.elem_size)
+    × (0 < r.align)
+    × (v.ptr ≡ r.ptr)
+    × (v.elem_count ≡ r.elem_count)
+    × (v.byte_len ≡ r.elem_count * r.elem_size)
+    × (0 < r.elem_count → (0 < v.ptr) × (v.ptr % r.align ≡ 0) × (v.ptr + v.byte_len < U64_LIMIT))
+
+abbrev pub DisjointDescsProp : VerifiedSliceDesc → VerifiedSliceDesc → Type 0
+DisjointDescsProp a b =
+    (a.byte_len ≡ 0)
+    ⊎ (b.byte_len ≡ 0)
+    ⊎ (a.ptr + a.byte_len ≤ b.ptr)
+    ⊎ (b.ptr + b.byte_len ≤ a.ptr)
+
+-- 4. `validate_slice` Ok soundness (matches P1-02a SPEC.spec `valid_slice_desc`).
+pub validate_slice_ok_sound : (r : RawTaintedSlice) (v : VerifiedSliceDesc)
+    → 0 < r.elem_size → 0 < r.align → validate_slice r ≡ ok v
+    → ValidSliceDescProp r v
+validate_slice_ok_sound r v hsz hal h =
+    go_cnt (eqb r.elem_count 0) refl h
+  where
+    go_wrap : (b : Bool) → b ≡ ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT
+        → r.ptr ≢ 0 → r.ptr % r.align ≡ 0
+        → cond {A = GuardResult VerifiedSliceDesc} b (ok (record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size })) (err AddressWraparound) ≡ ok v
+        → ValidSliceDescProp r v
+    go_wrap false _ _ _ heq = cc
+    go_wrap true hb hpnz hmod heq =
+        let hwrap : r.ptr + r.elem_count * r.elem_size < U64_LIMIT = (ltb-eq-true_iff _ _).0 (sym hb)
+        in let hv : record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size } ≡ v = cc
+        in let hptr : v.ptr ≡ r.ptr = rw (← hv) refl
+        in let hcnt : v.elem_count ≡ r.elem_count = rw (← hv) refl
+        in let hlen : v.byte_len ≡ r.elem_count * r.elem_size = rw (← hv) refl
+        in ( hsz
+           , hal
+           , hptr
+           , hcnt
+           , hlen
+           , λ _. (rw hptr omega, rw hptr hmod, rw (hptr, hlen) hwrap)
+           )
+
+    go_len : (b : Bool) → r.ptr ≢ 0 → r.ptr % r.align ≡ 0
+        → cond b
+            (cond {A = GuardResult VerifiedSliceDesc} (ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT)
+              (ok (record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size }))
+              (err AddressWraparound))
+            (err ByteLengthOverflow) ≡ ok v
+        → ValidSliceDescProp r v
+    go_len false _ _ heq = cc
+    go_len true hpnz hmod heq = go_wrap (ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT) refl hpnz hmod heq
+
+    go_align : (b : Bool) → b ≡ eqb (r.ptr % r.align) 0 → r.ptr ≢ 0
+        → cond b
+            (cond (ltb (r.elem_count * r.elem_size) U64_LIMIT)
+              (cond {A = GuardResult VerifiedSliceDesc} (ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT)
+                (ok (record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size }))
+                (err AddressWraparound))
+              (err ByteLengthOverflow))
+            (err MisalignedPointer) ≡ ok v
+        → ValidSliceDescProp r v
+    go_align false _ _ heq = cc
+    go_align true hb hpnz heq =
+        go_len (ltb (r.elem_count * r.elem_size) U64_LIMIT) hpnz ((eqb-eq-true_iff _ 0).0 (sym hb)) heq
+
+    go_null : (b : Bool) → b ≡ eqb r.ptr 0
+        → cond b (err NullPointer)
+            (cond (eqb (r.ptr % r.align) 0)
+              (cond (ltb (r.elem_count * r.elem_size) U64_LIMIT)
+                (cond {A = GuardResult VerifiedSliceDesc} (ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT)
+                  (ok (record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size }))
+                  (err AddressWraparound))
+                (err ByteLengthOverflow))
+              (err MisalignedPointer)) ≡ ok v
+        → ValidSliceDescProp r v
+    go_null true _ heq = cc
+    go_null false hb heq =
+        go_align (eqb (r.ptr % r.align) 0) refl ((eqb-eq-false_iff r.ptr 0).0 (sym hb)) heq
+
+    go_cnt : (b : Bool) → b ≡ eqb r.elem_count 0
+        → cond {A = GuardResult VerifiedSliceDesc} b (ok (record { ptr = r.ptr; elem_count = 0; byte_len = 0 }))
+            (cond (eqb r.ptr 0) (err NullPointer)
+              (cond (eqb (r.ptr % r.align) 0)
+                (cond (ltb (r.elem_count * r.elem_size) U64_LIMIT)
+                  (cond {A = GuardResult VerifiedSliceDesc} (ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT)
+                    (ok (record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size }))
+                    (err AddressWraparound))
+                  (err ByteLengthOverflow))
+                (err MisalignedPointer))) ≡ ok v
+        → ValidSliceDescProp r v
+    go_cnt true hb heq =
+        let hz : r.elem_count ≡ 0 = (eqb-eq-true_iff r.elem_count 0).0 (sym hb)
+        in let hv : record { ptr = r.ptr; elem_count = 0; byte_len = 0 } ≡ v = cc
+        in ( hsz
+           , hal
+           , rw (← hv) refl
+           , rw (← hv, hz) refl
+           , rw (← hv, hz) omega
+           , λ hpos. absurd (omega (hz, hpos))
+           )
+    go_cnt false _ heq = go_null (eqb r.ptr 0) refl heq
+
+-- 5. `validate_slice` Err(NullPointer) exact characterization.
+pub validate_slice_err_null : (r : RawTaintedSlice) → validate_slice r ≡ err NullPointer
+    → (0 < r.elem_count) × (r.ptr ≡ 0)
+validate_slice_err_null r h = go_cnt (eqb r.elem_count 0) refl h
+  where
+    go_wrap : (b : Bool)
+        → cond {A = GuardResult VerifiedSliceDesc} b (ok (record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size })) (err AddressWraparound) ≡ err NullPointer
+        → (0 < r.elem_count) × (r.ptr ≡ 0)
+    go_wrap true heq = cc
+    go_wrap false heq = cc
+
+    go_len : (b : Bool)
+        → cond b
+            (cond {A = GuardResult VerifiedSliceDesc} (ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT)
+              (ok (record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size }))
+              (err AddressWraparound))
+            (err ByteLengthOverflow) ≡ err NullPointer
+        → (0 < r.elem_count) × (r.ptr ≡ 0)
+    go_len false heq = cc
+    go_len true heq = go_wrap (ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT) heq
+
+    go_align : (b : Bool)
+        → cond b
+            (cond (ltb (r.elem_count * r.elem_size) U64_LIMIT)
+              (cond {A = GuardResult VerifiedSliceDesc} (ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT)
+                (ok (record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size }))
+                (err AddressWraparound))
+              (err ByteLengthOverflow))
+            (err MisalignedPointer) ≡ err NullPointer
+        → (0 < r.elem_count) × (r.ptr ≡ 0)
+    go_align false heq = cc
+    go_align true heq = go_len (ltb (r.elem_count * r.elem_size) U64_LIMIT) heq
+
+    go_null : (b : Bool) → b ≡ eqb r.ptr 0 → r.elem_count ≢ 0
+        → cond b (err NullPointer)
+            (cond (eqb (r.ptr % r.align) 0)
+              (cond (ltb (r.elem_count * r.elem_size) U64_LIMIT)
+                (cond {A = GuardResult VerifiedSliceDesc} (ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT)
+                  (ok (record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size }))
+                  (err AddressWraparound))
+                (err ByteLengthOverflow))
+              (err MisalignedPointer)) ≡ err NullPointer
+        → (0 < r.elem_count) × (r.ptr ≡ 0)
+    go_null true hb hnz _ = (omega hnz, (eqb-eq-true_iff r.ptr 0).0 (sym hb))
+    go_null false _ _ heq = go_align (eqb (r.ptr % r.align) 0) heq
+
+    go_cnt : (b : Bool) → b ≡ eqb r.elem_count 0
+        → cond {A = GuardResult VerifiedSliceDesc} b (ok (record { ptr = r.ptr; elem_count = 0; byte_len = 0 }))
+            (cond (eqb r.ptr 0) (err NullPointer)
+              (cond (eqb (r.ptr % r.align) 0)
+                (cond (ltb (r.elem_count * r.elem_size) U64_LIMIT)
+                  (cond {A = GuardResult VerifiedSliceDesc} (ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT)
+                    (ok (record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size }))
+                    (err AddressWraparound))
+                  (err ByteLengthOverflow))
+                (err MisalignedPointer))) ≡ err NullPointer
+        → (0 < r.elem_count) × (r.ptr ≡ 0)
+    go_cnt true _ heq = cc
+    go_cnt false hb heq = go_null (eqb r.ptr 0) refl ((eqb-eq-false_iff r.elem_count 0).0 (sym hb)) heq
+
+-- 6. `validate_slice` Err(MisalignedPointer) exact characterization.
+pub validate_slice_err_misaligned : (r : RawTaintedSlice) → validate_slice r ≡ err MisalignedPointer
+    → (0 < r.elem_count) × (0 < r.ptr) × (r.ptr % r.align ≢ 0)
+validate_slice_err_misaligned r h = go_cnt (eqb r.elem_count 0) refl h
+  where
+    go_wrap : (b : Bool)
+        → cond {A = GuardResult VerifiedSliceDesc} b (ok (record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size })) (err AddressWraparound) ≡ err MisalignedPointer
+        → (0 < r.elem_count) × (0 < r.ptr) × (r.ptr % r.align ≢ 0)
+    go_wrap true heq = cc
+    go_wrap false heq = cc
+
+    go_len : (b : Bool)
+        → cond b
+            (cond {A = GuardResult VerifiedSliceDesc} (ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT)
+              (ok (record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size }))
+              (err AddressWraparound))
+            (err ByteLengthOverflow) ≡ err MisalignedPointer
+        → (0 < r.elem_count) × (0 < r.ptr) × (r.ptr % r.align ≢ 0)
+    go_len false heq = cc
+    go_len true heq = go_wrap (ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT) heq
+
+    go_align : (b : Bool) → b ≡ eqb (r.ptr % r.align) 0 → r.elem_count ≢ 0 → r.ptr ≢ 0
+        → cond b
+            (cond (ltb (r.elem_count * r.elem_size) U64_LIMIT)
+              (cond {A = GuardResult VerifiedSliceDesc} (ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT)
+                (ok (record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size }))
+                (err AddressWraparound))
+              (err ByteLengthOverflow))
+            (err MisalignedPointer) ≡ err MisalignedPointer
+        → (0 < r.elem_count) × (0 < r.ptr) × (r.ptr % r.align ≢ 0)
+    go_align false hb hcnz hpnz _ = (omega hcnz, omega hpnz, (eqb-eq-false_iff _ 0).0 (sym hb))
+    go_align true _ _ _ heq = go_len (ltb (r.elem_count * r.elem_size) U64_LIMIT) heq
+
+    go_null : (b : Bool) → b ≡ eqb r.ptr 0 → r.elem_count ≢ 0
+        → cond b (err NullPointer)
+            (cond (eqb (r.ptr % r.align) 0)
+              (cond (ltb (r.elem_count * r.elem_size) U64_LIMIT)
+                (cond {A = GuardResult VerifiedSliceDesc} (ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT)
+                  (ok (record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size }))
+                  (err AddressWraparound))
+                (err ByteLengthOverflow))
+              (err MisalignedPointer)) ≡ err MisalignedPointer
+        → (0 < r.elem_count) × (0 < r.ptr) × (r.ptr % r.align ≢ 0)
+    go_null true _ _ heq = cc
+    go_null false hb hcnz heq =
+        go_align (eqb (r.ptr % r.align) 0) refl hcnz ((eqb-eq-false_iff r.ptr 0).0 (sym hb)) heq
+
+    go_cnt : (b : Bool) → b ≡ eqb r.elem_count 0
+        → cond {A = GuardResult VerifiedSliceDesc} b (ok (record { ptr = r.ptr; elem_count = 0; byte_len = 0 }))
+            (cond (eqb r.ptr 0) (err NullPointer)
+              (cond (eqb (r.ptr % r.align) 0)
+                (cond (ltb (r.elem_count * r.elem_size) U64_LIMIT)
+                  (cond {A = GuardResult VerifiedSliceDesc} (ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT)
+                    (ok (record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size }))
+                    (err AddressWraparound))
+                  (err ByteLengthOverflow))
+                (err MisalignedPointer))) ≡ err MisalignedPointer
+        → (0 < r.elem_count) × (0 < r.ptr) × (r.ptr % r.align ≢ 0)
+    go_cnt true _ heq = cc
+    go_cnt false hb heq = go_null (eqb r.ptr 0) refl ((eqb-eq-false_iff r.elem_count 0).0 (sym hb)) heq
+
+-- 7. `validate_slice` Err(ByteLengthOverflow) exact characterization.
+pub validate_slice_err_len_overflow : (r : RawTaintedSlice) → validate_slice r ≡ err ByteLengthOverflow
+    → U64_LIMIT ≤ r.elem_count * r.elem_size
+validate_slice_err_len_overflow r h = go_cnt (eqb r.elem_count 0) h
+  where
+    go_wrap : (b : Bool)
+        → cond {A = GuardResult VerifiedSliceDesc} b (ok (record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size })) (err AddressWraparound) ≡ err ByteLengthOverflow
+        → U64_LIMIT ≤ r.elem_count * r.elem_size
+    go_wrap true heq = cc
+    go_wrap false heq = cc
+
+    go_len : (b : Bool) → b ≡ ltb (r.elem_count * r.elem_size) U64_LIMIT
+        → cond b
+            (cond {A = GuardResult VerifiedSliceDesc} (ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT)
+              (ok (record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size }))
+              (err AddressWraparound))
+            (err ByteLengthOverflow) ≡ err ByteLengthOverflow
+        → U64_LIMIT ≤ r.elem_count * r.elem_size
+    go_len false hb _ = (ltb-eq-false_iff _ _).0 (sym hb)
+    go_len true _ heq = go_wrap (ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT) heq
+
+    go_align : (b : Bool)
+        → cond b
+            (cond (ltb (r.elem_count * r.elem_size) U64_LIMIT)
+              (cond {A = GuardResult VerifiedSliceDesc} (ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT)
+                (ok (record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size }))
+                (err AddressWraparound))
+              (err ByteLengthOverflow))
+            (err MisalignedPointer) ≡ err ByteLengthOverflow
+        → U64_LIMIT ≤ r.elem_count * r.elem_size
+    go_align false heq = cc
+    go_align true heq = go_len (ltb (r.elem_count * r.elem_size) U64_LIMIT) refl heq
+
+    go_null : (b : Bool)
+        → cond b (err NullPointer)
+            (cond (eqb (r.ptr % r.align) 0)
+              (cond (ltb (r.elem_count * r.elem_size) U64_LIMIT)
+                (cond {A = GuardResult VerifiedSliceDesc} (ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT)
+                  (ok (record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size }))
+                  (err AddressWraparound))
+                (err ByteLengthOverflow))
+              (err MisalignedPointer)) ≡ err ByteLengthOverflow
+        → U64_LIMIT ≤ r.elem_count * r.elem_size
+    go_null true heq = cc
+    go_null false heq = go_align (eqb (r.ptr % r.align) 0) heq
+
+    go_cnt : (b : Bool)
+        → cond {A = GuardResult VerifiedSliceDesc} b (ok (record { ptr = r.ptr; elem_count = 0; byte_len = 0 }))
+            (cond (eqb r.ptr 0) (err NullPointer)
+              (cond (eqb (r.ptr % r.align) 0)
+                (cond (ltb (r.elem_count * r.elem_size) U64_LIMIT)
+                  (cond {A = GuardResult VerifiedSliceDesc} (ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT)
+                    (ok (record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size }))
+                    (err AddressWraparound))
+                  (err ByteLengthOverflow))
+                (err MisalignedPointer))) ≡ err ByteLengthOverflow
+        → U64_LIMIT ≤ r.elem_count * r.elem_size
+    go_cnt true heq = cc
+    go_cnt false heq = go_null (eqb r.ptr 0) heq
+
+-- 8. `validate_slice` Err(AddressWraparound) exact characterization.
+pub validate_slice_err_addr_wrap : (r : RawTaintedSlice) → validate_slice r ≡ err AddressWraparound
+    → (0 < r.elem_count)
+      × (r.elem_count * r.elem_size < U64_LIMIT)
+      × (U64_LIMIT ≤ r.ptr + r.elem_count * r.elem_size)
+validate_slice_err_addr_wrap r h = go_cnt (eqb r.elem_count 0) refl h
+  where
+    go_wrap : (b : Bool) → b ≡ ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT
+        → r.elem_count ≢ 0 → r.elem_count * r.elem_size < U64_LIMIT
+        → cond {A = GuardResult VerifiedSliceDesc} b (ok (record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size })) (err AddressWraparound) ≡ err AddressWraparound
+        → (0 < r.elem_count) × (r.elem_count * r.elem_size < U64_LIMIT) × (U64_LIMIT ≤ r.ptr + r.elem_count * r.elem_size)
+    go_wrap true _ _ _ heq = cc
+    go_wrap false hb hcnz hlen _ = (omega hcnz, hlen, (ltb-eq-false_iff _ _).0 (sym hb))
+
+    go_len : (b : Bool) → b ≡ ltb (r.elem_count * r.elem_size) U64_LIMIT → r.elem_count ≢ 0
+        → cond b
+            (cond {A = GuardResult VerifiedSliceDesc} (ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT)
+              (ok (record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size }))
+              (err AddressWraparound))
+            (err ByteLengthOverflow) ≡ err AddressWraparound
+        → (0 < r.elem_count) × (r.elem_count * r.elem_size < U64_LIMIT) × (U64_LIMIT ≤ r.ptr + r.elem_count * r.elem_size)
+    go_len false _ _ heq = cc
+    go_len true hb hcnz heq =
+        go_wrap (ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT) refl hcnz ((ltb-eq-true_iff _ _).0 (sym hb)) heq
+
+    go_align : (b : Bool) → r.elem_count ≢ 0
+        → cond b
+            (cond (ltb (r.elem_count * r.elem_size) U64_LIMIT)
+              (cond {A = GuardResult VerifiedSliceDesc} (ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT)
+                (ok (record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size }))
+                (err AddressWraparound))
+              (err ByteLengthOverflow))
+            (err MisalignedPointer) ≡ err AddressWraparound
+        → (0 < r.elem_count) × (r.elem_count * r.elem_size < U64_LIMIT) × (U64_LIMIT ≤ r.ptr + r.elem_count * r.elem_size)
+    go_align false _ heq = cc
+    go_align true hcnz heq = go_len (ltb (r.elem_count * r.elem_size) U64_LIMIT) refl hcnz heq
+
+    go_null : (b : Bool) → r.elem_count ≢ 0
+        → cond b (err NullPointer)
+            (cond (eqb (r.ptr % r.align) 0)
+              (cond (ltb (r.elem_count * r.elem_size) U64_LIMIT)
+                (cond {A = GuardResult VerifiedSliceDesc} (ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT)
+                  (ok (record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size }))
+                  (err AddressWraparound))
+                (err ByteLengthOverflow))
+              (err MisalignedPointer)) ≡ err AddressWraparound
+        → (0 < r.elem_count) × (r.elem_count * r.elem_size < U64_LIMIT) × (U64_LIMIT ≤ r.ptr + r.elem_count * r.elem_size)
+    go_null true _ heq = cc
+    go_null false hcnz heq = go_align (eqb (r.ptr % r.align) 0) hcnz heq
+
+    go_cnt : (b : Bool) → b ≡ eqb r.elem_count 0
+        → cond {A = GuardResult VerifiedSliceDesc} b (ok (record { ptr = r.ptr; elem_count = 0; byte_len = 0 }))
+            (cond (eqb r.ptr 0) (err NullPointer)
+              (cond (eqb (r.ptr % r.align) 0)
+                (cond (ltb (r.elem_count * r.elem_size) U64_LIMIT)
+                  (cond {A = GuardResult VerifiedSliceDesc} (ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT)
+                    (ok (record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size }))
+                    (err AddressWraparound))
+                  (err ByteLengthOverflow))
+                (err MisalignedPointer))) ≡ err AddressWraparound
+        → (0 < r.elem_count) × (r.elem_count * r.elem_size < U64_LIMIT) × (U64_LIMIT ≤ r.ptr + r.elem_count * r.elem_size)
+    go_cnt true _ heq = cc
+    go_cnt false hb heq = go_null (eqb r.ptr 0) ((eqb-eq-false_iff r.elem_count 0).0 (sym hb)) heq
+
+-- 9. Single-slice `validate_slice` never returns `OverlappingBuffers` (P1-02a SPEC.spec line 52).
+pub validate_slice_never_overlap : (r : RawTaintedSlice) → validate_slice r ≢ err OverlappingBuffers
+validate_slice_never_overlap r h = go_cnt (eqb r.elem_count 0) h
+  where
+    go_wrap : (b : Bool)
+        → cond {A = GuardResult VerifiedSliceDesc} b (ok (record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size })) (err AddressWraparound) ≡ err OverlappingBuffers
+        → ⊥
+    go_wrap true heq = cc
+    go_wrap false heq = cc
+
+    go_len : (b : Bool)
+        → cond b
+            (cond {A = GuardResult VerifiedSliceDesc} (ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT)
+              (ok (record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size }))
+              (err AddressWraparound))
+            (err ByteLengthOverflow) ≡ err OverlappingBuffers
+        → ⊥
+    go_len false heq = cc
+    go_len true heq = go_wrap (ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT) heq
+
+    go_align : (b : Bool)
+        → cond b
+            (cond (ltb (r.elem_count * r.elem_size) U64_LIMIT)
+              (cond {A = GuardResult VerifiedSliceDesc} (ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT)
+                (ok (record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size }))
+                (err AddressWraparound))
+              (err ByteLengthOverflow))
+            (err MisalignedPointer) ≡ err OverlappingBuffers
+        → ⊥
+    go_align false heq = cc
+    go_align true heq = go_len (ltb (r.elem_count * r.elem_size) U64_LIMIT) heq
+
+    go_null : (b : Bool)
+        → cond b (err NullPointer)
+            (cond (eqb (r.ptr % r.align) 0)
+              (cond (ltb (r.elem_count * r.elem_size) U64_LIMIT)
+                (cond {A = GuardResult VerifiedSliceDesc} (ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT)
+                  (ok (record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size }))
+                  (err AddressWraparound))
+                (err ByteLengthOverflow))
+              (err MisalignedPointer)) ≡ err OverlappingBuffers
+        → ⊥
+    go_null true heq = cc
+    go_null false heq = go_align (eqb (r.ptr % r.align) 0) heq
+
+    go_cnt : (b : Bool)
+        → cond {A = GuardResult VerifiedSliceDesc} b (ok (record { ptr = r.ptr; elem_count = 0; byte_len = 0 }))
+            (cond (eqb r.ptr 0) (err NullPointer)
+              (cond (eqb (r.ptr % r.align) 0)
+                (cond (ltb (r.elem_count * r.elem_size) U64_LIMIT)
+                  (cond {A = GuardResult VerifiedSliceDesc} (ltb (r.ptr + r.elem_count * r.elem_size) U64_LIMIT)
+                    (ok (record { ptr = r.ptr; elem_count = r.elem_count; byte_len = r.elem_count * r.elem_size }))
+                    (err AddressWraparound))
+                  (err ByteLengthOverflow))
+                (err MisalignedPointer))) ≡ err OverlappingBuffers
+        → ⊥
+    go_cnt true heq = cc
+    go_cnt false heq = go_null (eqb r.ptr 0) heq
+
+disjoint_descs_of_true : (a b : VerifiedSliceDesc) → disjoint_descs_bool a b ≡ true → DisjointDescsProp a b
+disjoint_descs_of_true a b h = go1 (eqb a.byte_len 0) refl h
+  where
+    go3 : (b3 : Bool) → b3 ≡ leb (a.ptr + a.byte_len) b.ptr
+        → (b3 || leb (b.ptr + b.byte_len) a.ptr) ≡ true → DisjointDescsProp a b
+    go3 true hb3 _ = inr (inr (inl ((leb-eq-true_iff _ _).0 (sym hb3))))
+    go3 false _ h4 = inr (inr (inr ((leb-eq-true_iff _ _).0 h4)))
+
+    go2 : (b2 : Bool) → b2 ≡ eqb b.byte_len 0
+        → (b2 || leb (a.ptr + a.byte_len) b.ptr || leb (b.ptr + b.byte_len) a.ptr) ≡ true
+        → DisjointDescsProp a b
+    go2 true hb2 _ = inr (inl ((eqb-eq-true_iff b.byte_len 0).0 (sym hb2)))
+    go2 false _ h34 = go3 (leb (a.ptr + a.byte_len) b.ptr) refl h34
+
+    go1 : (b1 : Bool) → b1 ≡ eqb a.byte_len 0
+        → (b1 || eqb b.byte_len 0 || leb (a.ptr + a.byte_len) b.ptr || leb (b.ptr + b.byte_len) a.ptr) ≡ true
+        → DisjointDescsProp a b
+    go1 true hb1 _ = inl ((eqb-eq-true_iff a.byte_len 0).0 (sym hb1))
+    go1 false _ h234 = go2 (eqb b.byte_len 0) refl h234
+
+-- 10. `validate_disjoint_pair` Ok soundness (matches P1-02a SPEC.spec §§2 lines 56–72):
+-- both descriptors satisfy `ValidSliceDescProp` AND their byte intervals are strictly disjoint.
+pub validate_disjoint_pair_ok_sound :
+    (src dst : RawTaintedSlice) (vs vd : VerifiedSliceDesc)
+    → 0 < src.elem_size → 0 < src.align → 0 < dst.elem_size → 0 < dst.align
+    → validate_disjoint_pair src dst ≡ ok (vs, vd)
+    → ValidSliceDescProp src vs × ValidSliceDescProp dst vd × DisjointDescsProp vs vd
+validate_disjoint_pair_ok_sound src dst vs vd hss hsa hds hda h =
+    go_src (validate_slice src) refl h
+  where
+    go_disj : (vs0 vd0 : VerifiedSliceDesc)
+        → ok vs0 ≡ validate_slice src → ok vd0 ≡ validate_slice dst
+        → (b : Bool) → b ≡ disjoint_descs_bool vs0 vd0
+        → cond {A = GuardResult (VerifiedSliceDesc × VerifiedSliceDesc)} b (ok (vs0, vd0)) (err OverlappingBuffers) ≡ ok (vs, vd)
+        → ValidSliceDescProp src vs × ValidSliceDescProp dst vd × DisjointDescsProp vs vd
+    go_disj _ _ _ _ false _ heq = cc
+    go_disj vs0 vd0 hs hd true hb heq =
+        let hvs : vs0 ≡ vs = cc
+        in let hvd : vd0 ≡ vd = cc
+        in ( validate_slice_ok_sound src vs hss hsa (sym hs ∙ ap ok hvs)
+           , validate_slice_ok_sound dst vd hds hda (sym hd ∙ ap ok hvd)
+           , rw (← hvs, ← hvd) (disjoint_descs_of_true vs0 vd0 (sym hb))
+           )
+
+    go_dst : (vs0 : VerifiedSliceDesc) → ok vs0 ≡ validate_slice src
+        → (rd : GuardResult VerifiedSliceDesc) → rd ≡ validate_slice dst
+        → guard_bind {B = VerifiedSliceDesc × VerifiedSliceDesc} rd (λ vd0. cond (disjoint_descs_bool vs0 vd0) (ok (vs0, vd0)) (err OverlappingBuffers)) ≡ ok (vs, vd)
+        → ValidSliceDescProp src vs × ValidSliceDescProp dst vd × DisjointDescsProp vs vd
+    go_dst _ _ (err _) _ heq = cc
+    go_dst vs0 hs (ok vd0) hd heq = go_disj vs0 vd0 hs hd (disjoint_descs_bool vs0 vd0) refl heq
+
+    go_src : (rs : GuardResult VerifiedSliceDesc) → rs ≡ validate_slice src
+        → guard_bind {B = VerifiedSliceDesc × VerifiedSliceDesc} rs (λ vs0. guard_bind (validate_slice dst) (λ vd0. cond (disjoint_descs_bool vs0 vd0) (ok (vs0, vd0)) (err OverlappingBuffers))) ≡ ok (vs, vd)
+        → ValidSliceDescProp src vs × ValidSliceDescProp dst vd × DisjointDescsProp vs vd
+    go_src (err _) _ heq = cc
+    go_src (ok vs0) hs heq = go_dst vs0 hs (validate_slice dst) refl heq
