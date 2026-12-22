@@ -22,11 +22,17 @@ if [ "${CTX_LINES}" -gt 1500 ]; then
   exit 1
 fi
 
-echo "=== [P1-02a] Step 3: Guard implementation & proof hook ==="
-if [ -f "${REPO_ROOT}/runtime/ffi_guard/proofs/slice_guard_proof.antt" ]; then
-  echo "  Found slice_guard_proof.antt — invoke compiler & AnTT here once P0-01 lands."
-else
-  echo "  [INFO] slice_guard_proof.antt not yet created (task is Open & ready to claim)."
+echo "=== [P1-02a] Step 3: Guard C implementation & dual-kernel proof hook ==="
+if [ -f "${REPO_ROOT}/runtime/ffi_guard/test_slice_guard.c" ]; then
+  gcc -O2 -Wall -Wextra -Werror \
+    -I"${REPO_ROOT}/runtime/ffi_guard" \
+    "${REPO_ROOT}/runtime/ffi_guard/test_slice_guard.c" \
+    -o /tmp/test_slice_guard
+  /tmp/test_slice_guard
+  rm -f /tmp/test_slice_guard
+fi
+if [ -f "${REPO_ROOT}/verified_libs/rattlex_core/src/SliceGuard.antt" ]; then
+  echo "  Dual-kernel AnTT theorems present in verified_libs/rattlex_core/src/SliceGuard.antt (verified in Gate 2)."
 fi
 
 echo "=== [P1-02a] PASS ==="
