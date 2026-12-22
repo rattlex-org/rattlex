@@ -1,54 +1,12 @@
-# Track-1 Protected Files: require Spec RFC + core-maintainer sign-off
-# Covers AI instructions/skills, governance, frozen specs, theorem signature locks,
-# verification kernels/stdlib, compiler/bootstrap TCB, CI workflows, and Gate 3 test suites.
-
-# 1. AI agent instructions & skills (prevent prompt-injection supply-chain attacks)
-/AGENTS.md                                              @rattlex-org/core-maintainers
-/CLAUDE.md                                              @rattlex-org/core-maintainers
-/skills/                                                @rattlex-org/core-maintainers
-
-# 2. Governance, trust ledger, frozen locks & legal
-/NORTH_STAR.md                                          @rattlex-org/core-maintainers
-/TRUST_LEDGER.md                                        @rattlex-org/core-maintainers
-/GOVERNANCE.md                                          @rattlex-org/core-maintainers
-/GOVERNANCE.zh-CN.md                                    @rattlex-org/core-maintainers
-/MAINTAINERS.md                                         @rattlex-org/core-maintainers
-/SECURITY.md                                            @rattlex-org/core-maintainers
-/SPEC_LOCK.sha256                                       @rattlex-org/core-maintainers
-/THEOREM_SIGNATURES.lock                                @rattlex-org/core-maintainers
-/LICENSE                                                @rattlex-org/core-maintainers
-/NOTICE                                                 @rattlex-org/core-maintainers
-/runtime/LLVM-EXCEPTION.txt                             @rattlex-org/core-maintainers
-/rfcs/                                                  @rattlex-org/core-maintainers
-
-# 3. CI workflows, CODEOWNERS & proof-gate scripts/tests
-/.github/                                               @rattlex-org/core-maintainers
-/scripts/                                               @rattlex-org/core-maintainers
-
-# 4. Formal specs & task verification scripts
-*.spec                                                  @rattlex-org/core-maintainers
-**/NorthStar.antt                                       @rattlex-org/core-maintainers
-**/verify_task.sh                                       @rattlex-org/core-maintainers
-
-# 5. Upstream proof assistant, compiler, bootstrap & hardware/OS models (TCB)
-/models/                                                @rattlex-org/core-maintainers
-/antt/kernels/                                          @rattlex-org/core-maintainers
-/antt/crates/                                           @rattlex-org/core-maintainers
-/antt/lib/                                              @rattlex-org/core-maintainers
-/antt/Cargo.toml                                        @rattlex-org/core-maintainers
-/antt/Cargo.lock                                        @rattlex-org/core-maintainers
-/antt/rust-toolchain.toml                               @rattlex-org/core-maintainers
-/rattle/compiler/                                       @rattlex-org/core-maintainers
-/rattle/logic/                                          @rattlex-org/core-maintainers
-/rattle/bootstrap/                                      @rattlex-org/core-maintainers
-/rattle/bootstrap.sh                                    @rattlex-org/core-maintainers
-/rattle/reference/                                      @rattlex-org/core-maintainers
-/rattle/bazel/                                          @rattlex-org/core-maintainers
-/x86-model/                                             @rattlex-org/core-maintainers
-
-# 6. Gate 3 verification & differential test suites (prevent test hollowing)
-/runtime/arena_heap/bench/                              @rattlex-org/core-maintainers
-/runtime/ffi_guard/test_slice_guard.c                   @rattlex-org/core-maintainers
-/prototypes/ffi_guard_python_demo/test_adversarial_ffi.py @rattlex-org/core-maintainers
-/verified_libs/safetensors/test_safetensors_mmap.c      @rattlex-org/core-maintainers
-/verified_libs/quant_kernels/test_quant_vnni_diff.c     @rattlex-org/core-maintainers
+# Default-Deny Policy (Bootstrap / v0.x Phase)
+#
+# Every file in the repository requires explicit @rattlex-org/core-maintainers
+# approval before merge. Blocklist-style CODEOWNERS inevitably drifts and leaves
+# high-impact surfaces unowned (e.g., root Python module shadowing `/unittest.py`,
+# Cargo overrides `/.cargo/` & `/antt/.cargo/`, `antt-project.json`, `rattle/library/`,
+# nested `CLAUDE.md` / `tasks/*/CONTEXT.md`, Gate 3 tests like `test_bitmap64.c`,
+# and executable C/Python source files).
+#
+# Zero-human Track-2 auto-merge remains disabled until end-to-end `.rt` machine-code
+# verdicts and isolated CI sandboxing are operational.
+* @rattlex-org/core-maintainers

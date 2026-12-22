@@ -26,11 +26,11 @@
 
 | Assumption ID | 状态 | 适用范围 | 假设内容与边界条件 | 违背后果与缓解措施 | 计划清零/长期属性 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `ASM-001` | `ACTIVE` | `models/x86_64/` | 宿主物理 x86-64 CPU 忠实实现 Intel/AMD SDM 架构规范（不考虑物理宇宙射线翻转或未公开硅片勘误） | 若芯片存在硬件 Bug，机器码证明可能偏离真实执行；通过真机差分测试缓解 | 永久外部边界 |
-| `ASM-002` | `ACTIVE` | `models/linux_syscalls/` (`P2-01`) | 通过只读 `mmap`（`PROT_READ \| MAP_PRIVATE`）映射的底层权重文件，在映射生命周期内不被外部进程修改或截断（SIGBUS） | 外部恶意篡改文件将破坏不可变视图假设；推荐配合只读挂载、文件哈希校验或 `memfd`/`F_SEAL_WRITE` 文件封条 | 长期显式契约 |
-| `ASM-003` | `ACTIVE` | `models/linux_syscalls/` (`P1-03`) | NUMA 内存策略系统调用（`mbind`/`set_mempolicy`）仅影响物理页分布与访存延迟，不改变进程虚拟内存的功能语义 | 依赖 Linux 内核遵循 POSIX/Linux 语义承诺；通过真机内核差分测试检验 | 永久外部边界 |
-| `ASM-004` | `ACTIVE` | `runtime/ffi_guard/` (`P1-02`) | 通过守卫边界传入的外部指针，在本次 RattleX 函数执行期间不被外部其他线程并发释放或发生数据竞争 | 外部不可信宿主若并发破坏内存，将破坏内存隔离；在导出 API 文档与 Python 绑定中强制持有 GIL/缓冲锁（Buffer Protocol） | 长期边界契约 |
-| `ASM-005` | `ACTIVE` | `verified_libs/` (Tier 0 过渡) | 仅允许 Phase 1–3 在 **Tier 0** 开发阶段临时使用的显式验证占位符，必须在升级至 Tier 2 前全部消除 | 标记为 `ASM-005` 的模块不得宣称已达 Tier 2，且禁止进入 `v1.0` 正式发行核心库 | **临时债务（v1.0 前必须归零）** |
+| `ASM-001` | `ACTIVE` | `models/x86_64/`, `verified_libs/quant_kernels/` | 宿主物理 x86-64 CPU 忠实实现 Intel/AMD SDM 架构规范（不考虑物理宇宙射线翻转或未公开硅片勘误） | 若芯片存在硬件 Bug，机器码证明可能偏离真实执行；通过真机差分测试缓解 | 永久外部边界 |
+| `ASM-002` | `ACTIVE` | `models/linux_syscalls/`, `verified_libs/safetensors/`, `verified_libs/rattlex_core/src/SafeTensors.antt` | 通过只读 `mmap`（`PROT_READ \| MAP_PRIVATE`）映射的底层权重文件，在映射生命周期内不被外部进程修改或截断（SIGBUS） | 外部恶意篡改文件将破坏不可变视图假设；推荐配合只读挂载、文件哈希校验或 `memfd`/`F_SEAL_WRITE` 文件封条 | 长期显式契约 |
+| `ASM-003` | `ACTIVE` | `models/linux_syscalls/`, `models/diff_fuzz/`, `verified_libs/rattlex_core/src/NumaModel.antt`, `tasks/P1-03-numa-hints/` | NUMA 内存策略系统调用（`mbind`/`set_mempolicy`）仅影响物理页分布与访存延迟，不改变进程虚拟内存的功能语义 | 依赖 Linux 内核遵循 POSIX/Linux 语义承诺；通过真机内核差分测试检验 | 永久外部边界 |
+| `ASM-004` | `ACTIVE` | `runtime/ffi_guard/`, `prototypes/ffi_guard_python_demo/`, `verified_libs/rattlex_core/src/SliceGuard.antt`, `tasks/P1-02-ffi-guard/` | 通过守卫边界传入的外部指针，在本次 RattleX 函数执行期间不被外部其他线程并发释放或发生数据竞争 | 外部不可信宿主若并发破坏内存，将破坏内存隔离；在导出 API 文档与 Python 绑定中强制持有 GIL/缓冲锁（Buffer Protocol） | 长期边界契约 |
+| `ASM-005` | `ACTIVE` | `verified_libs/`, `runtime/` (Tier 0 过渡) | 仅允许 Phase 1–3 在 **Tier 0** 开发阶段临时使用的显式验证占位符，必须在升级至 Tier 2 前全部消除 | 标记为 `ASM-005` 的模块不得宣称已达 Tier 2，且禁止进入 `v1.0` 正式发行核心库 | **临时债务（v1.0 前必须归零）** |
 
 ---
 

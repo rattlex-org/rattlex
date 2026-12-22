@@ -3,19 +3,26 @@
 RattleX Proof-Gate Assumption & Frozen-Spec Integrity Scanner (P0-02).
 
 Enforces core Phase 0 mechanical CI guardrails:
-1. Parses ACTIVE assumption IDs (ASM-NNN) from TRUST_LEDGER.md.
+1. Parses ACTIVE assumption IDs (ASM-NNN) AND their allowed path scopes from TRUST_LEDGER.md.
 2. Scans code, proof, spec, and build files for:
    - Unregistered ASSUME_ID(ASM-XXX) or ASSUME_TODO(ASM-XXX) references.
-   - Bare `sorry` / `admit` placeholders in proof/code files.
-   - Bare `axiom` / `assume` declarations lacking an adjacent registered ASSUME_ID(ASM-NNN).
-   - Unannotated `--unproved` compiler flags in code/build scripts.
+   - Out-of-scope ASSUME_ID(ASM-NNN) references outside the paths registered in TRUST_LEDGER.md.
+   - Bare `sorry` / `admit` / AnTT `?hole` / `{! !}` placeholders in proof/code files.
+   - Bare `axiom` / `assume` declarations lacking an adjacent in-scope registered ASSUME_ID(ASM-NNN).
+   - `--unproved` (including backslash-continued shell lines) and Bazel `proved = False`
+     (strictly forbidden under `--strict-tier2`, and never authorized by permanent `ASM-001..ASM-004`).
+   - Forbidden `.cargo/config*` overrides anywhere in the repository (blocks Cargo `rustc-wrapper`
+     CI hijack / Gate 2 forgery).
    - Active temporary debt (`ASM-005`) when running in `--strict-tier2` mode.
 3. Cryptographic Spec Hash Lock (`--spec-lock SPEC_LOCK.sha256`):
-   - Verifies every frozen `.spec`, `NorthStar.antt`, ledger, and CI gate file
-     against its SHA-256 digest (blocks 1-byte silent spec tampering).
-   - Rejects missing locked files and untracked `.spec` / `NorthStar.antt` files.
-   - Supports Track-1 maintainer regeneration via `--update-spec-lock`.
-4. Optional `--changed-files` inspection to route Track-1 Spec/TCB PRs to RFC review.
+   - Verifies every frozen `.spec`, `NorthStar.antt`, `verify_task.sh`, `CONTEXT.md`,
+     `antt-project.json`, ledger, AI instruction file, Gate 1–3 test, and CI gate file
+     against its SHA-256 digest (blocks 1-byte silent spec/gate tampering).
+   - Rejects missing locked files and untracked lockable files (without nested `SKIP_DIRS` blind spots).
+   - Supports Track-1 maintainer regeneration via `--update-spec-lock` (mutually exclusive with checks).
+4. Default-Deny change review classification (`detect_protected_changes`):
+   - Mirrors `.github/CODEOWNERS` (`* @rattlex-org/core-maintainers`) during Bootstrap / v0.x so no
+     path can silently slip through as "unowned / zero-human auto-merge".
 """
 
 from __future__ import annotations
@@ -45,7 +52,8 @@ CODE_EXTENSIONS = {
 BUILD_FILENAMES = {"Makefile", "Justfile", "BUILD.bazel"}
 BUILD_EXTENSIONS = {".sh", ".mk", ".bzl"}
 
-SKIP_DIRS = {
+# Top-level directories excluded from RattleX code/proof scanning
+TOP_LEVEL_SKIP_DIRS = {
     ".git",
     "__pycache__",
     "target",
@@ -62,7 +70,8 @@ SKIP_DIRS = {
     ".github",
 }
 
-LOCK_SKIP_DIRS = {
+# Top-level directories excluded from SPEC_LOCK discovery
+TOP_LEVEL_LOCK_SKIP_DIRS = {
     ".git",
     "__pycache__",
     "target",
@@ -73,6 +82,13 @@ LOCK_SKIP_DIRS = {
     "venv",
 }
 
+# Only VCS / Python bytecode cache directories are skipped recursively inside subtrees.
+# Never skip nested `docs/`, `build/`, `scripts/`, etc. (blocks intermediate-dir evasion).
+RECURSIVE_SKIP_DIRS = {
+    ".git",
+    "__pycache__",
+}
+
 # Upstream snapshot roots excluded from default fast RattleX scanning
 # (override with --include-upstream for full upstream audit)
 UPSTREAM_ROOT_DIRS = {
@@ -81,7 +97,7 @@ UPSTREAM_ROOT_DIRS = {
     "x86-model",
 }
 
-# Fixed core governance, AI instruction, gate & Gate-3 test files locked in SPEC_LOCK.sha256 (when present)
+# Fixed core governance, AI instruction, proof-project, gate & Gate-3 test files locked in SPEC_LOCK.sha256
 CORE_LOCKED_FILES = (
     ".github/CODEOWNERS",
     ".github/workflows/proof-gate.yml",
@@ -93,21 +109,22 @@ CORE_LOCKED_FILES = (
     "models/diff_fuzz/test_numa_kernel_diff.c",
     "prototypes/ffi_guard_python_demo/test_adversarial_ffi.py",
     "runtime/arena_heap/bench/vma_128gib_stress.c",
+    "runtime/arena_heap/tests/test_bitmap64.c",
     "runtime/ffi_guard/test_slice_guard.c",
     "scripts/check_assumptions.py",
     "scripts/check_theorem_signatures.py",
+    "scripts/test_check_assumptions.py",
+    "scripts/test_check_theorem_signatures.py",
     "verified_libs/quant_kernels/test_quant_vnni_diff.c",
+    "verified_libs/rattlex_core/antt-project.json",
     "verified_libs/safetensors/test_safetensors_mmap.c",
 )
 
-# Protected paths requiring Spec RFC + core-maintainer review (Track 1)
-# Mirrors .github/CODEOWNERS to prevent prompt injection, test hollowing, or TCB bypasses.
-PROTECTED_PREFIXES = (
-    # AI agent instructions & skills
+# High-sensitivity Track-1 RFC prefixes (informational classification on top of Default-Deny).
+CORE_TCB_PREFIXES = (
     "AGENTS.md",
     "CLAUDE.md",
     "skills/",
-    # Governance, locks, legal & RFCs
     "NORTH_STAR.md",
     "TRUST_LEDGER.md",
     "GOVERNANCE.md",
@@ -120,26 +137,17 @@ PROTECTED_PREFIXES = (
     "NOTICE",
     "runtime/LLVM-EXCEPTION.txt",
     "rfcs/",
-    # CI workflows, CODEOWNERS & proof-gate scripts/tests
     ".github/",
+    ".cargo/",
     "scripts/",
-    # Upstream proof assistant, compiler, bootstrap & hardware/OS models (TCB)
     "models/",
-    "antt/kernels/",
-    "antt/crates/",
-    "antt/lib/",
-    "antt/Cargo.toml",
-    "antt/Cargo.lock",
-    "antt/rust-toolchain.toml",
-    "rattle/compiler/",
-    "rattle/logic/",
-    "rattle/bootstrap/",
-    "rattle/bootstrap.sh",
-    "rattle/reference/",
-    "rattle/bazel/",
+    "tasks/",
+    "antt/",
+    "rattle/",
     "x86-model/",
-    # Gate 3 verification & differential test suites (prevent test hollowing)
+    "verified_libs/rattlex_core/antt-project.json",
     "runtime/arena_heap/bench/",
+    "runtime/arena_heap/tests/test_bitmap64.c",
     "runtime/ffi_guard/test_slice_guard.c",
     "prototypes/ffi_guard_python_demo/test_adversarial_ffi.py",
     "verified_libs/safetensors/test_safetensors_mmap.c",
@@ -147,8 +155,9 @@ PROTECTED_PREFIXES = (
 )
 
 LEDGER_ROW_RE = re.compile(
-    r"^\|\s*`(ASM-\d{3,})`\s*\|\s*`(ACTIVE|RETIRED|DEPRECATED)`\s*\|"
+    r"^\|\s*`(ASM-\d{3,})`\s*\|\s*`(ACTIVE|RETIRED|DEPRECATED)`\s*\|\s*([^|]+)\|"
 )
+BACKTICK_TOKEN_RE = re.compile(r"`([^`]+)`")
 ASSUME_TAG_RE = re.compile(r"\b(?:ASSUME_ID|ASSUME_TODO)\(\s*(ASM-\d{3,})\s*\)")
 FORBIDDEN_PLACEHOLDER_RE = re.compile(r"\b(?:sorry|admit)\b")
 ANTT_HOLE_RE = re.compile(r"(?:^|[\s(\[{=:,])(\?[A-Za-z_][A-Za-z0-9_-]*|\{\!|\!\})")
@@ -156,6 +165,7 @@ BAZEL_UNPROVED_RE = re.compile(r"\bproved\s*=\s*False\b")
 AXIOM_OR_ASSUME_RE = re.compile(r"\b(?:axiom|assume)\b")
 UNPROVED_FLAG_RE = re.compile(r"--unproved\b")
 LOCK_LINE_RE = re.compile(r"^([0-9a-fA-F]{64})\s{2}(.+)$")
+CARGO_CONFIG_NAMES = {"config", "config.toml"}
 
 
 @dataclass
@@ -184,15 +194,20 @@ def collect_lockable_files(root: Path) -> List[str]:
     for top in sorted(root.iterdir()):
         if not top.is_dir():
             continue
-        if top.name in LOCK_SKIP_DIRS or top.name in UPSTREAM_ROOT_DIRS:
+        if top.name in TOP_LEVEL_LOCK_SKIP_DIRS or top.name in UPSTREAM_ROOT_DIRS:
             continue
         for path in top.rglob("*"):
             if not path.is_file():
                 continue
             rel_parts = path.relative_to(root).parts
-            if any(part in LOCK_SKIP_DIRS for part in rel_parts[:-1]):
+            if any(part in RECURSIVE_SKIP_DIRS for part in rel_parts[:-1]):
                 continue
-            if path.suffix == ".spec" or path.name == "NorthStar.antt":
+            if (
+                path.suffix == ".spec"
+                or path.name == "NorthStar.antt"
+                or path.name == "verify_task.sh"
+                or (rel_parts[0] == "tasks" and path.name == "CONTEXT.md")
+            ):
                 locked.add(path.relative_to(root).as_posix())
 
     return sorted(locked)
@@ -292,29 +307,130 @@ def verify_spec_lock(root: Path, lock_path: Path) -> List[Violation]:
     return violations
 
 
-def parse_active_assumptions(ledger_path: Path) -> Set[str]:
-    """Extract all ACTIVE ASM-NNN IDs from TRUST_LEDGER.md."""
+def check_forbidden_cargo_configs(root: Path) -> List[Violation]:
+    """Reject any `.cargo/config` or `.cargo/config.toml` anywhere in the repo (blocks rustc-wrapper RCE)."""
+    violations: List[Violation] = []
+    for path in sorted(root.rglob("*")):
+        rel_parts = path.relative_to(root).parts
+        if ".git" in rel_parts:
+            continue
+        if (
+            len(rel_parts) >= 2
+            and rel_parts[-2] == ".cargo"
+            and rel_parts[-1] in CARGO_CONFIG_NAMES
+            and path.is_file()
+        ):
+            violations.append(
+                Violation(
+                    path.relative_to(root).as_posix(),
+                    0,
+                    "FORBIDDEN_CARGO_CONFIG",
+                    "Repository-local .cargo/config* is forbidden (prevents rustc-wrapper Gate 2 hijack / RCE).",
+                )
+            )
+    return violations
+
+
+def parse_active_assumption_scopes(ledger_path: Path) -> Dict[str, List[str]]:
+    """
+    Extract all ACTIVE ASM-NNN IDs and their path scope prefixes from TRUST_LEDGER.md.
+
+    Backticked tokens in the 3rd table column (`适用范围`) that look like repo paths
+    (contain `/` or a file extension) restrict where that `ASM-NNN` may be cited.
+    An empty scope list means no path restriction was declared in the ledger row.
+    """
     if not ledger_path.is_file():
         raise FileNotFoundError(f"Trust ledger not found: {ledger_path}")
 
-    active: Set[str] = set()
+    scopes: Dict[str, List[str]] = {}
     for line in ledger_path.read_text(encoding="utf-8").splitlines():
         m = LEDGER_ROW_RE.match(line.strip())
         if m and m.group(2) == "ACTIVE":
-            active.add(m.group(1))
-    return active
+            asm_id = m.group(1)
+            scope_cell = m.group(3)
+            path_tokens = [
+                normalize_repo_path(tok)
+                for tok in BACKTICK_TOKEN_RE.findall(scope_cell)
+                if "/" in tok or "." in tok
+            ]
+            scopes[asm_id] = [t for t in path_tokens if t]
+    return scopes
+
+
+def parse_active_assumptions(ledger_path: Path) -> Set[str]:
+    """Extract all ACTIVE ASM-NNN IDs from TRUST_LEDGER.md."""
+    return set(parse_active_assumption_scopes(ledger_path).keys())
+
+
+def is_assumption_in_scope(
+    rel_path: str, asm_id: str, scopes: Dict[str, List[str]] | None
+) -> bool:
+    """Return True if `rel_path` falls within the allowed path scopes of `asm_id`."""
+    if scopes is None:
+        return True
+    allowed = scopes.get(asm_id, [])
+    if not allowed:
+        return True
+    norm = normalize_repo_path(rel_path)
+    return any(
+        norm == prefix or (prefix.endswith("/") and norm.startswith(prefix))
+        for prefix in allowed
+    )
 
 
 def strip_line_comment(line: str, is_shell: bool = False, is_antt: bool = False) -> str:
-    """Remove trailing line comment for keyword detection (best-effort)."""
-    if is_shell:
-        marker = "#"
-    elif is_antt:
-        marker = "--"
-    else:
-        marker = "//"
-    idx = line.find(marker)
-    return line if idx == -1 else line[:idx]
+    """
+    Remove trailing line comment while respecting quoted string literals.
+
+    Prevents `"https://..." /* sorry */` from hiding code behind URL slashes.
+    """
+    marker = "#" if is_shell else ("--" if is_antt else "//")
+    mlen = len(marker)
+    in_quote: str | None = None
+    i = 0
+    n = len(line)
+    while i < n:
+        ch = line[i]
+        if in_quote is not None:
+            if ch == "\\" and i + 1 < n:
+                i += 2
+                continue
+            if ch == in_quote:
+                in_quote = None
+            i += 1
+            continue
+        if ch == '"':
+            in_quote = '"'
+            i += 1
+            continue
+        if ch == "'" and is_shell:
+            in_quote = "'"
+            i += 1
+            continue
+        if line[i : i + mlen] == marker:
+            return line[:i]
+        i += 1
+    return line
+
+
+def logical_build_lines(lines: List[str]) -> List[Tuple[int, str]]:
+    """Join backslash-continued build/shell lines, returning (start_line_no, joined_text)."""
+    result: List[Tuple[int, str]] = []
+    buf = ""
+    start_ln = 1
+    for idx, raw in enumerate(lines, start=1):
+        stripped_r = raw.rstrip("\r\n")
+        if not buf:
+            start_ln = idx
+        if stripped_r.endswith("\\") and not stripped_r.endswith("\\\\"):
+            buf += stripped_r[:-1]
+        else:
+            buf += stripped_r
+            result.append((start_ln, buf))
+            buf = ""
+    if buf:
+        result.append((start_ln, buf))
+    return result
 
 
 def is_scannable_file(path: Path) -> bool:
@@ -324,8 +440,12 @@ def is_scannable_file(path: Path) -> bool:
 
 
 def iter_project_files(root: Path, include_upstream: bool = False) -> Iterable[Path]:
-    """Yield scannable files under RattleX-governed roots in O(RattleX files) time."""
-    skip_top = SKIP_DIRS if include_upstream else (SKIP_DIRS | UPSTREAM_ROOT_DIRS)
+    """Yield scannable files under RattleX-governed roots without nested SKIP_DIRS blind spots."""
+    skip_top = (
+        TOP_LEVEL_SKIP_DIRS
+        if include_upstream
+        else (TOP_LEVEL_SKIP_DIRS | UPSTREAM_ROOT_DIRS)
+    )
     for entry in sorted(root.iterdir()):
         if entry.name in skip_top:
             continue
@@ -339,7 +459,7 @@ def iter_project_files(root: Path, include_upstream: bool = False) -> Iterable[P
             if not path.is_file():
                 continue
             rel_parts = path.relative_to(root).parts
-            if any(part in SKIP_DIRS for part in rel_parts[:-1]):
+            if any(part in RECURSIVE_SKIP_DIRS for part in rel_parts[:-1]):
                 continue
             if is_scannable_file(path):
                 yield path
@@ -348,30 +468,67 @@ def iter_project_files(root: Path, include_upstream: bool = False) -> Iterable[P
 def scan_file(
     path: Path,
     root: Path,
-    active_ids: Set[str],
+    active_ids: Set[str] | Dict[str, List[str]],
     strict_tier2: bool = False,
 ) -> tuple[List[Violation], int]:
     """Scan a single file; return (violations, asm005_count)."""
+    if isinstance(active_ids, dict):
+        scopes: Dict[str, List[str]] | None = active_ids
+        active_set = set(active_ids.keys())
+    else:
+        scopes = None
+        active_set = set(active_ids)
+
     violations: List[Violation] = []
     asm005_count = 0
     rel = path.relative_to(root).as_posix()
     is_build = path.name in BUILD_FILENAMES or path.suffix in BUILD_EXTENSIONS
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
 
+    if is_build:
+        for start_ln, logical in logical_build_lines(lines):
+            prev_line = lines[start_ln - 2] if start_ln >= 2 else ""
+            context = f"{prev_line}\n{logical}"
+            tags_in_ctx = ASSUME_TAG_RE.findall(context)
+            has_asm005 = "ASM-005" in tags_in_ctx and "ASM-005" in active_set and is_assumption_in_scope(
+                rel, "ASM-005", scopes
+            )
+            code_part = strip_line_comment(logical, is_shell=True)
+            if UNPROVED_FLAG_RE.search(logical) or BAZEL_UNPROVED_RE.search(code_part):
+                if strict_tier2 or not has_asm005:
+                    violations.append(
+                        Violation(
+                            rel,
+                            start_ln,
+                            "UNPROVED_FLAG",
+                            "`--unproved` / `proved = False` is forbidden under --strict-tier2 "
+                            "and may never be authorized by permanent assumptions (only in-scope ASM-005 in Tier 0).",
+                        )
+                    )
+
     for idx, raw_line in enumerate(lines, start=1):
         prev_line = lines[idx - 2] if idx >= 2 else ""
         context = f"{prev_line}\n{raw_line}"
 
-        # 1. Validate every ASSUME_ID(...) / ASSUME_TODO(...) reference
+        # 1. Validate every ASSUME_ID(...) / ASSUME_TODO(...) reference (active + in-scope)
         tags_in_line = ASSUME_TAG_RE.findall(raw_line)
         for asm_id in tags_in_line:
-            if asm_id not in active_ids:
+            if asm_id not in active_set:
                 violations.append(
                     Violation(
                         rel,
                         idx,
                         "UNREGISTERED_ASSUMPTION",
                         f"Assumption ID `{asm_id}` is not ACTIVE in TRUST_LEDGER.md.",
+                    )
+                )
+            elif not is_assumption_in_scope(rel, asm_id, scopes):
+                violations.append(
+                    Violation(
+                        rel,
+                        idx,
+                        "ASSUMPTION_OUT_OF_SCOPE",
+                        f"Assumption ID `{asm_id}` is not scoped for `{rel}` in TRUST_LEDGER.md.",
                     )
                 )
             if asm_id == "ASM-005":
@@ -386,24 +543,31 @@ def scan_file(
                         )
                     )
 
-        has_valid_tag = any(t in active_ids for t in ASSUME_TAG_RE.findall(context))
+        if is_build:
+            continue
 
-        # 2. Check `--unproved` or Bazel `proved = False` in any scannable file
-        if UNPROVED_FLAG_RE.search(raw_line) or (
-            is_build and BAZEL_UNPROVED_RE.search(strip_line_comment(raw_line, is_shell=True))
-        ):
-            if strict_tier2 or not has_valid_tag:
+        ctx_tags = ASSUME_TAG_RE.findall(context)
+        has_valid_in_scope_tag = any(
+            t in active_set and is_assumption_in_scope(rel, t, scopes)
+            for t in ctx_tags
+        )
+        has_asm005_tag = (
+            "ASM-005" in ctx_tags
+            and "ASM-005" in active_set
+            and is_assumption_in_scope(rel, "ASM-005", scopes)
+        )
+
+        # 2. Check `--unproved` in non-build code/spec files
+        if UNPROVED_FLAG_RE.search(raw_line):
+            if strict_tier2 or not has_asm005_tag:
                 violations.append(
                     Violation(
                         rel,
                         idx,
                         "UNPROVED_FLAG",
-                        "`--unproved` / `proved = False` is forbidden unless strictly annotated with a registered ASSUME_ID (and never allowed in Tier 2).",
+                        "`--unproved` is forbidden under --strict-tier2 and may only be annotated with in-scope ASM-005 in Tier 0.",
                     )
                 )
-
-        if is_build:
-            continue
 
         is_antt = path.suffix == ".antt"
         code_only = strip_line_comment(raw_line, is_shell=False, is_antt=is_antt)
@@ -421,14 +585,14 @@ def scan_file(
                 )
             )
 
-        # 4. Require adjacent registered ASSUME_ID for any `axiom` / `assume`
-        if AXIOM_OR_ASSUME_RE.search(code_only) and not has_valid_tag:
+        # 4. Require adjacent registered + in-scope ASSUME_ID for any `axiom` / `assume`
+        if AXIOM_OR_ASSUME_RE.search(code_only) and not has_valid_in_scope_tag:
             violations.append(
                 Violation(
                     rel,
                     idx,
                     "UNANNOTATED_AXIOM",
-                    "`axiom`/`assume` must reference an ACTIVE ASSUME_ID(ASM-NNN) from TRUST_LEDGER.md.",
+                    "`axiom`/`assume` must reference an ACTIVE, in-scope ASSUME_ID(ASM-NNN) from TRUST_LEDGER.md.",
                 )
             )
 
@@ -443,23 +607,37 @@ def normalize_repo_path(raw: str) -> str:
     return norm
 
 
+def is_core_tcb_path(norm: str) -> bool:
+    """Return True if a normalized path touches high-sensitivity Spec/TCB/CI/AI-instruction surfaces."""
+    return (
+        norm.endswith(".spec")
+        or norm.endswith("/NorthStar.antt")
+        or norm == "NorthStar.antt"
+        or norm.endswith("/verify_task.sh")
+        or norm == "verify_task.sh"
+        or norm.endswith("/CLAUDE.md")
+        or norm.endswith("/AGENTS.md")
+        or norm.endswith("/GEMINI.md")
+        or norm == "GEMINI.md"
+        or "/.cargo/" in f"/{norm}"
+        or any(
+            norm == prefix or (prefix.endswith("/") and norm.startswith(prefix))
+            for prefix in CORE_TCB_PREFIXES
+        )
+    )
+
+
 def detect_protected_changes(changed_files: List[str]) -> List[str]:
+    """
+    Default-Deny protected path detector (mirrors `.github/CODEOWNERS` `* @rattlex-org/core-maintainers`).
+
+    Every non-empty changed file requires maintainer review during the Bootstrap / v0.x phase,
+    preventing blocklist drift and zero-human auto-merge escapes.
+    """
     flagged: List[str] = []
     for raw in changed_files:
         norm = normalize_repo_path(raw)
-        if not norm:
-            continue
-        if (
-            norm.endswith(".spec")
-            or norm.endswith("/NorthStar.antt")
-            or norm == "NorthStar.antt"
-            or norm.endswith("/verify_task.sh")
-            or norm == "verify_task.sh"
-            or any(
-                norm == prefix or (prefix.endswith("/") and norm.startswith(prefix))
-                for prefix in PROTECTED_PREFIXES
-            )
-        ):
+        if norm:
             flagged.append(norm)
     return flagged
 
@@ -604,12 +782,12 @@ def main(argv: List[str] | None = None) -> int:
     ledger = args.ledger if args.ledger.is_absolute() else (root / args.ledger)
 
     try:
-        active_ids = parse_active_assumptions(ledger)
+        active_scopes = parse_active_assumption_scopes(ledger)
     except FileNotFoundError as exc:
         print(f"[ERROR] {exc}", file=sys.stderr)
         return 2
 
-    if not active_ids:
+    if not active_scopes:
         print(
             f"[ERROR] No ACTIVE ASM-NNN entries parsed from {ledger}",
             file=sys.stderr,
@@ -621,6 +799,8 @@ def main(argv: List[str] | None = None) -> int:
     total_asm005 = 0
     lock_changed_vs_base = False
     lock_base_notes: List[str] = []
+
+    all_violations.extend(check_forbidden_cargo_configs(root))
 
     if args.spec_lock is not None:
         lock_path = (
@@ -637,17 +817,19 @@ def main(argv: List[str] | None = None) -> int:
     for file_path in iter_project_files(root, include_upstream=args.include_upstream):
         total_files += 1
         file_violations, file_asm005 = scan_file(
-            file_path, root, active_ids, strict_tier2=args.strict_tier2
+            file_path, root, active_scopes, strict_tier2=args.strict_tier2
         )
         all_violations.extend(file_violations)
         total_asm005 += file_asm005
 
     protected_hits = detect_protected_changes(changed_files)
+    tcb_hits = [p for p in protected_hits if is_core_tcb_path(p)]
 
     print("RattleX Proof-Gate Scanner")
-    print(f"  Active assumptions in ledger   : {sorted(active_ids)}")
+    print(f"  Active assumptions in ledger   : {sorted(active_scopes.keys())}")
     print(f"  Code/spec files scanned        : {total_files}")
     print(f"  Temporary Tier-0 debt (ASM-005): {total_asm005}")
+    print(f"  Strict Tier-2 mode             : {'ON' if args.strict_tier2 else 'OFF'}")
     if args.spec_lock is not None:
         print(f"  Frozen Spec Lock checked       : {args.spec_lock}")
     if lock_changed_vs_base:
@@ -659,11 +841,12 @@ def main(argv: List[str] | None = None) -> int:
             print(f"    {note}")
 
     if protected_hits:
-        print("  Track-1 Spec RFC Review        : REQUIRED")
+        print("  Maintainer Review (Default-Deny): REQUIRED")
+        if tcb_hits:
+            print(f"  Core TCB / Spec / CI paths hit  : {len(tcb_hits)}")
         for hit in protected_hits:
-            print(f"    - protected path modified: {hit}")
-    elif changed_files:
-        print("  Track-1 Spec RFC Review        : not required (Track-2 Proof/Impl PR)")
+            tag = " [CORE-TCB/SPEC]" if is_core_tcb_path(hit) else ""
+            print(f"    - protected path modified: {hit}{tag}")
 
     if all_violations:
         print(

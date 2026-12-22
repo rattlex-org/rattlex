@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for scripts/check_theorem_signatures.py (anti-hollowing guard)."""
+"""Unit & red-team regression tests for scripts/check_theorem_signatures.py."""
 
 from __future__ import annotations
 
@@ -10,10 +10,12 @@ from pathlib import Path
 from check_theorem_signatures import (
     LockFile,
     TheoremEntry,
+    find_public_theorems_in_src,
     format_lock_file,
     parse_antt_core_stdout,
     parse_lock_file,
     verify_entries,
+    verify_no_unlisted_public_theorems,
 )
 
 
@@ -95,7 +97,6 @@ class TestTheoremSignatureLock(unittest.TestCase):
             lock_path.write_text(format_lock_file(seed, p_orig), encoding="utf-8")
             loaded = parse_lock_file(lock_path)
 
-            # Exact match passes
             self.assertEqual(verify_entries(loaded, p_orig), [])
 
             # Attack A: hollow theorem conclusion to `s.base_addr ≡ s.base_addr`
@@ -121,6 +122,64 @@ class TestTheoremSignatureLock(unittest.TestCase):
             errs_b = verify_entries(loaded, p_def_tamper)
             self.assertEqual(len(errs_b), 1)
             self.assertIn("REFERENCED DEFINITION CHANGED", errs_b[0])
+
+    def test_rejects_unlisted_public_trivial_theorems(self) -> None:
+        lock = LockFile(
+            kernel="both",
+            allow_native_ext="nat",
+            axioms="none",
+            entries=[
+                TheoremEntry(
+                    name="rattlex_core.Demo.real_thm",
+                    kind="substantive",
+                    block_sha256="0" * 64,
+                    statement="...",
+                )
+            ],
+        )
+        with tempfile.TemporaryDirectory() as td:
+            src = Path(td) / "src"
+            src.mkdir()
+            (src / "Lib.antt").write_text("pub mod Demo\n", encoding="utf-8")
+            (src / "Demo.antt").write_text(
+                "-- comment pub fake_comment : ℕ\n"
+                "{- nested {- pub block_comment : ℕ -} -}\n"
+                "pub record Foo : Type 0 where\n"
+                "  pub field_a : ℕ\n"
+                "abbrev pub helper_fn : ℕ → ℕ\n"
+                "helper_fn x = x\n"
+                "private_lemma : (x : ℕ) → x ≤ x\n"
+                "private_lemma x = omega\n"
+                "pub real_thm : (x : ℕ) → x ≡ x\n"
+                "real_thm x = refl\n",
+                encoding="utf-8",
+            )
+            # Clean source with only locked `real_thm` passes
+            self.assertEqual(verify_no_unlisted_public_theorems(lock, src), [])
+
+            # Attack 1: add unlisted `pub impressive_name : (x : ℕ) → x ≤ x`
+            with (src / "Demo.antt").open("a", encoding="utf-8") as f:
+                f.write("pub impressive_name : (x : ℕ) → x ≤ x\nimpressive_name x = omega\n")
+            errs1 = verify_no_unlisted_public_theorems(lock, src)
+            self.assertEqual(len(errs1), 1)
+            self.assertIn("UNLISTED PUBLIC THEOREM: rattlex_core.Demo.impressive_name", errs1[0])
+
+            # Attack 2: sneak a proposition-typed `abbrev pub` theorem
+            with (src / "Demo.antt").open("a", encoding="utf-8") as f:
+                f.write("abbrev pub sneaky_prop : (x : ℕ) → x ≤ x\nsneaky_prop x = omega\n")
+            errs2 = verify_no_unlisted_public_theorems(lock, src)
+            self.assertEqual(len(errs2), 2)
+            self.assertTrue(any("rattlex_core.Demo.sneaky_prop" in e for e in errs2))
+
+    def test_live_repo_has_zero_unlisted_public_theorems(self) -> None:
+        repo_root = Path(__file__).resolve().parents[1]
+        lock_path = repo_root / "THEOREM_SIGNATURES.lock"
+        src_dir = repo_root / "verified_libs" / "rattlex_core" / "src"
+        lock = parse_lock_file(lock_path)
+        discovered, parse_errs = find_public_theorems_in_src(src_dir)
+        self.assertEqual(parse_errs, [])
+        self.assertEqual(discovered, {e.name for e in lock.entries})
+        self.assertEqual(verify_no_unlisted_public_theorems(lock, src_dir), [])
 
 
 if __name__ == "__main__":

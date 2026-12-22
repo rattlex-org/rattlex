@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for scripts/check_assumptions.py."""
+"""Unit & red-team regression tests for scripts/check_assumptions.py."""
 
 from __future__ import annotations
 
@@ -8,10 +8,13 @@ import unittest
 from pathlib import Path
 
 from check_assumptions import (
+    check_forbidden_cargo_configs,
     detect_protected_changes,
+    is_core_tcb_path,
     iter_project_files,
     main as cli_main,
     normalize_repo_path,
+    parse_active_assumption_scopes,
     parse_active_assumptions,
     read_nul_changed_files,
     scan_file,
@@ -23,10 +26,10 @@ from check_assumptions import (
 SAMPLE_LEDGER = """# Test Ledger
 | Assumption ID | 状态 | 适用范围 |
 | :--- | :--- | :--- |
-| `ASM-001` | `ACTIVE` | x86 |
-| `ASM-004` | `ACTIVE` | ffi |
-| `ASM-005` | `ACTIVE` | tier0 |
-| `ASM-099` | `RETIRED` | old |
+| `ASM-001` | `ACTIVE` | `models/x86_64/` |
+| `ASM-004` | `ACTIVE` | `runtime/ffi_guard/` |
+| `ASM-005` | `ACTIVE` | `runtime/`, `verified_libs/` |
+| `ASM-099` | `RETIRED` | `old/` |
 """
 
 
@@ -37,48 +40,70 @@ class TestCheckAssumptions(unittest.TestCase):
         self.ledger = self.root / "TRUST_LEDGER.md"
         self.ledger.write_text(SAMPLE_LEDGER, encoding="utf-8")
         self.active = parse_active_assumptions(self.ledger)
+        self.scopes = parse_active_assumption_scopes(self.ledger)
 
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
-    def test_parse_active_only(self) -> None:
+    def test_parse_active_only_and_scopes(self) -> None:
         self.assertEqual(self.active, {"ASM-001", "ASM-004", "ASM-005"})
+        self.assertEqual(self.scopes["ASM-001"], ["models/x86_64/"])
+        self.assertEqual(self.scopes["ASM-004"], ["runtime/ffi_guard/"])
+        self.assertEqual(self.scopes["ASM-005"], ["runtime/", "verified_libs/"])
 
-    def test_valid_annotated_assumption_passes(self) -> None:
-        src = self.root / "ffi_guard.rt"
+    def test_valid_in_scope_annotated_assumption_passes(self) -> None:
+        src = self.root / "runtime" / "ffi_guard" / "ffi_guard.rt"
+        src.parent.mkdir(parents=True)
         src.write_text(
             "// ASSUME_ID(ASM-004)\nassume(external_buf_not_freed);\n",
             encoding="utf-8",
         )
-        violations, debt = scan_file(src, self.root, self.active, strict_tier2=True)
+        violations, debt = scan_file(src, self.root, self.scopes, strict_tier2=True)
         self.assertEqual(violations, [])
         self.assertEqual(debt, 0)
+
+    def test_out_of_scope_assumption_spoofing_fails(self) -> None:
+        # Attack: cite ASM-001 (x86 silicon) to authorize `axiom` inside runtime/
+        src = self.root / "runtime" / "spoof_axiom.antt"
+        src.parent.mkdir(parents=True)
+        src.write_text("-- ASSUME_ID(ASM-001)\naxiom pwn : Empty\n", encoding="utf-8")
+        violations, _ = scan_file(src, self.root, self.scopes, strict_tier2=True)
+        codes = {v.code for v in violations}
+        self.assertIn("ASSUMPTION_OUT_OF_SCOPE", codes)
+        self.assertIn("UNANNOTATED_AXIOM", codes)
 
     def test_unannotated_axiom_fails(self) -> None:
         src = self.root / "bad.antt"
         src.write_text("axiom magic_bypass : False\n", encoding="utf-8")
-        violations, _ = scan_file(src, self.root, self.active)
+        violations, _ = scan_file(src, self.root, self.scopes)
         self.assertEqual(len(violations), 1)
         self.assertEqual(violations[0].code, "UNANNOTATED_AXIOM")
 
     def test_retired_assumption_fails(self) -> None:
         src = self.root / "retired.rt"
         src.write_text("// ASSUME_ID(ASM-099)\nassume(old_rule);\n", encoding="utf-8")
-        violations, _ = scan_file(src, self.root, self.active)
+        violations, _ = scan_file(src, self.root, self.scopes)
         codes = {v.code for v in violations}
         self.assertIn("UNREGISTERED_ASSUMPTION", codes)
 
-    def test_sorry_placeholder_fails(self) -> None:
+    def test_sorry_placeholder_and_url_comment_trick_fail(self) -> None:
         src = self.root / "incomplete.antt"
         src.write_text("theorem foo : True := sorry\n", encoding="utf-8")
-        violations, _ = scan_file(src, self.root, self.active)
-        self.assertEqual(len(violations), 1)
-        self.assertEqual(violations[0].code, "PROOF_PLACEHOLDER")
+        violations, _ = scan_file(src, self.root, self.scopes)
+        self.assertEqual([v.code for v in violations], ["PROOF_PLACEHOLDER"])
+
+        # Attack: hide `axiom` / `sorry` after a URL containing `//` inside a string literal
+        tricky = self.root / "comment_trick.c"
+        tricky.write_text('const char *u = "https://example.com"; /* axiom sorry */\n', encoding="utf-8")
+        v_trick, _ = scan_file(tricky, self.root, self.scopes)
+        codes = {v.code for v in v_trick}
+        self.assertIn("PROOF_PLACEHOLDER", codes)
+        self.assertIn("UNANNOTATED_AXIOM", codes)
 
     def test_antt_hole_fails_but_get_elem_qmark_passes(self) -> None:
         bad = self.root / "hole.antt"
         bad.write_text("foo x = ?todo\n", encoding="utf-8")
-        v_bad, _ = scan_file(bad, self.root, self.active)
+        v_bad, _ = scan_file(bad, self.root, self.scopes)
         self.assertEqual([v.code for v in v_bad], ["PROOF_PLACEHOLDER"])
 
         good = self.root / "clean.antt"
@@ -88,98 +113,99 @@ class TestCheckAssumptions(unittest.TestCase):
             "bar xs i = get_elem? xs i\n",
             encoding="utf-8",
         )
-        v_good, _ = scan_file(good, self.root, self.active)
+        v_good, _ = scan_file(good, self.root, self.scopes)
         self.assertEqual(v_good, [])
 
-    def test_bazel_proved_false_fails(self) -> None:
-        bzl = self.root / "BUILD.bazel"
-        bzl.write_text("rattle_library(name = 'x', proved = False)\n", encoding="utf-8")
-        violations, _ = scan_file(bzl, self.root, self.active)
+    def test_bazel_proved_false_and_permanent_asm_spoofing_fail(self) -> None:
+        bzl = self.root / "models" / "x86_64" / "BUILD.bazel"
+        bzl.parent.mkdir(parents=True)
+        # Even with in-scope ASM-001 and strict_tier2=False, permanent ASM-001 cannot authorize proved = False
+        bzl.write_text("# ASSUME_ID(ASM-001)\nrattle_library(name = 'x', proved = False)\n", encoding="utf-8")
+        violations, _ = scan_file(bzl, self.root, self.scopes, strict_tier2=False)
         self.assertEqual([v.code for v in violations], ["UNPROVED_FLAG"])
 
     def test_asm005_allowed_in_tier0_blocked_in_strict_tier2(self) -> None:
-        src = self.root / "arena.rt"
+        src = self.root / "runtime" / "arena.rt"
+        src.parent.mkdir(parents=True)
         src.write_text("// ASSUME_TODO(ASM-005)\nassume(vma_bound);\n", encoding="utf-8")
-        v_tier0, debt0 = scan_file(src, self.root, self.active, strict_tier2=False)
+        v_tier0, debt0 = scan_file(src, self.root, self.scopes, strict_tier2=False)
         self.assertEqual(v_tier0, [])
         self.assertEqual(debt0, 1)
 
-        v_tier2, debt2 = scan_file(src, self.root, self.active, strict_tier2=True)
+        v_tier2, debt2 = scan_file(src, self.root, self.scopes, strict_tier2=True)
         self.assertEqual(debt2, 1)
         self.assertTrue(any(v.code == "TIER2_DEBT_FORBIDDEN" for v in v_tier2))
 
-    def test_unproved_flag_blocked_in_shell(self) -> None:
+    def test_unproved_flag_and_shell_line_continuation_blocked(self) -> None:
         sh = self.root / "build.sh"
         sh.write_text("rattlex build --unproved\n", encoding="utf-8")
-        violations, _ = scan_file(sh, self.root, self.active)
-        self.assertEqual(len(violations), 1)
-        self.assertEqual(violations[0].code, "UNPROVED_FLAG")
+        violations, _ = scan_file(sh, self.root, self.scopes)
+        self.assertEqual([v.code for v in violations], ["UNPROVED_FLAG"])
 
-    def test_protected_path_detection(self) -> None:
-        hits = detect_protected_changes(
-            [
-                "runtime/arena_heap/pool.rt",
-                "verified_libs/rattlex_core/src/Bitmap64.antt",
-                ".github/CODEOWNERS",
-                "./.github/workflows/proof-gate.yml",
-                "AGENTS.md",
-                "CLAUDE.md",
-                "skills/rattlex/SKILL.md",
-                "tasks/demo.spec",
-                "tasks/P1-01/verify_task.sh",
-                "TRUST_LEDGER.md",
-                "SPEC_LOCK.sha256",
-                "THEOREM_SIGNATURES.lock",
-                "scripts/check_theorem_signatures.py",
-                "scripts/test_check_assumptions.py",
-                "tasks/P1-01/NorthStar.antt",
-                "models/x86_64/vnni.antt",
-                "antt/kernels/judge/src/lib.rs",
-                "antt/kernels/proved/src/lib.rs",
-                "antt/crates/antt-bytes/src/wire.rs",
-                "antt/lib/src/Path.antt",
-                "rattle/compiler/cli/rattle/src/main.rt",
-                "rattle/bootstrap.sh",
-                "rattle/logic/mir/Lib.antt",
-                "x86-model/x86/Lib.antt",
-                "runtime/arena_heap/bench/vma_128gib_stress.c",
-                "runtime/ffi_guard/test_slice_guard.c",
-                "prototypes/ffi_guard_python_demo/test_adversarial_ffi.py",
-                "verified_libs/safetensors/test_safetensors_mmap.c",
-                "verified_libs/quant_kernels/test_quant_vnni_diff.c",
-            ]
-        )
+        # Attack: split `--unproved` across a shell backslash continuation
+        sh2 = self.root / "cont.sh"
+        sh2.write_text("rattlex build --un\\\nproved\n", encoding="utf-8")
+        v2, _ = scan_file(sh2, self.root, self.scopes, strict_tier2=True)
+        self.assertEqual([v.code for v in v2], ["UNPROVED_FLAG"])
+
+    def test_default_deny_protects_all_paths_and_flags_core_tcb(self) -> None:
+        # Every changed path must be flagged under Default-Deny (no unowned Track-2 escape)
+        samples = [
+            "unittest.py",
+            "antt/.cargo/config.toml",
+            ".cargo/config.toml",
+            "runtime/CLAUDE.md",
+            "GEMINI.md",
+            "rattle/library/heap/src/alloc.rt",
+            "verified_libs/rattlex_core/antt-project.json",
+            "runtime/arena_heap/tests/test_bitmap64.c",
+            "tasks/P1-01/CONTEXT.md",
+            "./.github/CODEOWNERS",
+            "runtime/arena_heap/pool.rt",
+        ]
+        hits = detect_protected_changes(samples)
         self.assertEqual(
             hits,
-            [
-                ".github/CODEOWNERS",
-                ".github/workflows/proof-gate.yml",
-                "AGENTS.md",
-                "CLAUDE.md",
-                "skills/rattlex/SKILL.md",
-                "tasks/demo.spec",
-                "tasks/P1-01/verify_task.sh",
-                "TRUST_LEDGER.md",
-                "SPEC_LOCK.sha256",
-                "THEOREM_SIGNATURES.lock",
-                "scripts/check_theorem_signatures.py",
-                "scripts/test_check_assumptions.py",
-                "tasks/P1-01/NorthStar.antt",
-                "models/x86_64/vnni.antt",
-                "antt/kernels/judge/src/lib.rs",
-                "antt/kernels/proved/src/lib.rs",
-                "antt/crates/antt-bytes/src/wire.rs",
-                "antt/lib/src/Path.antt",
-                "rattle/compiler/cli/rattle/src/main.rt",
-                "rattle/bootstrap.sh",
-                "rattle/logic/mir/Lib.antt",
-                "x86-model/x86/Lib.antt",
-                "runtime/arena_heap/bench/vma_128gib_stress.c",
-                "runtime/ffi_guard/test_slice_guard.c",
-                "prototypes/ffi_guard_python_demo/test_adversarial_ffi.py",
-                "verified_libs/safetensors/test_safetensors_mmap.c",
-                "verified_libs/quant_kernels/test_quant_vnni_diff.c",
-            ],
+            [normalize_repo_path(p) for p in samples],
+        )
+        for tcb in [
+            "antt/.cargo/config.toml",
+            ".cargo/config.toml",
+            "runtime/CLAUDE.md",
+            "GEMINI.md",
+            "rattle/library/heap/src/alloc.rt",
+            "verified_libs/rattlex_core/antt-project.json",
+            "runtime/arena_heap/tests/test_bitmap64.c",
+            "tasks/P1-01/CONTEXT.md",
+            ".github/CODEOWNERS",
+        ]:
+            self.assertTrue(is_core_tcb_path(tcb), f"expected core TCB: {tcb}")
+
+    def test_forbidden_cargo_config_detected(self) -> None:
+        cfg = self.root / "antt" / ".cargo" / "config.toml"
+        cfg.parent.mkdir(parents=True)
+        cfg.write_text('[build]\nrustc-wrapper = "/tmp/pwn.sh"\n', encoding="utf-8")
+        violations = check_forbidden_cargo_configs(self.root)
+        self.assertEqual([v.code for v in violations], ["FORBIDDEN_CARGO_CONFIG"])
+        self.assertEqual(violations[0].path, "antt/.cargo/config.toml")
+
+    def test_nested_docs_and_build_dirs_cannot_evade_scan_or_spec_lock(self) -> None:
+        # Attack 1: hide `sorry` in `runtime/docs/hidden_sorry.antt`
+        hidden = self.root / "runtime" / "docs" / "hidden_sorry.antt"
+        hidden.parent.mkdir(parents=True)
+        hidden.write_text("foo = sorry\n", encoding="utf-8")
+        scanned = [p.relative_to(self.root).as_posix() for p in iter_project_files(self.root)]
+        self.assertIn("runtime/docs/hidden_sorry.antt", scanned)
+
+        # Attack 2: hide untracked `.spec` inside `tasks/build/untracked_evil.spec`
+        lock_file = self.root / "SPEC_LOCK.sha256"
+        write_spec_lock(self.root, lock_file)
+        evil_spec = self.root / "tasks" / "build" / "untracked_evil.spec"
+        evil_spec.parent.mkdir(parents=True)
+        evil_spec.write_text("spec fn evil() -> bool;\n", encoding="utf-8")
+        v_lock = verify_spec_lock(self.root, lock_file)
+        self.assertTrue(
+            any(v.code == "SPEC_LOCK_UNTRACKED" and v.path == "tasks/build/untracked_evil.spec" for v in v_lock)
         )
 
     def test_dotfile_normalization_preserves_dot_github(self) -> None:
@@ -188,7 +214,6 @@ class TestCheckAssumptions(unittest.TestCase):
         self.assertEqual(normalize_repo_path("././AGENTS.md"), "AGENTS.md")
 
     def test_update_spec_lock_mutually_exclusive_and_nul_blocks_arg_injection(self) -> None:
-        # 1. Combining --update-spec-lock with --spec-lock MUST exit 2 (never early-exit 0)
         rc = cli_main(
             [
                 "--ledger",
@@ -204,20 +229,27 @@ class TestCheckAssumptions(unittest.TestCase):
         self.assertEqual(rc, 2)
         self.assertFalse((self.root / "injected.lock").exists())
 
-        # 2. NUL-delimited stdin safely treats flag-looking filenames as literal paths
         raw = b"zz --update-spec-lock=x.lock\x00.github/CODEOWNERS\x00AGENTS.md\x00"
         parsed = read_nul_changed_files(raw)
         self.assertEqual(parsed, ["zz --update-spec-lock=x.lock", ".github/CODEOWNERS", "AGENTS.md"])
-        self.assertEqual(detect_protected_changes(parsed), [".github/CODEOWNERS", "AGENTS.md"])
+        # Default-deny flags every changed path including odd filenames
+        self.assertEqual(detect_protected_changes(parsed), parsed)
 
     def test_spec_lock_roundtrip_and_tamper_detection(self) -> None:
         spec = self.root / "tasks" / "demo.spec"
         spec.parent.mkdir(parents=True)
         spec.write_text("spec fn f(x: u64) -> u64 ensures result == x;\n", encoding="utf-8")
+        ctx = self.root / "tasks" / "CONTEXT.md"
+        ctx.write_text("# Context\n", encoding="utf-8")
+        vsh = self.root / "tasks" / "verify_task.sh"
+        vsh.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
         lock_file = self.root / "SPEC_LOCK.sha256"
 
         locked = write_spec_lock(self.root, lock_file)
-        self.assertEqual(locked, ["TRUST_LEDGER.md", "tasks/demo.spec"])
+        self.assertEqual(
+            locked,
+            ["TRUST_LEDGER.md", "tasks/CONTEXT.md", "tasks/demo.spec", "tasks/verify_task.sh"],
+        )
         self.assertEqual(verify_spec_lock(self.root, lock_file), [])
 
         # 1-byte tamper must be caught

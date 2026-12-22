@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-RattleX Gate 2 Anti-Hollowing Theorem Signature Lock Verifier.
+RattleX Gate 2 Anti-Hollowing & Unlisted-Theorem Signature Lock Verifier.
 
-Closes the specification-weakening / theorem-hollowing bypass:
+Closes BOTH specification-weakening and unlisted-trivial-theorem bypasses:
 1. Reads the frozen manifest of substantive theorems and definitional boundary stubs
    from `THEOREM_SIGNATURES.lock` (itself SHA-256 locked in `SPEC_LOCK.sha256` and `.github/CODEOWNERS`).
 2. Runs `antt-core --kernel both --allow-native-ext nat --show <theorem>... <cache_dir>`.
@@ -15,9 +15,10 @@ Closes the specification-weakening / theorem-hollowing bypass:
    - For EVERY locked theorem, BOTH its verbatim statement type AND the SHA-256 of all
      definitions/records/datatypes transitively referenced by its statement match
      `THEOREM_SIGNATURES.lock` byte-for-byte.
-4. Any attempt to hollow a theorem conclusion (e.g. `distinct_slots_disjoint` -> `base_addr ≡ base_addr`)
-   or silently weaken a referenced predicate (e.g. `valid_range_bool` `ltb` -> `leb`) fails immediately
-   with a clear diff. Pure proof-body refactors (keeping statements and referenced defs unchanged) pass.
+4. When `--src-dir` is supplied (default in Gate 2 CI), scans all `.antt` source modules in
+   that library and REJECTS any unlisted top-level public theorem (including `pub <name>`,
+   `sealed pub <name>`, `opaque pub <name>`, or proposition-typed `abbrev pub <name>` such as
+   `x ≤ x`) that is not explicitly registered in `THEOREM_SIGNATURES.lock`.
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, Set, Tuple
 
 RESTS_RE = re.compile(
     r"^-- it rests on (?P<rests>\d+)(?: other items?)?; "
@@ -42,7 +43,10 @@ CHECKED_DIR_RE = re.compile(
     r'^"[^"]+":\s+\d+\s+modules checked;\s+'
     r"not checked:\s+0 files with statements alone,\s+0 second files with the same items;"
 )
-NATIVE_HDR_RE = re.compile(r"^native extensions enabled:\s*(.+?);")
+ANTT_MODIFIER_WORDS = {"pub", "abbrev", "sealed", "opaque", "private", "abstract", "inline"}
+ANTT_TYPE_DECL_KEYWORDS = {"record", "data", "mod"}
+ANTT_PROP_SYMBOLS = ("≡", "≤", "<", "≢", "↔", "⊎")
+IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_'-]*$")
 
 
 @dataclass
@@ -63,6 +67,183 @@ class LockFile:
 
 def sha256_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def strip_antt_comments(text: str) -> str:
+    """Strip `--` line comments and nested `{- ... -}` block comments, preserving line structure."""
+    out: List[str] = []
+    i = 0
+    n = len(text)
+    block_depth = 0
+    in_line_comment = False
+    in_string = False
+
+    while i < n:
+        ch = text[i]
+        nxt = text[i + 1] if i + 1 < n else ""
+        if in_line_comment:
+            if ch == "\n":
+                in_line_comment = False
+                out.append("\n")
+            i += 1
+            continue
+        if block_depth > 0:
+            if ch == "{" and nxt == "-":
+                block_depth += 1
+                i += 2
+            elif ch == "-" and nxt == "}":
+                block_depth -= 1
+                i += 2
+            else:
+                if ch == "\n":
+                    out.append("\n")
+                i += 1
+            continue
+        if in_string:
+            out.append(ch)
+            if ch == "\\" and i + 1 < n:
+                out.append(nxt)
+                i += 2
+                continue
+            if ch == '"':
+                in_string = False
+            i += 1
+            continue
+        if ch == '"':
+            in_string = True
+            out.append(ch)
+            i += 1
+            continue
+        if ch == "{" and nxt == "-":
+            block_depth = 1
+            i += 2
+            continue
+        if ch == "-" and nxt == "-":
+            in_line_comment = True
+            i += 2
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def find_public_theorems_in_src(
+    src_dir: Path, library_name: str = "rattlex_core"
+) -> Tuple[Set[str], List[str]]:
+    """
+    Scan `<src_dir>/*.antt` for top-level public theorem declarations.
+
+    Returns `(qualified_public_theorem_names, parse_errors)`.
+    - Allows `pub mod <M>` inside `Lib.antt` and `pub record` / `pub data` type decls.
+    - Treats every other top-level `pub` declaration (excluding pure value/predicate
+      `abbrev pub` definitions whose type signature does not contain proposition operators)
+      as a public theorem that MUST be listed in `THEOREM_SIGNATURES.lock`.
+    """
+    found: Set[str] = set()
+    errors: List[str] = []
+    if not src_dir.is_dir():
+        return found, [f"source directory not found: {src_dir}"]
+
+    for path in sorted(src_dir.rglob("*.antt")):
+        rel = path.relative_to(src_dir)
+        mod_parts = list(rel.with_suffix("").parts)
+        is_root_lib = mod_parts == ["Lib"]
+        cleaned = strip_antt_comments(path.read_text(encoding="utf-8"))
+        lines = cleaned.splitlines()
+
+        i = 0
+        while i < len(lines):
+            line = lines[i]
+            # Only inspect column-0 top-level declarations (skip indented record fields / bodies)
+            if not line or line[0].isspace():
+                i += 1
+                continue
+            tokens = line.split()
+            if not tokens:
+                i += 1
+                continue
+
+            # Collect leading modifier keywords (e.g., `pub`, `abbrev pub`, `sealed pub`, `pub opaque`)
+            mods: List[str] = []
+            tok_idx = 0
+            while tok_idx < len(tokens) and tokens[tok_idx] in ANTT_MODIFIER_WORDS:
+                mods.append(tokens[tok_idx])
+                tok_idx += 1
+
+            if "pub" not in mods:
+                i += 1
+                continue
+
+            if tok_idx >= len(tokens):
+                errors.append(f"{rel.as_posix()}:{i + 1}: bare `pub` modifier without declaration name")
+                i += 1
+                continue
+
+            head = tokens[tok_idx]
+            if head in ANTT_TYPE_DECL_KEYWORDS:
+                if head == "mod" and not is_root_lib:
+                    errors.append(
+                        f"{rel.as_posix()}:{i + 1}: unexpected `pub mod` outside Lib.antt"
+                    )
+                i += 1
+                continue
+
+            if is_root_lib:
+                errors.append(
+                    f"{rel.as_posix()}:{i + 1}: unexpected public item `{head}` in Lib.antt (only `pub mod` allowed)"
+                )
+                i += 1
+                continue
+
+            # Extract declaration name (strip any trailing `:` or `{...}`)
+            decl_name = head.split(":", 1)[0].split("{", 1)[0]
+            if not IDENT_RE.match(decl_name):
+                errors.append(
+                    f"{rel.as_posix()}:{i + 1}: could not parse public declaration name from `{line.strip()}`"
+                )
+                i += 1
+                continue
+
+            # Gather full type signature lines (current line + indented continuation lines)
+            sig_lines = [line]
+            j = i + 1
+            while j < len(lines) and (lines[j].startswith(" ") or lines[j].startswith("\t")):
+                sig_lines.append(lines[j])
+                j += 1
+            full_sig = "\n".join(sig_lines)
+            qual_name = ".".join([library_name, *mod_parts, decl_name])
+
+            if "abbrev" in mods:
+                # Pure value/predicate `abbrev pub` definitions (returning ℕ, Bool, Type 0, etc.)
+                # are already hashed via `block_sha256` whenever referenced. However, block sneaky
+                # proposition-typed `abbrev pub fake_thm : (x : ℕ) → x ≤ x` unless locked.
+                colon_idx = full_sig.find(":")
+                sig_rhs = full_sig[colon_idx + 1 :] if colon_idx != -1 else full_sig
+                if any(sym in sig_rhs for sym in ANTT_PROP_SYMBOLS):
+                    found.add(qual_name)
+            else:
+                found.add(qual_name)
+
+            i = j
+
+    return found, errors
+
+
+def verify_no_unlisted_public_theorems(
+    lock: LockFile, src_dir: Path, library_name: str = "rattlex_core"
+) -> List[str]:
+    """Fail if any public theorem in `<src_dir>` is missing from `THEOREM_SIGNATURES.lock`."""
+    discovered, parse_errors = find_public_theorems_in_src(src_dir, library_name)
+    errors = list(parse_errors)
+    locked_names = {e.name for e in lock.entries}
+
+    unlisted = sorted(discovered - locked_names)
+    for name in unlisted:
+        errors.append(
+            f"UNLISTED PUBLIC THEOREM: {name} is declared `pub` in {src_dir} "
+            "but is NOT registered in THEOREM_SIGNATURES.lock (blocks trivial/unreviewed `x ≤ x` theorems)."
+        )
+    return errors
 
 
 def parse_antt_core_stdout(
@@ -339,6 +520,18 @@ def main(argv: List[str] | None = None) -> int:
         help="ANTT_CACHE_DIR directory populated by `antt check`",
     )
     parser.add_argument(
+        "--src-dir",
+        type=Path,
+        default=None,
+        help="Optional library src/ directory to enforce zero unlisted public theorems",
+    )
+    parser.add_argument(
+        "--library-name",
+        type=str,
+        default="rattlex_core",
+        help="Qualified AnTT library name matching --src-dir (default: rattlex_core)",
+    )
+    parser.add_argument(
         "--lock",
         type=Path,
         default=Path("THEOREM_SIGNATURES.lock"),
@@ -379,6 +572,11 @@ def main(argv: List[str] | None = None) -> int:
         return 0
 
     errors = verify_entries(lock, actual)
+    if args.src_dir is not None:
+        errors.extend(
+            verify_no_unlisted_public_theorems(lock, args.src_dir, args.library_name)
+        )
+
     if errors:
         for err in errors:
             print(f"[FAIL] {err}", file=sys.stderr)
@@ -386,8 +584,9 @@ def main(argv: List[str] | None = None) -> int:
 
     n_sub = sum(1 for e in lock.entries if e.kind == "substantive")
     n_stub = sum(1 for e in lock.entries if e.kind == "boundary_stub")
+    src_note = f", 0 unlisted public theorems in {args.src_dir}" if args.src_dir else ""
     print(
-        f"[PASS] Gate 2 Theorem Signature Lock verified ({lock.kernel} kernels, axioms: none): "
+        f"[PASS] Gate 2 Theorem Signature Lock verified ({lock.kernel} kernels, axioms: none{src_note}): "
         f"{n_sub} substantive theorems + {n_stub} definitional boundary stubs matched verbatim + transitive defs SHA-256."
     )
     return 0
