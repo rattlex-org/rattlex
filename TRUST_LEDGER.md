@@ -14,7 +14,7 @@
 | `antt/kernels/judge/` | AnTT 主快速立方类型论内核 | `UNAUDITED`（`antt/kernels/` 合计 ~43,925 LOC Rust） | 保持开发期快检，Gate 2 发布模式由 `antt-core --kernel both` 复核 |
 | `antt/kernels/proved/` | AnTT 慢核（上游宣称经 Aeneas 验证核心规则） | 核心 `src/` 仅 **2,093 LOC Rust**；外围包装代码已修 `books.rs:rank` LEB128 溢出，其余未独立审计 | Gate 2 已启用 `--kernel both`；`P4-01` 增补完全独立语言的外部第三核 |
 | `x86-model/` | x86-64 处理器与 Linux 进程形式化模型（Lean + AnTT） | `PARTIALLY_TESTED`（上游已含 `mbind`/`mmap`/`VPDPBUSD`/`BF16`/`FP16`/`FP8` 语义；见 [x86 CLAIM](./x86-model/x86/docs/CLAIM.md)、[Linux CLAIM](./x86-model/x86-user/docs/CLAIM.md)） | `P3-02` 复用既有模型并接通运行时/编译器降级与真机差分测试 |
-| `rattle/library/heap/src/` | 上游 Mimalloc 风格多线程验证堆（~5,025 LOC `.rt`） | `alloc.rt:83,254` 设 `LEAST_DECLINING = 3 * 512 KiB - 4096 = 1,532 KiB`（约 **1.50 MiB**；小于该阈值的块不做 `MADV_NOHUGEPAGE` 标记，相邻 VMA 可合并）；当 `>= 1.50 MiB` 的清零与未清零大块交替分配时，默认 `vm.max_map_count = 65,530` 下 1.5–2 MiB 块约在 ~63–128 GiB 撞墙，更大块撞墙位随块尺寸等比例推后 | 自举完成后先用上游 `library/heap/tests/stress` 实测，再决定 `P1-01` 补丁或区段池改造（Issue `#3`） |
+| `rattle/library/heap/src/` | 上游 Mimalloc 风格多线程验证堆（~5,025 LOC `.rt`） | `alloc.rt:83,254` 设 `LEAST_DECLINING = 3 * 512 KiB - 4096 = 1,532 KiB`（约 **1.50 MiB**）。真实 `.rt` 堆实测（`a88499978`，Linux 6.12，见 [审计记录](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md)）：`< 1.50 MiB` 合并为 1–2 个 VMA；`>= 1.50 MiB` 清零/未清零常驻交替产生 `1.00 VMA/块` 碎片，经典 `vm.max_map_count = 65,530` 下 `480 KiB + 1,533 KiB` 于 **`62.89 GiB` 硬 `ENOMEM` 撞墙**，而 `1,533 KiB / 2 MiB / 8 MiB` 因 `pages.rt` 忽略 `madvise` 失败呈现前沿 VMA 奇偶性分叉；滑动释放（64 块窗口 + `release_kept`）精确回落至基线 `9` VMA（零泄漏） | `SliceGuard.rt` 打通后再决定 `P1-01` 最小补丁或确定性 `O(1)` VMA 区段池改造（Issue `#3`） |
 | `runtime/ffi_guard/` | C 参考守卫边界头文件与原型（计划升级为 `.rt` 自动生成包装器） | `PROTOTYPE`（`SliceGuard.antt` 数学核心已入 `verified_libs/rattlex_core/`；`.rt` 尚未编译） | 自举后优先将 `SliceGuard` 落地为第一条端到端 `.rt` 机器码 `verdict`（Tier 2） |
 | 物理硅片与宿主内核 | 实际 CPU 微架构与 Linux 内核实现 | `EXTERNAL_TRUST` | 永久处于形式化软件边界之外（仅做差分测试缓解） |
 
@@ -40,12 +40,12 @@
 
 | 蓝图节点 | 模块路径 | 当前等级 | 活跃 `ASM-005` 计数 | 最近验证证据 |
 | :--- | :--- | :--- | :---: | :--- |
-| `P0-01` | `rattle/examples/zlib/`（上游基线） | `Baseline` | `0` | 上游已验证 AVX-512 汇编；冷自举进行中（Issue `#2`） |
+| `P0-01` | `rattle/`（编译器自举与自身证明基线） | `Verified Baseline (307/307)` | `0` | 冷自举 `6d4bbcbae` (`b3ca61e7...`, `204m59s`, `20.33 GiB`) + 增量自举 `a88499978` (`b60672d0...`, `40m49s`, `8.76 GiB`) 均过 `Stage 4 === Stage 5`；`//tests/programs/cat`、`6/6` `library/heap` 测试及 **307/307** `//compiler:proved //compiler:verdicts` 全绿（[审计记录](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md)） |
 | `P1-01b` | `verified_libs/rattlex_core/src/Bitmap64.antt` | `Tier 0.5（独立 AnTT 双核模型 · 11 实质定理，签名锁保护）` | `0` | Gate 2 CI (`antt-core --kernel both` + 零未登记公开定理) + Gate 3 `test_bitmap64.c` |
 | `P1-01c` | `verified_libs/rattlex_core/src/SegmentAddr.antt` | `Tier 0.5（独立 AnTT 双核模型 · 3 实质定理，待补全规格义务）` | `0` | Gate 2 CI（缺 `ptr_to_slot` / 对齐 / `< 2^64`，见已知缺陷） |
 | `P1-02a` | `verified_libs/rattlex_core/src/SliceGuard.antt` + `runtime/ffi_guard/` | `Tier 0.5（独立 AnTT 双核模型 · 10 实质定理）+ Tier 0（C/Python 原型）` | `0` | Gate 2 + Gate 3（首个目标 `.rt` 机器码 `verdict` 候选） |
 | `P1-03a` | `verified_libs/rattlex_core/src/NumaModel.antt` | `Tier 0.5（独立 AnTT 双核模型 · 4 实质定理 + 1 条 ASM-003 定义桩）` | `0` | Gate 2 CI（严格 `< 2^64` 边界；下游将直接复用上游 `X86User.Linux.Mm.Mlock.mbind`） |
-| `P1-01d` | `runtime/arena_heap/bench/vma_128gib_stress.c`（C 模拟对比） | `Tier 0（Gate 3 C 原型模拟，.rt 未改造）` | `0` | 模拟 128 GiB 活跃 / 256 GiB 累计（待自举后用上游 `library/heap/tests/stress` 复测） |
+| `P1-01d` | `runtime/arena_heap/bench/vma_128gib_stress.c` + 真实 `.rt` 堆 VMA 探针 | `Tier 0（C 原型模拟 + 真实 .rt 实测完成，alloc.rt 未改造）` | `0` | 已于 `a88499978` 完成 17 组真实 `.rt` `library/heap` VMA 实测（`max_map_count=1,048,576` 与 `65,530`，见 [审计记录](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md)） |
 | `P1-03b` | `models/diff_fuzz/test_numa_kernel_diff.c`（真机内核差分） | `Tier 0（Gate 3 真机 C 差分原型，.rt 未接线）` | `0` | 265 组真实 `SYS_mbind` 差分用例（见已知缺陷：需收紧 `EFAULT`/`EINVAL` 判定） |
 | `P2-01/P2-03` | `verified_libs/rattlex_core/src/SafeTensors.antt` + `test_safetensors_mmap.c` | `Tier 0.5（独立 AnTT 模型 · 5 定理 + 1 定义桩）+ Tier 0（C 参比原型）` | `0` | Gate 2 + Gate 3（`F_SEAL_WRITE` 实测；见已知缺陷：`__metadata__`/对齐/重复键待修） |
 | `P3-01/P3-02` | `verified_libs/rattlex_core/src/QuantMath.antt` + `test_quant_vnni_diff.c` | `Tier 0.5（独立 AnTT 自然数模型 · 6 定理）+ Tier 0（C SIMD 参比）` | `0` | 65,536 维无溢出上界 + 真机 AVX2/AVX-512 VNNI（1,000 组逐位差分实测通过） |
@@ -60,7 +60,7 @@
 
 | 缺陷编号 | 影响模块 | 严重程度 | 复现事实与影响边界 | 计划修复阶段 |
 | :--- | :--- | :---: | :--- | :---: |
-| `KD-001` | `rattle/`（全量编译器） | High | 尚未产出任何 RattleX 新增 `.rt` 机器码 `verdict`；所有 `.antt` 模型与 C/Python 代码无机械精化连接 | P3（Issue `#2` 冷自举后优先落地 `SliceGuard.rt`） |
+| `KD-001` | `verified_libs/rattlex_core/`（RattleX 新增库） | High | 编译器自举与 307/307 编译器自身证明已完成，但尚未产出 RattleX *新增*模块的 `.rt` 机器码 `verdict`；新增 `.antt` 模型与 C/Python 代码尚无机械精化连接 | P2/P3（优先完成 `P2-A` 并落地 `SliceGuard.rt` 首个 `verdict`） |
 | `KD-002` | `prototypes/ffi_guard_python_demo/rattlex_bridge.py` | High | 使用 `ctypes.CDLL` 会释放 Python GIL，导致多线程并发改写 `bytearray` 违反 `ASM-004`；且默认把 `.so` 编译到可预测 `/tmp/rattlex_ffi_guard_build/` 路径（CWE-377/426） | P2（切换 `ctypes.PyDLL` 或不可变快照 + `mkdtemp` 隔离） |
 | `KD-003` | `models/diff_fuzz/test_numa_kernel_diff.c` | High | `EFAULT`/`EINVAL` 被折叠为 `RX_NUMA_ERR_UNSUPPORTED` 并放行，极端情况下会掩盖错误 syscall 参数 | P2（显式拒绝 `EFAULT`/`EINVAL` 并补强变异测试） |
 | `KD-004` | `verified_libs/safetensors/test_safetensors_mmap.c` | High | 原型拒绝 Hugging Face 标准 `__metadata__`，硬编码 64 张量/63 字符上限，静默接受重复 JSON 键/张量名，且未校验张量数据对齐（自带用例产出未对齐 F32/BF16 指针） | P2（拆分加载器与测试，补齐校验与对齐检查） |
@@ -73,5 +73,5 @@
 | :--- | :--- | :--- |
 | `P0-04 / #1446` | `antt-bytes`, `antt-text`, `antt-tree`, `antt-values`, `antt-proved` (`books.rs:rank`), `antt-elab` (`second_reading.rs:strings`) | 全部 LEB128 解码器（含 Aeneas `proved` 内核包装层 `books.rs:rank`）强制按位宽上限校验，拒绝 `2^64`/`2^128` 移位截断与未终止输入（带回归单测） |
 | `P0-04 / #1451` | `antt-formats` (`head.rs`) | 拒绝 `.oantt` 头部重复的单例字段行（防止“后者覆盖前者”篡改头信息） |
-| `P0-04 / #1452` | `antt-formats` (`rows.rs` `Interface::of_json` / `Object::takes` / `Rows::from`, `parts/index.rs:marks_of`) + `antt-elab` (`artifact.rs`, `carried/shelf.rs`) | 消除所有 `as u32` 与 `levels << LEVELS_AT` 静默截断，实测拒绝 `2^24` / `2^32` 越界值 |
+| `P0-04 / #1452` | `antt-formats` (`rows.rs` `Interface::of_json` / `Object::takes` / `Rows::from`, `parts/index.rs:marks_of`) + `antt-elab` (`artifact.rs`, `carried/shelf.rs`) | 消除所有 `as u32` 与 `levels << LEVELS_AT` 静默截断，实测拒绝 `2^24` / `2^32` 越界值；完整补丁已同步提交社区 [openrattleorg/rattle#1321](https://github.com/openrattleorg/rattle/pull/1321) 并编入自举编译器 `b60672d0...` |
 | `CI-SEC-01..05` | `.github/`, `scripts/`, `tasks/` | 改为默认全审 `.github/CODEOWNERS`；全量 `python3 -I` 阻断 `/unittest.py` 劫持；禁 `.cargo/config*` 阻断 Gate 2 伪造；开启 `--strict-tier2`、作用域校验与零未登记公开定理检查；接入 `test_bitmap64.c` |

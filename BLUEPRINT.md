@@ -130,7 +130,7 @@ flowchart LR
 
 | 任务 ID | 任务名称 | 前置依赖 | 当前状态 | 目标等级 | 文档/规格入口 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `P0-01` | Fork `anthropics/rattle` (`3237c149`)、治理建账与云端 32 GiB 基线自举 | 无 | `In Progress (Fork Done; Bootstrap Open)` | 基线 | [NOTICE](./NOTICE) · [Issue #2](https://github.com/rattlex-org/rattlex/issues/2) |
+| `P0-01` | Fork `anthropics/rattle` (`3237c149`)、治理建账、基线冷/增量自举与编译器自身 307/307 证明验收 | 无 | `Done (Cold 6d4bbcbae + Inc a88499978 Stage 4===5 + 307/307 Compiler Proofs PASS)` | 基线 | [NOTICE](./NOTICE) · [审计记录](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md) · [Issue #2](https://github.com/rattlex-org/rattlex/issues/2) |
 | `P0-02` | 上线三道 Proof-Gated CI 门禁（默认全审 `CODEOWNERS`、`SPEC_LOCK`、双核签名锁+禁未登记定理、隔离 Python + 禁 `.cargo/config*`、全套 Gate 3） | `P0-01` | `Done (Hardened P0, Live CI ~47s)` | 基础设施 | [proof-gate.yml](./.github/workflows/proof-gate.yml) · [PR #1](https://github.com/rattlex-org/rattlex/pull/1) |
 | `P0-03` | 落地目标机器抽象接口（Target Machine Interface）架构边界 | `P0-01` | `RFC Draft` | 架构 | [rfcs/0001-target-machine-interface.md](./rfcs/0001-target-machine-interface.md) |
 | **`P0-04`** | **上游漏洞追踪与前端/AnTT 负向回归库（贯穿 `v0.1`–`v1.0`）** | `P0-02` | `Active (Pinned #11; #1446/#1451/#1452 全量含 books.rs/rows.rs 已修)` | 基础设施 | [Issue #11](https://github.com/rattlex-org/rattlex/issues/11) · [tests/soundness_regressions/](./tests/soundness_regressions/) |
@@ -140,7 +140,7 @@ flowchart LR
 | 任务 ID | 任务名称 | 前置依赖 | 当前状态 | 目标里程碑 | 说明与入口 |
 | :--- | :--- | :--- | :--- | :---: | :--- |
 | **`U0-01`** | **原版全量自举摸底与未验证清查报告**：扫描上游 `rattle/`、`antt/`、`x86-model/` 中所有 `proved = False`、`--unproved`、未审公理与编译缺口并登记进 `TRUST_LEDGER.md` | `P0-01`, `P0-04` | `Open` | `v0.1` | [Issue #12](https://github.com/rattlex-org/rattlex/issues/12) · 衔接 [Issue #2](https://github.com/rattlex-org/rattlex/issues/2) 与 [Issue #11](https://github.com/rattlex-org/rattlex/issues/11) |
-| **`U1-01`** | **原版标准库（`rattle/library/`）缺陷修复与首批 `.rt` 机器码 `verdict`**：将 `alloc.rt` 64 GiB 修复及 `core`/`heap`/`io` 脆弱路径修补落地为端到端机器码证明 | `U0-01`, `P1-01` | `Open` | `v0.1` | [Issue #3](https://github.com/rattlex-org/rattlex/issues/3) · `rattle/library/heap/src/alloc.rt` |
+| **`U1-01`** | **原版标准库（`rattle/library/`）缺陷修复与首批 `.rt` 机器码 `verdict`**：针对 `alloc.rt` `>= 1.50 MiB` 交替块 VMA 碎片及 `core`/`heap`/`io` 脆弱路径落地端到端机器码证明 | `U0-01`, `P1-01` | `Open` | `v0.1` | [Issue #3](https://github.com/rattlex-org/rattlex/issues/3) · `rattle/library/heap/src/alloc.rt` |
 | **`U1-02`** | **AnTT 内核与 `x86-model` 双通道健全性持续审计修复**：按 `GOVERNANCE.md` 原则三，承接社区独立审计 MRE → `known_fail/` → 通道 B 证明与语义复核 → `fixed/` | `P0-04` | `Active (Ongoing)` | `v0.1`–`v1.0` | [Issue #13](https://github.com/rattlex-org/rattlex/issues/13) · [Issue #11](https://github.com/rattlex-org/rattlex/issues/11) · [tests/soundness_regressions/](./tests/soundness_regressions/) |
 | **`U2-01`** | **原版编译器前端 / MIR / 代码生成受限解除**：打通低精度类型、VNNI 指令生成限制、只读 `mmap` 与 `Tainted<T>` 守卫在 `.rt` 编译与证明管线中的原生支持 | `v0.1` | `Open` | `v0.2`–`v0.3` | [Issue #14](https://github.com/rattlex-org/rattlex/issues/14) · 支撑 `P1–P3` 全面跃迁至 `.rt` 机器码 `verdict` |
 | **`U3-01`** | **原版遗留 TCB 清零与全链路交叉审计收口** | `v0.3` | `Planned` | `v1.0` | 协同 `P4-01`/`P4-02` 摘除“未审计研究预览”标签 |
@@ -151,8 +151,8 @@ flowchart LR
 
 | 任务 ID | 任务名称 | 前置依赖 | 当前状态 | 目标等级 | 任务包与切片目录 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `P1-01` | 大块连续 Arena/Slab 堆改造（先用上游 `library/heap/tests/stress` 实测 `>= 1.50 MiB` 交替块 VMA 撞墙再定方案） | `P0-02`, `P0-03` | `In Progress (Tier 0.5/0 Done; .rt 待自举后复测)` | Tier 0.5 $\rightarrow$ Tier 2 | [P1-01-arena-heap.md](./blueprint/phase1/P1-01-arena-heap.md) · [4 个切片](./tasks/P1-01-arena-heap/README.md) · [Issue #3](https://github.com/rattlex-org/rattlex/issues/3) |
-| `P1-02` | 污点边界类型与 `.so` 自动守卫包装器（**首个 `.rt` `verdict` 优先级最高目标：`SliceGuard`**） | `P0-02`, `P0-03` | `In Progress (Tier 0.5 AnTT + Tier 0 C/Py Done; P1-02b 阻塞于 #2)` | Tier 0.5 $\rightarrow$ Tier 2 | [P1-02-ffi-guard.md](./blueprint/phase1/P1-02-ffi-guard.md) · [3 个切片](./tasks/P1-02-ffi-guard/README.md) · [Issues #4/#5](https://github.com/rattlex-org/rattlex/issues) |
+| `P1-01` | 大块连续 Arena/Slab 堆改造（已完成 17 组真实 `.rt` `library/heap` VMA 实测，确认 `O(N)` 碎片与 `62.89 GiB` 奇偶撞墙；排在 `SliceGuard.rt` 后推进确定性 `O(1)` VMA 方案） | `P0-02`, `P0-03` | `In Progress (Tier 0.5/0 + Real .rt Probe Done; 待 SliceGuard.rt 后定方案)` | Tier 0.5 $\rightarrow$ Tier 2 | [P1-01-arena-heap.md](./blueprint/phase1/P1-01-arena-heap.md) · [4 个切片](./tasks/P1-01-arena-heap/README.md) · [Issue #3](https://github.com/rattlex-org/rattlex/issues/3) |
+| `P1-02` | 污点边界类型与 `.so` 自动守卫包装器（**首个 `.rt` `verdict` 最高优先级目标：`SliceGuard.rt`，已解除自举阻塞**） | `P0-02`, `P0-03` | `In Progress (Tier 0.5 AnTT + Tier 0 C/Py Done; #2 已解锁，下一步 SliceGuard.rt)` | Tier 0.5 $\rightarrow$ Tier 2 | [P1-02-ffi-guard.md](./blueprint/phase1/P1-02-ffi-guard.md) · [3 个切片](./tasks/P1-02-ffi-guard/README.md) · [Issues #4/#5](https://github.com/rattlex-org/rattlex/issues) |
 | `P1-03` | NUMA 亲和性运行时接线（复用上游 `X86User.Linux.Mm.Mlock.mbind`，打通 `Executable.antt` 与 `rattle/library/os`） | `P0-02` | `In Progress (Tier 0.5/0 Done; 待接线至上游 Mlock)` | Tier 2 | [P1-03-numa-hints.md](./blueprint/phase1/P1-03-numa-hints.md) · [2 个切片](./tasks/P1-03-numa-hints/README.md) |
 | **`v0.1` 发版门禁** | 对 `v0.1` 新增 `.rt` 模块执行 Rattle 前端差分 Fuzz + 清零首批高危上游已知缺陷 | `P1-01/02/03`, `U1-01` | `Release Gate` | Tier 2 | [GOVERNANCE.md](./GOVERNANCE.md) · `P0-04` Tracker |
 

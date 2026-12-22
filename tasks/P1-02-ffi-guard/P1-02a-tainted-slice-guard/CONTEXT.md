@@ -4,7 +4,7 @@
 - **顶层归约位置**：[NorthStar.spec](../NorthStar.spec) 中的 `L1 (P1-02a)`
 - **冻结契约**：[SPEC.spec](./SPEC.spec)（**严禁修改**，受 `SPEC_LOCK.sha256` 保护）
 - **预计耗时**：单个 \$20 AI 套餐 5 小时窗口内（~140 LOC 纯函数 + 算术证明）
-- **目标等级**：`Tier 1` $\rightarrow$ `Tier 2`（零 `ASM-005`）
+- **目标等级**：`Tier 0.5`（独立 AnTT 模型）$\rightarrow$ `Tier 1` / `Tier 2`（首个 `.rt` 机器码 `verdict` 候选，零 `ASM-005`）
 
 ---
 

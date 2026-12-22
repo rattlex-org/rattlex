@@ -1,0 +1,187 @@
+use core::alloc::Allocator;
+use std::alloc::{self, Heap};
+use std::fs::File;
+use std::io::{self, Read};
+use std::thread;
+
+fn read_number() -> u64 {
+    let mut number: u64 = 0;
+    let mut byte = [0u8; 1];
+    while let Ok(1) = io::read(0, &mut byte) {
+        if byte[0] >= 48 && byte[0] <= 57 {
+            number = number * 10 + (byte[0] - 48) as u64;
+        } else if number > 0 || byte[0] == 10 || byte[0] == 32 {
+            break;
+        }
+    }
+    number
+}
+
+fn count_vmas() -> u64 {
+    let Ok(mut f) = File::open("/proc/self/maps") else {
+        return 0;
+    };
+    let mut buf = [0u8; 65536];
+    let mut lines: u64 = 0;
+    loop {
+        match f.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                let mut i = 0;
+                while i < n {
+                    if buf[i] == 10 {
+                        lines += 1;
+                    }
+                    i += 1;
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    lines
+}
+
+fn write_str(s: &str) {
+    let _ = io::write(1, s.as_bytes());
+}
+
+fn write_u64(mut n: u64) {
+    let mut buf = [0u8; 24];
+    let mut i = 24;
+    if n == 0 {
+        i -= 1;
+        buf[i] = 48;
+    } else {
+        while n > 0 {
+            i -= 1;
+            buf[i] = 48 + (n % 10) as u8;
+            n /= 10;
+        }
+    }
+    let _ = io::write(1, &buf[i..24]);
+}
+
+/// mode:
+///   0 = retain-all alternating: even=unzeroed(size_a), odd=zeroed(size_b), up to max_blocks
+///   1 = sliding-window free (window=64): alternating unzeroed(size_a) & zeroed(size_b), up to max_blocks
+///   2 = 4-thread concurrent retain-all: each thread allocates max_blocks/4 alternating unzeroed(size_a) & zeroed(size_b)
+fn worker_retain(size_a: usize, size_b: usize, count: usize) -> (u64, u64, u64) {
+    let h = Heap;
+    let mut allocated_bytes: u64 = 0;
+    let mut ok_blocks: u64 = 0;
+    let mut hit_wall: u64 = 0;
+    let mut i: usize = 0;
+    while i < count {
+        let res = if i % 2 == 0 {
+            h.allocate(size_a, 64)
+        } else {
+            h.allocate_zeroed(size_b, 64)
+        };
+        match res {
+            Ok(ptr) => {
+                // Touch first byte so it is genuinely usable
+                unsafe { *ptr = (i & 0xff) as u8; }
+                allocated_bytes += if i % 2 == 0 { size_a as u64 } else { size_b as u64 };
+                ok_blocks += 1;
+            }
+            Err(_) => {
+                hit_wall = 1;
+                break;
+            }
+        }
+        i += 1;
+    }
+    (ok_blocks, allocated_bytes, hit_wall)
+}
+
+fn main() {
+    let mode = read_number();
+    let size_a = read_number() as usize;
+    let size_b = read_number() as usize;
+    let max_blocks = read_number() as usize;
+
+    let vma_before = count_vmas();
+    let (ok_blocks, total_bytes, hit_wall, vma_peak, vma_after_release) = if mode == 0 {
+        let (ok, bytes, wall) = worker_retain(size_a, size_b, max_blocks);
+        let peak = count_vmas();
+        (ok, bytes, wall, peak, peak)
+    } else if mode == 1 {
+        let h = Heap;
+        let mut ring_ptr = [0 as *mut u8; 64];
+        let mut ring_sz = [0usize; 64];
+        let mut ok: u64 = 0;
+        let mut bytes: u64 = 0;
+        let mut wall: u64 = 0;
+        let mut max_vma: u64 = vma_before;
+        let mut i: usize = 0;
+        while i < max_blocks {
+            let slot = i % 64;
+            if !ring_ptr[slot].is_null() {
+                unsafe { h.deallocate(ring_ptr[slot], ring_sz[slot], 64); }
+                ring_ptr[slot] = 0 as *mut u8;
+            }
+            let sz = if i % 2 == 0 { size_a } else { size_b };
+            let res = if i % 2 == 0 {
+                h.allocate(sz, 64)
+            } else {
+                h.allocate_zeroed(sz, 64)
+            };
+            match res {
+                Ok(ptr) => {
+                    unsafe { *ptr = (i & 0xff) as u8; }
+                    ring_ptr[slot] = ptr;
+                    ring_sz[slot] = sz;
+                    ok += 1;
+                    bytes += sz as u64;
+                }
+                Err(_) => {
+                    wall = 1;
+                    break;
+                }
+            }
+            if i % 500 == 499 {
+                let cur = count_vmas();
+                if cur > max_vma { max_vma = cur; }
+            }
+            i += 1;
+        }
+        let end_vma = count_vmas();
+        if end_vma > max_vma { max_vma = end_vma; }
+        let mut j = 0;
+        while j < 64 {
+            if !ring_ptr[j].is_null() {
+                unsafe { h.deallocate(ring_ptr[j], ring_sz[j], 64); }
+            }
+            j += 1;
+        }
+        alloc::release_kept();
+        let after = count_vmas();
+        (ok, bytes, wall, max_vma, after)
+    } else {
+        let per = max_blocks / 4;
+        let ((a, b), (c, d)) = thread::join(
+            || thread::join(|| worker_retain(size_a, size_b, per), || worker_retain(size_a, size_b, per)),
+            || thread::join(|| worker_retain(size_a, size_b, per), || worker_retain(size_a, size_b, per)),
+        );
+        let peak = count_vmas();
+        (
+            a.0 + b.0 + c.0 + d.0,
+            a.1 + b.1 + c.1 + d.1,
+            if a.2 + b.2 + c.2 + d.2 > 0 { 1 } else { 0 },
+            peak,
+            peak,
+        )
+    };
+
+    write_str("mode="); write_u64(mode);
+    write_str(" size_a="); write_u64(size_a as u64);
+    write_str(" size_b="); write_u64(size_b as u64);
+    write_str(" ok_blocks="); write_u64(ok_blocks);
+    write_str(" total_mib="); write_u64(total_bytes / 1048576);
+    write_str(" hit_wall="); write_u64(hit_wall);
+    write_str(" vma_before="); write_u64(vma_before);
+    write_str(" vma_peak="); write_u64(vma_peak);
+    write_str(" vma_delta="); write_u64(if vma_peak > vma_before { vma_peak - vma_before } else { 0 });
+    write_str(" vma_after_release="); write_u64(vma_after_release);
+    write_str("\n");
+}

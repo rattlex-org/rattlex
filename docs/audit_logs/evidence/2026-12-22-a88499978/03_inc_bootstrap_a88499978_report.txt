@@ -1,0 +1,26 @@
+=== RattleX Incremental Bootstrap Report (a88499978) ===
+Finished UTC : 2026-12-22T13:51:09Z
+Exit code    : 0
+Git commit   : a88499978409f9139ec0da1006889b8b4e056633
+Seed binary  : b3ca61e7dd5938bb5157ce130fb6f507fb4a5f29d00d31fc44000b109415ddcb  /home/rattlex/seed_rattle_6d4bbcbae
+Elapsed      : 40m 49s (2449s)
+Peak Used RAM: 8.76 GiB (9188348 KiB)
+--- Stage Markers ---
+[13:10:20] Stage 0
+[13:14:22] Stage 1
+[13:14:31] Stage 2
+[13:36:23] Stage 3
+[13:45:50] Stage 4
+[13:49:05] Stage 5
+[13:51:08] Stages 4 and 5 are equal. The compiler is build/rattle, and no theorem covers it.
+--- Output Hashes ---
+24439df7d9289023065258ea60f5fc937ef08893817001c2688d580971046c7a  build/cargo/release/antt
+8dc1872f837929a056b1b2e6de9b5d58c00a664ecaf4fa6534ec6b060bc72b61  build/stage1/bootstrap
+8ac6ecde03280c8192a0d080a8a6b5dc326910414695c944cd795e3d43103d25  build/cargo/x86_64-unknown-linux-musl/release/image
+05291cea9de8fee37635cfa7bac112476b144b1459fd941a5bb523758ddfa458  build/stage2/rattle
+60e0655d19a1eef8c671eed2f26f1e24b23a25e994b25a44be5726c9faea06d5  build/stage3/rattle
+b60672d0bc654f29e964e549c9766d07a33ba55ccc137c56ed0d574c39768ceb  build/stage4/rattle
+b60672d0bc654f29e964e549c9766d07a33ba55ccc137c56ed0d574c39768ceb  build/stage5/rattle
+b60672d0bc654f29e964e549c9766d07a33ba55ccc137c56ed0d574c39768ceb  build/rattle
+-rw-rw-r-- 1 rattlex rattlex 44M Dec 22 13:51 /home/rattlex/rattlex-bootstrap-inc-a88499978.tar.gz
+[INFO] Scheduling automatic shutdown in 25 minutes to protect GCP credits (run sudo shutdown -c to cancel).

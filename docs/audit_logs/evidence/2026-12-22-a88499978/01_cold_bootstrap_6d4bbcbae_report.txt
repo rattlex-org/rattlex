@@ -1,0 +1,22 @@
+=== RattleX Cold Bootstrap Report ===
+Finished UTC : 2026-12-22T13:05:30Z
+Exit code    : 0
+Git commit   : 6d4bbcbae555676bef68daa6dde6de0a408a4f9b
+OS           : Debian GNU/Linux 13 (trixie)
+CPU          : 12 vCPU (Intel(R) Xeon(R) CPU @ 2.80GHz)
+RAM          : 62Gi
+Elapsed      : 205 min (12307 s)
+Peak Used RAM: 20.33 GiB
+--- Stage Markers ---
+[09:40:23] Stage 0
+[09:55:09] Stage 1
+[12:08:08] Stage 2
+[12:50:41] Stage 3
+[13:00:09] Stage 4
+[13:03:26] Stage 5
+[13:05:29] Stages 4 and 5 are equal. The compiler is build/rattle, and no theorem covers it.
+--- Output Binary ---
+-rwxr-xr-x 1 rattlex rattlex 107M Dec 22 13:05 build/rattle
+b3ca61e7dd5938bb5157ce130fb6f507fb4a5f29d00d31fc44000b109415ddcb  build/rattle
+-rw-rw-r-- 1 rattlex rattlex 44M Dec 22 13:05 /home/rattlex/rattlex-bootstrap-artifacts.tar.gz
+[INFO] Scheduling automatic shutdown in 20 minutes to protect GCP credits (run 'sudo shutdown -c' to cancel).

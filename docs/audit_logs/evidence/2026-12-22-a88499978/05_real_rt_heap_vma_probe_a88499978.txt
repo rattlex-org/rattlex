@@ -1,0 +1,28 @@
+=== RattleX Real library/heap (.rt) VMA Probe ===
+Date UTC          : 2026-12-22T15:05:01Z
+Git commit        : a88499978409f9139ec0da1006889b8b4e056633
+Git status count  : 0
+build/rattle SHA  : b60672d0bc654f29e964e549c9766d07a33ba55ccc137c56ed0d574c39768ceb  build/rattle
+Kernel            : Linux rattlex-bootstrap 6.12.121+deb13-cloud-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.12.121-1 (2026-12-06) x86_64 GNU/Linux
+vm.max_map_count  : 1048576
+THP enabled       : [always] madvise never
+--- Scenarios ---
+[S1 480KiB alt retain]        mode=0 size_a=491520 size_b=491520 ok_blocks=140000 total_mib=65625 hit_wall=0 vma_before=9 vma_peak=11 vma_delta=2 vma_after_release=11
+[S2 1000KiB alt retain]       mode=0 size_a=1024000 size_b=1024000 ok_blocks=140000 total_mib=136718 hit_wall=0 vma_before=9 vma_peak=11 vma_delta=2 vma_after_release=11
+[S3 480KiB+1533KiB alt retain]mode=0 size_a=491520 size_b=1569792 ok_blocks=140000 total_mib=137607 hit_wall=0 vma_before=9 vma_peak=140004 vma_delta=139995 vma_after_release=140004
+[S4 1533KiB alt retain]       mode=0 size_a=1569792 size_b=1569792 ok_blocks=140000 total_mib=209589 hit_wall=0 vma_before=9 vma_peak=140009 vma_delta=140000 vma_after_release=140009
+[S5 2MiB alt retain]          mode=0 size_a=2097152 size_b=2097152 ok_blocks=140000 total_mib=280000 hit_wall=0 vma_before=9 vma_peak=140009 vma_delta=140000 vma_after_release=140009
+[S6 8MiB alt retain]          mode=0 size_a=8388608 size_b=8388608 ok_blocks=140000 total_mib=1120000 hit_wall=0 vma_before=9 vma_peak=140009 vma_delta=140000 vma_after_release=140009
+[S7 64MiB alt retain 200GiB]  mode=0 size_a=67108864 size_b=67108864 ok_blocks=3200 total_mib=204800 hit_wall=0 vma_before=9 vma_peak=3209 vma_delta=3200 vma_after_release=3209
+[S8 2MiB alt window64+free]   mode=1 size_a=2097152 size_b=2097152 ok_blocks=20000 total_mib=40000 hit_wall=0 vma_before=9 vma_peak=73 vma_delta=64 vma_after_release=9
+[S9 2MiB alt 4-thread retain] mode=2 size_a=2097152 size_b=2097152 ok_blocks=140000 total_mib=280000 hit_wall=0 vma_before=9 vma_peak=65592 vma_delta=65583 vma_after_release=65592
+
+=== Classic Linux Default vm.max_map_count = 65530 ===
+[D1 480KiB alt retain]        mode=0 size_a=491520 size_b=491520 ok_blocks=140000 total_mib=65625 hit_wall=0 vma_before=9 vma_peak=11 vma_delta=2 vma_after_release=11
+[D2 1000KiB alt retain]       mode=0 size_a=1024000 size_b=1024000 ok_blocks=140000 total_mib=136718 hit_wall=0 vma_before=9 vma_peak=10 vma_delta=1 vma_after_release=10
+[D3 480KiB+1533KiB alt retain]mode=0 size_a=491520 size_b=1569792 ok_blocks=65523 total_mib=64402 hit_wall=1 vma_before=9 vma_peak=65531 vma_delta=65522 vma_after_release=65531
+[D4 1533KiB alt retain]       mode=0 size_a=1569792 size_b=1569792 ok_blocks=140000 total_mib=209589 hit_wall=0 vma_before=9 vma_peak=65530 vma_delta=65521 vma_after_release=65530
+[D5 2MiB alt retain]          mode=0 size_a=2097152 size_b=2097152 ok_blocks=140000 total_mib=280000 hit_wall=0 vma_before=9 vma_peak=65530 vma_delta=65521 vma_after_release=65530
+[D6 8MiB alt retain]          mode=0 size_a=8388608 size_b=8388608 ok_blocks=140000 total_mib=1120000 hit_wall=0 vma_before=9 vma_peak=65530 vma_delta=65521 vma_after_release=65530
+[D7 2MiB alt window64+free]   mode=1 size_a=2097152 size_b=2097152 ok_blocks=20000 total_mib=40000 hit_wall=0 vma_before=9 vma_peak=73 vma_delta=64 vma_after_release=9
+[D8 2MiB alt 4-thread retain] mode=2 size_a=2097152 size_b=2097152 ok_blocks=140000 total_mib=280000 hit_wall=0 vma_before=9 vma_peak=60259 vma_delta=60250 vma_after_release=60259

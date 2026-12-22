@@ -5,7 +5,7 @@
 - **前置依赖**：仅依赖 [P1-01a/SPEC.spec](../P1-01a-bitmap-core/SPEC.spec) 的不透明签名（可与 `P1-01a` 并行推进！）
 - **冻结契约**：[SPEC.spec](./SPEC.spec)（**严禁修改**，受 `SPEC_LOCK.sha256` 保护）
 - **预计耗时**：单个 \$20 AI 套餐 5 小时窗口内（~150 LOC 纯逻辑证明，4 个定理）
-- **目标等级**：`Tier 1`（纯 AnTT 证明，零 `sorry`/`admit`、零 `ASM-005`）
+- **目标等级**：`Tier 0.5`（独立 AnTT 双核数学模型，零 `sorry`/`admit`、零 `ASM-005`）$\rightarrow$ `Tier 1`/`Tier 2`（接入 `.rt` 源码与机器码 `verdict` 后晋级）
 
 ---
 

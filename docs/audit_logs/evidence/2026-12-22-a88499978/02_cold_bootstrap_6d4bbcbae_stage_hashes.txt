@@ -1,0 +1,19 @@
+=== Per-Stage Duration, Peak RAM & Load Breakdown ===
+  Stage 0:  14m 46s (  886s) | Peak RAM:  9.33 GiB (9552 MiB) | Peak Load1: 2.78
+  Stage 1: 132m 59s ( 7979s) | Peak RAM: 20.33 GiB (20816 MiB) | Peak Load1: 24.15
+  Stage 2:  42m 33s ( 2553s) | Peak RAM:  9.78 GiB (10012 MiB) | Peak Load1: 7.94
+  Stage 3:   9m 28s (  568s) | Peak RAM:  1.68 GiB (1721 MiB) | Peak Load1: 3.13
+  Stage 4:   3m 17s (  197s) | Peak RAM:  2.24 GiB (2290 MiB) | Peak Load1: 3.28
+  Stage 5:   1m 56s (  116s) | Peak RAM:  2.44 GiB (2499 MiB) | Peak Load1: 3.53
+  TOTAL : 204m 59s (12299s) | Overall Peak RAM: 20.33 GiB (20816 MiB)
+
+=== Per-Stage Artifact SHA-256 Hashes & Sizes ===
+  a42246904aa0182769dd3a2d56a8fe9bf538dd3f67d1ef5edad097d7fa282ecc   58.10 MiB  Stage 0 antt (musl) (build/cargo/release/antt)
+  afa2ab2610a69e38f57c0628b600283de3cd6e138a14242dfe8e93715982b764  105.69 MiB  Stage 1 bootstrap (build/stage1/bootstrap)
+  13ee88278ed73198fedbf34673b1df9b2e4791a62ec9785f7e4197df9400a241   56.12 MiB  Stage 2 image (musl) (build/cargo/x86_64-unknown-linux-musl/release/image)
+  d748ec996e474334c11914d867fe44854ced4d33d9101b30b5767504be67e87f  127.58 MiB  Stage 2 rattle (build/stage2/rattle)
+  25ce297d69448b26121d8f088529459eb952926cbded3f36c955c667bf29028c  103.76 MiB  Stage 3 rattle (build/stage3/rattle)
+  b3ca61e7dd5938bb5157ce130fb6f507fb4a5f29d00d31fc44000b109415ddcb  106.69 MiB  Stage 4 rattle (-O3) (build/stage4/rattle)
+  b3ca61e7dd5938bb5157ce130fb6f507fb4a5f29d00d31fc44000b109415ddcb  106.69 MiB  Stage 5 rattle (-O3) (build/stage5/rattle)
+  b3ca61e7dd5938bb5157ce130fb6f507fb4a5f29d00d31fc44000b109415ddcb  106.69 MiB  Final build/rattle (build/rattle)
+-rw-rw-r-- 1 rattlex rattlex 69M Dec 22 13:06 /home/rattlex/rattlex-bootstrap-full.tar.gz

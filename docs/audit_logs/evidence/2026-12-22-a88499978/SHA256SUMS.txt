@@ -1,0 +1,20 @@
+# RattleX Bootstrap, Compiler Proofs & Real Heap VMA Evidence (a88499978)
+# Release assets: https://github.com/rattlex-org/rattlex/releases/tag/bootstrap-a88499978
+
+## Lightweight Evidence Files Committed in This Directory (SHA-256)
+211107b1cbf6b53f4f4441b03d9fa3be7b79c76011903e5d21b725c7b8fa0fdb  01_cold_bootstrap_6d4bbcbae_report.txt
+0234adcae77f737719c6f7ba7ab6926910666f9ece22a1b5ea44abe90acebbc7  02_cold_bootstrap_6d4bbcbae_stage_hashes.txt
+19ba1965dcaee38d6fe1973313044424a4ae5268dbfdef43a3bc0159082e2b8f  03_inc_bootstrap_a88499978_report.txt
+d2223859f597a94938e1ff9276b00ffdac1ea612768ee6261ed9bd2e74b9aad7  04_compiler_proofs_a88499978_report.txt
+4d1c4898e7f942dd29a12b3f0d4800cca290f74710617551f4b08fcfd6e45a99  05_real_rt_heap_vma_probe_a88499978.txt
+19afb217b7b84fdb156cc256c66ad810c00fa2c8294c9f8683004d21544e3885  06_heap_vma_probe.rt
+
+## Full Binary & Unabridged Log Archives (GitHub Pre-Release bootstrap-a88499978)
+8085736cefc38f78753be1cf53a8f5c4afe81ae34f23fe58777148d77c1aec8b  rattlex-bootstrap-full.tar.gz
+00239428c39fb492a4fbd6f9df2be48e90fb8b12fdb5e8991b3c09b22a5d3aa3  rattlex-bootstrap-inc-a88499978.tar.gz
+1e2137c8c3f1fd62bc38a7811967d8e16db28ea84fbc9d9efeaf2de7433f2843  rattlex-compiler-proofs-a88499978.tar.gz
+c44185d5dff5b59f0e6ea90b3386295c211f6b36e46f016364115905aa686d00  claude_audit_pack_a88499978.tar.gz
+
+## Self-Hosted Compiler Fixed-Point Binaries (Stage 4 === Stage 5 === build/rattle)
+b3ca61e7dd5938bb5157ce130fb6f507fb4a5f29d00d31fc44000b109415ddcb  build/rattle  # 6d4bbcbae cold bootstrap
+b60672d0bc654f29e964e549c9766d07a33ba55ccc137c56ed0d574c39768ceb  build/rattle  # a88499978 incremental bootstrap (embeds P0-04 antt fixes)

@@ -1,0 +1,14 @@
+=== RattleX Compiler Proof & Verification Report (a88499978) ===
+Finished UTC : 2026-12-22T14:56:13Z
+Git commit   : a88499978409f9139ec0da1006889b8b4e056633
+rattle SHA256: b60672d0bc654f29e964e549c9766d07a33ba55ccc137c56ed0d574c39768ceb  build/rattle
+Bazel        : bazel 9.3.1
+GCC          : gcc (Debian 14.2.0-19) 14.2.0
+Kernel       : Linux 6.12.121+deb13-cloud-amd64 x86_64
+Total Elapsed: 51m 17s (3077s)
+Peak Used RAM: 18.67 GiB (19573640 KiB)
+Disk after   : /dev/sda1       148G   91G   52G  64% /
+--- Step Results ---
+Step 1 (cat proved+run)         : RC=0 | 284s | stdout=[hello]
+Step 2 (heap stress/zeros/trim) : RC=0 | 3s
+Step 3 (compiler proved+verdicts): RC=0 | 2789s

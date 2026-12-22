@@ -35,18 +35,18 @@ We preserve Rattle's defining breakthrough—a Rust-like systems language paired
 
 | If you are… | Go directly to |
 | :--- | :--- |
-| **New to RattleX** | Read the [2-Minute Local Quickstart](#try-it-in-2-minutes-no-32-gib-build-server-needed) & [Capability Matrix](#verification--capability-matrix) below |
+| **New to RattleX** | Read the [2-Minute Local Quickstart](#try-it-in-2-minutes-no-heavy-build-server-needed) & [Capability Matrix](#verification--capability-matrix) below |
 | **Looking for a first PR (human or AI agent)** | Read [`docs/DEVELOPING.md`](./docs/DEVELOPING.md), pick an open [`5h-ai-budget` issue](https://github.com/rattlex-org/rattlex/issues), and inspect [`tasks/`](./tasks/) (see zero-human sample [PR #1](https://github.com/rattlex-org/rattlex/pull/1)) |
 | **Driving an AI coding agent (Claude / Gemini / Codex)** | Point it at [`AGENTS.md`](./AGENTS.md) ([`CLAUDE.md`](./CLAUDE.md) auto-includes it) and [`skills/rattlex/SKILL.md`](./skills/rattlex/SKILL.md) |
-| **Auditing our trusted computing base (TCB)** | Inspect [`TRUST_LEDGER.md`](./TRUST_LEDGER.md) (`ASM-001`–`ASM-005`), [`SPEC_LOCK.sha256`](./SPEC_LOCK.sha256), and [`GOVERNANCE.md`](./GOVERNANCE.md) |
+| **Auditing our trusted computing base (TCB)** | Inspect [`TRUST_LEDGER.md`](./TRUST_LEDGER.md) (`ASM-001`–`ASM-005`), [`SPEC_LOCK.sha256`](./SPEC_LOCK.sha256), [`GOVERNANCE.md`](./GOVERNANCE.md), and [`docs/audit_logs/`](./docs/audit_logs/) |
 | **Exploring roadmap & architecture** | Read [`NORTH_STAR.md`](./NORTH_STAR.md), [`BLUEPRINT.md`](./BLUEPRINT.md), and [`rfcs/0001-target-machine-interface.md`](./rfcs/0001-target-machine-interface.md) |
 | **Reading our founding statement** | [`MANIFESTO.en.md`](./MANIFESTO.en.md) · [`MANIFESTO.md`](./MANIFESTO.md) (中文) |
 
 ---
 
-## Try It in 2 Minutes (No 32 GiB Build Server Needed)
+## Try It in 2 Minutes (No Heavy Build Server Needed)
 
-Full upstream `rattle/bootstrap.sh` requires a 32+ GiB Linux machine, **but you do not need one to run, verify, or contribute to RattleX**. On any standard laptop or x86-64 Linux box:
+A full from-source `rattle/bootstrap.sh` takes **~3.4 hours** on 12 cores (measured peak **`20.33 GiB`** RAM; **`40m 49s` / `8.76 GiB`** RAM using our seeded `build/rattle` from Release [`bootstrap-a88499978`](https://github.com/rattlex-org/rattlex/releases/tag/bootstrap-a88499978)), **and you do not even need a compiler build to verify or contribute to RattleX**. On any standard laptop or x86-64 Linux box:
 
 ```bash
 git clone https://github.com/rattlex-org/rattlex.git
@@ -62,7 +62,7 @@ gcc -O2 -Wall -Wextra -Werror -Iruntime/ffi_guard runtime/ffi_guard/test_slice_g
 gcc -O2 -Wall -Wextra -Werror verified_libs/safetensors/test_safetensors_mmap.c -o /tmp/t_st && /tmp/t_st
 gcc -O2 -Wall -Wextra -Werror -mavx2 verified_libs/quant_kernels/test_quant_vnni_diff.c -o /tmp/t_vnni && /tmp/t_vnni
 gcc -O2 -Wall -Wextra -Werror models/diff_fuzz/test_numa_kernel_diff.c -o /tmp/t_numa && /tmp/t_numa
-python3 -I -m unittest discover -s prototypes/ffi_guard_python_demo -t prototypes/ffi_guard_python_demo -p "test_*.py" -v
+python3 -I scripts/run_unittest_guarded.py --root-dir prototypes/ffi_guard_python_demo --min-tests 5 test_adversarial_ffi.py
 
 # 3. Gate 2 (Linux or macOS + Rust/Cargo): check verified_libs/rattlex_core/ + dual-kernel Theorem Signature & unlisted-theorem Lock
 cargo build --manifest-path antt/Cargo.toml --bin antt --bin antt-core
@@ -89,14 +89,15 @@ We keep our verified claims 100% honest and machine-checkable:
 | :--- | :---: | :---: | :---: |
 | **Frozen Spec & Signature Lock** (`SPEC_LOCK.sha256`, `THEOREM_SIGNATURES.lock`, Default-Deny `CODEOWNERS`) | 🟢 50 locked files + Default-Deny + per-file declaration count lock (`103` total) | 🟢 25/25 guarded scanner, symlink `.cargo`, RCE & anti-hollowing tests | — |
 | **Dual-Kernel AnTT Checking** (`judge` + Aeneas `proved`) | 🟢 **39 substantive theorems** + 2 boundary stubs (0 axioms; Tier 0.5 models) | 🟢 Exact-hash CI cache + `cargo test` on `antt/` diffs (incl. `books.rs`/`rows.rs` fixes) | 🔵 Independent 3rd checker (`P4-01`) |
-| **>128 GiB Arena Heap** (`Bitmap64`, `SegmentAddr`, `vma_128gib_stress`) | 🟢 14 theorems (`P1-01b/c`, Tier 0.5) | 🟡 C `test_bitmap64.c` + VMA simulator (`>= 1.50 MiB` alternating blocks) | 🔵 Stress-test upstream `alloc.rt` first (Issue `#3`) |
-| **Guarded Python / C `.so` FFI** (`SliceGuard`, `Tainted<T>`) | 🟢 10 theorems (`P1-02a`, Tier 0.5) | 🟡 C `slice_guard.h` + Python RLE (`RXZ1`) prototype | 🔵 **First `.rt` `verdict` target** (needs `#2`) |
+| **Compiler Bootstrap & Self-Proofs** (`rattle/`, `a88499978`) | 🟢 Cold (`6d4bbcbae`) + Incremental (`a88499978`) `Stage 4 === Stage 5` ([audit log](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md)) | 🟢 `//tests/programs/cat` + `6/6` `library/heap` tests + 17-case real `.rt` VMA probe | 🟢 **307/307** `//compiler:proved //compiler:verdicts` PASS (`51m 17s`, `18.67 GiB`) |
+| **>128 GiB Arena Heap** (`Bitmap64`, `SegmentAddr`, `vma_128gib_stress`) | 🟢 14 theorems (`P1-01b/c`, Tier 0.5) | 🟢 Real `.rt` `library/heap` VMA probe (`62.89 GiB` parity OOM at `max_map_count=65,530`; zero leak on free) + C `test_bitmap64.c` | 🔵 Scoped after `SliceGuard.rt` (Issue `#3`) |
+| **Guarded Python / C `.so` FFI** (`SliceGuard`, `Tainted<T>`) | 🟢 10 theorems (`P1-02a`, Tier 0.5) | 🟡 C `slice_guard.h` + Python RLE (`RXZ1`) prototype | 🔵 **Next: First RattleX `.rt` `verdict` target** (unblocked) |
 | **NUMA `SYS_mbind` Whitelist** (`NumaModel`, `ASM-003`) | 🟢 4 theorems (`P1-03a`, strict `< 2^64`) + 1 `ASM-003` stub | 🟡 265 real `SYS_mbind` cases, 32 MiB zero-mutation | 🔵 Wire syscall whitelist into runtime |
 | **Zero-Copy Read-Only `mmap` SafeTensors** (`SafeTensors`, `ASM-002`) | 🟢 5 theorems (`P2-01/03`) + 1 `ASM-002` stub | 🟡 C harness: `F_SEAL_WRITE` EPERM + 8 adversarial blocks | 🔵 Native `.rt` SafeTensors loader |
 | **Low-Precision `FP16/BF16/FP8` & AVX2/VNNI** (`QuantMath`) | 🟢 6 theorems (`P3-01/02`, symbolic bounds) | 🟡 C harness: 65,536-dim `i32` overflow-free + 1k AVX2/VNNI diff | 🔴 Compiler intrinsic lowering |
 | **Multi-Architecture Target Interface** (`RFC-0001`: ARM64 / GPU) | 🔵 Contract drafted in `rfcs/0001` | 🔴 Planned (v2.0) | 🔴 Planned (v2.0) |
 
-> **Honest Scope Reminder**: Currently, the AnTT proofs in `verified_libs/rattlex_core/` are standalone mathematical models, and the C/Python suites in Gate 3 are unverified reference/differential prototypes—mechanical refinement linking them down to `.rt` machine-code `verdict` binaries is tracked in Issues `#2` (`rattle/bootstrap.sh`) and `#3` (`alloc.rt`). RattleX is not yet a production verified library.
+> **Honest Scope Reminder**: The RattleX compiler itself (`a88499978`, `b60672d0...`) has passed fixed-point bootstrap (`Stage 4 === Stage 5`) and **307/307** `//compiler:proved //compiler:verdicts` checks. However, RattleX's *newly authored* AnTT proofs in `verified_libs/rattlex_core/` are still standalone `Tier 0.5` mathematical models, and the C/Python suites in Gate 3 are unverified reference/differential prototypes—mechanical refinement linking them down to `.rt` machine-code `verdict` binaries (starting with `SliceGuard.rt`) is our next milestone. RattleX is not yet a production verified library.
 
 ---
 
@@ -106,13 +107,13 @@ Every task under [`tasks/`](./tasks/) is intentionally sliced to fit inside a **
 
 During the `v0.x` Bootstrap Phase, `.github/CODEOWNERS` enforces **Default-Deny (`* @rattlex-org/core-maintainers`)** paired with `Require review from Code Owners`—zero-human auto-merge is intentionally paused until end-to-end `.rt` machine-code verdicts and isolated CI sandboxing are operational. Every PR must still pass DCO + Gates 1–3 before maintainer approval and Merge Queue landing.
 
-| Focus Area | Needs 32 GiB Rattle Build? | Entry Point |
+| Focus Area | Needs Full Compiler Build? | Entry Point |
 | :--- | :---: | :--- |
 | **Arena Heap Core & Integration (`P1-01`)** | No (C + AnTT) | [`tasks/P1-01-arena-heap/`](./tasks/P1-01-arena-heap/) · [Open Issues](https://github.com/rattlex-org/rattlex/issues) |
 | **Guarded FFI & Taint Wrapper (`P1-02`)** | No (C + AnTT) | [`tasks/P1-02-ffi-guard/`](./tasks/P1-02-ffi-guard/) · [Open Issues](https://github.com/rattlex-org/rattlex/issues) |
 | **NUMA Differential & Model Proofs (`P1-03`)** | No (C + AnTT) | [`tasks/P1-03-numa-hints/`](./tasks/P1-03-numa-hints/) · [Open Issues](https://github.com/rattlex-org/rattlex/issues) |
 | **AnTT Formal Proofs & Zero-Axiom Lemmas** | No (`cargo build -p antt`) | [`verified_libs/rattlex_core/`](./verified_libs/rattlex_core/) |
-| **Reproducible Full Compiler Bootstrap (`rattle/`)** | Yes (32+ GiB Linux) | [`BLUEPRINT.md`](./BLUEPRINT.md) · [`rattle/bootstrap.sh`](./rattle/bootstrap.sh) |
+| **Reproducible Compiler Bootstrap (`rattle/`)** | Optional (cold `20.3 GiB` / seeded `8.8 GiB` in `41m`) | [`docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md`](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md) · [`rattle/bootstrap.sh`](./rattle/bootstrap.sh) |
 
 > [!TIP]
 > **Fork PR Checklist**:
@@ -139,7 +140,7 @@ Every item below is checked on every PR by **both** `antt/kernels/judge` and `an
 
 > Read the full founding statement in **[MANIFESTO.en.md](./MANIFESTO.en.md)** ([中文](./MANIFESTO.md)).
 
-Upstream `anthropics/rattle` demonstrated that machine-checked proofs down to machine-code bytes can anchor AI-generated systems software—yet explicitly left the snapshot unmaintained, partially unaudited, and constrained by VMA fragmentation on alternating zeroed/uninitialized large blocks (`alloc.rt` `LEAST_DECLINING = 1,532 KiB ≈ 1.50 MiB`, hitting default `vm.max_map_count = 65,530` around ~63–128 GiB for ~1.5–2 MiB blocks, scaling up with larger blocks), all-or-nothing `--unproved` FFI exports, and missing `rattle/library/os` / `std` bindings for safe read-only `mmap`, `O_DIRECT`, and compiler-level low-precision types (while upstream `x86-model/` already models `mbind`, `mmap`, `VPDPBUSD`, `BF16`, `FP16`, and `FP8`).
+Upstream `anthropics/rattle` demonstrated that machine-checked proofs down to machine-code bytes can anchor AI-generated systems software—yet explicitly left the snapshot unmaintained, partially unaudited, and subject to `O(N)` VMA fragmentation on retained alternating zeroed/uninitialized large blocks (`alloc.rt` `LEAST_DECLINING = 1,532 KiB ≈ 1.50 MiB`; empirically verified on real `.rt` `library/heap` to produce `1 VMA/block` and hit a frontier-parity `ENOMEM` wall at `62.89 GiB` under classic `vm.max_map_count = 65,530`, while freeing returns cleanly to baseline VMAs), all-or-nothing `--unproved` FFI exports, and missing `rattle/library/os` / `std` bindings for safe read-only `mmap`, `O_DIRECT`, and compiler-level low-precision types (while upstream `x86-model/` already models `mbind`, `mmap`, `VPDPBUSD`, `BF16`, `FP16`, and `FP8`).
 
 We believe technology should empower people rather than gatekeep them. Respecting real technical safety does not justify shifting alignment burdens onto lawful independent developers or concentrating frontier infrastructure inside a few institutions. RattleX chooses independence and full open source—proving through verifiable engineering, even under modest compute and model constraints, that community-built tools can turn individual craft into shared public infrastructure.
 
@@ -147,7 +148,7 @@ We believe technology should empower people rather than gatekeep them. Respectin
 | :--- | :--- | :--- |
 | **Governance & Collaboration** | Unmaintained research snapshot; PRs closed | Community-governed, cryptographic `SPEC_LOCK` + `THEOREM_SIGNATURES.lock`, Default-Deny `CODEOWNERS` & Proof-Gated CI |
 | **Trust & FFI Model** | Closed island (`.so` FFI requires `proved = False`) | **Tiered Trust (`Verified Core + Guarded Boundary`)**: `SliceGuard` Tier 0.5 AnTT + C/Python prototype today, first `.rt` `verdict` next |
-| **Memory & Modern Compute** | Alternating `>= 1.50 MiB` block VMA wall (~63–128 GiB for 1.5–2 MiB blocks); `os`/`std` lacks safe `mmap`/`O_DIRECT` & MIR `fp8`/`bf16` | Arena pooling (re-testing `alloc.rt` post-bootstrap), read-only `mmap` SafeTensors (prototype), `O_DIRECT` (planned `P2-02`), & VNNI/low-precision wiring on upstream `x86-model` |
+| **Memory & Modern Compute** | `O(N)` VMA fragmentation on retained `>= 1.50 MiB` alternating blocks (`62.89 GiB` parity OOM under `max_map_count = 65,530`); `os`/`std` lacks safe `mmap`/`O_DIRECT` & MIR `fp8`/`bf16` | Deterministic `O(1)` VMA Arena pooling + NUMA locality (scoped post-`SliceGuard.rt`), read-only `mmap` SafeTensors (prototype), `O_DIRECT` (`P2-02`), & VNNI/low-precision wiring on upstream `x86-model` |
 | **Verification Assurance** | Single-kernel check; x86-64 Linux only | Dual-kernel (`judge` + Aeneas `proved`) + signature-locked CI + real-kernel diff suites + `RFC-0001` target interface |
 
 **Everyone contributes to one shared foundation; that foundation serves everyone in return.**
