@@ -14,7 +14,7 @@
 | `antt/kernels/judge/` | AnTT 主快速立方类型论内核 | `UNAUDITED`（`antt/kernels/` 合计 ~43,925 LOC Rust） | 保持开发期快检，Gate 2 发布模式由 `antt-core --kernel both` 复核 |
 | `antt/kernels/proved/` | AnTT 慢核（上游宣称经 Aeneas 验证核心规则） | 核心 `src/` 仅 **2,093 LOC Rust**；外围包装代码未独立审计 | Gate 2 已启用 `--kernel both`；`P4-01` 增补完全独立语言的外部第三核 |
 | `x86-model/` | x86-64 处理器与 Linux 进程形式化模型（Lean + AnTT） | `PARTIALLY_TESTED`（见 [x86 CLAIM](./x86-model/x86/docs/CLAIM.md)、[Linux CLAIM](./x86-model/x86-user/docs/CLAIM.md)） | `P3-02` 全量接入 Intel XED 百万级真机差分模糊测试 |
-| `rattle/library/heap/src/` | 上游 Mimalloc 风格多线程验证堆（~5,025 LOC `.rt`） | 已知 64 GiB VMA 瓶颈精确位于 `alloc.rt:79-86,250-255,279-281`（`declining(size)` 尾数切换巨页标志） | `P1-01` 实施属性分区段池改造，突破 >128 GiB 且 VMA < 4,096 |
+| `rattle/library/heap/src/` | 上游 Mimalloc 风格多线程验证堆（~5,025 LOC `.rt`） | 大块（`> MAX_BLOCK = 252 KiB`）按 `MAPPING_UNIT = 512 KiB` 独立 `mmap`，`alloc.rt:79-86,250-255,279-281` 通过 `DECLINING = 4096` 切换巨页策略阻止 VMA 合并，默认 `vm.max_map_count = 65,530` 下视块大小于 ~32–128 GiB 撞墙 | `P1-01` 实施属性分区段池改造，突破 >128 GiB 且 VMA < 4,096（Issue `#3`） |
 | `runtime/ffi_guard/` | 自动生成的 `.so` ABI 入口校验包装器 | `IN_PROGRESS`（`P1-02a` AnTT 数学核心已入 `verified_libs/rattlex_core/`） | 保持极简无循环逻辑，纳入端到端机器码证明（Tier 2） |
 | 物理硅片与宿主内核 | 实际 CPU 微架构与 Linux 内核实现 | `EXTERNAL_TRUST` | 永久处于形式化软件边界之外（仅做差分测试缓解） |
 
@@ -41,11 +41,11 @@
 | 蓝图节点 | 模块路径 | 当前等级 | 活跃 `ASM-005` 计数 | 上次真机差分测试 |
 | :--- | :--- | :--- | :--- | :--- |
 | `P0-01` | `rattle/examples/zlib/`（上游基线） | `Baseline` | `0` | 上游已验证 AVX-512 汇编 |
-| `P1-01b` | `verified_libs/rattlex_core/src/Bitmap64.antt` | `Tier 1 (AnTT 双核 · 7 定理)` | `0` | Gate 2 CI (`antt-core --kernel both`) |
-| `P1-01c` | `verified_libs/rattlex_core/src/SegmentAddr.antt` | `Tier 1 (AnTT 双核 · 3 定理)` | `0` | Gate 2 CI (`antt-core --kernel both`) |
-| `P1-02a` | `verified_libs/rattlex_core/src/SliceGuard.antt` | `Tier 1 (AnTT 双核 · 3 定理)` | `0` | Gate 2 CI (`antt-core --kernel both`) |
-| `P1-03a` | `verified_libs/rattlex_core/src/NumaModel.antt` | `Tier 1 (AnTT 双核 · 4 定理)` | `0` | Gate 2 CI (`antt-core --kernel both`) |
-| `P1-01d` | `runtime/arena_heap/bench/vma_128gib_stress.c`（对比 `alloc.rt`） | `Tier 0 (Gate 3 实测)` | `0` | 128 GiB 活跃 / 256 GiB 累计，峰值 VMA < 4,096 |
-| `P1-03b` | `models/diff_fuzz/test_numa_kernel_diff.c`（真机内核差分） | `Tier 2 (Gate 3 实测)` | `0` | 264 组真实 `SYS_mbind` 差分通过，32 MiB 零篡改 |
-| `P2-01/P2-03` | `verified_libs/rattlex_core/src/SafeTensors.antt` + `test_safetensors_mmap.c` | `Tier 1 (AnTT 双核 · 6 定理) + Gate 3 实测` | `0` | `F_SEAL_WRITE` 强制不可变 + 8/8 畸形权重攻击拦截 |
-| `P3-01/P3-02` | `verified_libs/rattlex_core/src/QuantMath.antt` + `test_quant_vnni_diff.c` | `Tier 1 (AnTT 双核 · 6 定理) + Gate 3 实测` | `0` | 65,536 维 `i32` 零溢出 + 1,000 组 AVX2/VNNI 逐位差分 |
+| `P1-01b` | `verified_libs/rattlex_core/src/Bitmap64.antt` | `Tier 1 (AnTT 双核 · 11 实质定理，签名锁保护)` | `0` | Gate 2 CI (`antt-core --kernel both` + `THEOREM_SIGNATURES.lock`) |
+| `P1-01c` | `verified_libs/rattlex_core/src/SegmentAddr.antt` | `Tier 1 (AnTT 双核 · 3 实质定理，签名锁保护)` | `0` | Gate 2 CI (`antt-core --kernel both` + `THEOREM_SIGNATURES.lock`) |
+| `P1-02a` | `verified_libs/rattlex_core/src/SliceGuard.antt` + `runtime/ffi_guard/` | `Tier 1 (AnTT 双核 · 3 实质定理) + Gate 3 C/Python 对抗原型` | `0` | Gate 2 + Gate 3 (`test_slice_guard.c` + `prototypes/ffi_guard_python_demo/`) |
+| `P1-03a` | `verified_libs/rattlex_core/src/NumaModel.antt` | `Tier 1 (AnTT 双核 · 4 实质定理 + 1 条 ASM-003 定义桩)` | `0` | Gate 2 CI（严格 `< 2^64` 边界，`THEOREM_SIGNATURES.lock` 锁定） |
+| `P1-01d` | `runtime/arena_heap/bench/vma_128gib_stress.c`（C 模拟对比 `alloc.rt`） | `Tier 0 (Gate 3 原型实测，.rt 未改造)` | `0` | 128 GiB 活跃 / 256 GiB 累计，峰值 VMA < 4,096 |
+| `P1-03b` | `models/diff_fuzz/test_numa_kernel_diff.c`（真机内核差分） | `Tier 1 (Gate 3 实测，.rt 未接线)` | `0` | 265 组真实 `SYS_mbind` 差分通过（含 `2^64` 边界），32 MiB 零篡改 |
+| `P2-01/P2-03` | `verified_libs/rattlex_core/src/SafeTensors.antt` + `test_safetensors_mmap.c` | `Tier 1 (AnTT 双核 · 5 实质定理 + 1 条 ASM-002 定义桩) + Gate 3 C 参比` | `0` | `F_SEAL_WRITE` 强制不可变 + 8/8 畸形权重攻击拦截 |
+| `P3-01/P3-02` | `verified_libs/rattlex_core/src/QuantMath.antt` + `test_quant_vnni_diff.c` | `Tier 1 (AnTT 双核 · 6 实质定理) + Gate 3 C 参比` | `0` | 65,536 维 `i32` 零溢出 + 1,000 组 AVX2/VNNI 逐位差分 |

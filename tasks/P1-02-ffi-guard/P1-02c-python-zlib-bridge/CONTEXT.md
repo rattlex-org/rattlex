@@ -20,8 +20,8 @@
 ## 2. 允许修改与禁止触碰的路径
 
 - **允许创建/修改**：
-  - `verified_libs/zlib/python/rattlex_zlib.py`
-  - `verified_libs/zlib/python/test_adversarial_ffi.py`
+  - `prototypes/ffi_guard_python_demo/rattlex_bridge.py`（未验证 C RLE 原型；真实 `.rt` `rattle/examples/zlib` 绑定待编译器自举后再入 `verified_libs/zlib/`）
+  - `prototypes/ffi_guard_python_demo/test_adversarial_ffi.py`
 - **严禁触碰**：所有 `.spec`、`SPEC_LOCK.sha256`、`TRUST_LEDGER.md`、`scripts/check_assumptions.py`
 
 ---

@@ -1,10 +1,12 @@
 # Copyright 2026 The RattleX Contributors
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 """
-P1-02c: Zero-copy Python ctypes / Buffer Protocol bridge to RattleX Guarded .so.
+P1-02c Prototype: Zero-copy Python ctypes / Buffer Protocol bridge to an unverified C RLE
+(`RXZ1`) FFI-guard demo (`runtime/ffi_guard/guarded_rle_demo.c`).
 
-Holds Python `memoryview` buffer locks across every FFI call (satisfying ASM-004),
-extracting raw addresses without copying input or output payloads.
+NOTE: This is a C prototype exercising `runtime/ffi_guard/slice_guard.h` and `ASM-004`
+Python `memoryview` buffer pinning—NOT formally verified `zlib`. Real `.rt` bindings for
+`rattle/examples/zlib` await bootstrapping the `rattle` compiler (`Issue #2`).
 """
 
 from __future__ import annotations
@@ -36,18 +38,18 @@ class GuardedFFIError(RuntimeError):
 
 
 def _repo_root() -> pathlib.Path:
-    return pathlib.Path(__file__).resolve().parents[3]
+    return pathlib.Path(__file__).resolve().parents[2]
 
 
 def build_guarded_so(out_dir: pathlib.Path | None = None) -> pathlib.Path:
-    """Compile runtime/ffi_guard/guarded_zlib_demo.c as a shared library (.so)."""
+    """Compile runtime/ffi_guard/guarded_rle_demo.c as a shared library (.so)."""
     root = _repo_root()
-    src = root / "runtime" / "ffi_guard" / "guarded_zlib_demo.c"
+    src = root / "runtime" / "ffi_guard" / "guarded_rle_demo.c"
     inc = root / "runtime" / "ffi_guard"
     if out_dir is None:
         out_dir = pathlib.Path(tempfile.gettempdir()) / "rattlex_ffi_guard_build"
     out_dir.mkdir(parents=True, exist_ok=True)
-    so_path = out_dir / "lib_rattlex_guarded_zlib.so"
+    so_path = out_dir / "lib_rattlex_guarded_rle_demo.so"
 
     need_build = (
         not so_path.exists()
@@ -55,7 +57,7 @@ def build_guarded_so(out_dir: pathlib.Path | None = None) -> pathlib.Path:
         or so_path.stat().st_mtime < (inc / "slice_guard.h").stat().st_mtime
     )
     if need_build:
-        tmp_so = out_dir / f".tmp_{os.getpid()}_lib_rattlex_guarded_zlib.so"
+        tmp_so = out_dir / f".tmp_{os.getpid()}_lib_rattlex_guarded_rle_demo.so"
         cmd = [
             "gcc",
             "-O2",
@@ -156,8 +158,8 @@ def _readonly_buffer_address(mv: memoryview) -> int:
         _PyBuffer_Release(ctypes.byref(pb))
 
 
-class RattleXGuardedZlib:
-    """Zero-copy Python wrapper around lib_rattlex_guarded_zlib.so."""
+class RattleXGuardedRleDemo:
+    """Zero-copy Python wrapper around the unverified C RLE prototype `lib_rattlex_guarded_rle_demo.so`."""
 
     def __init__(self, so_path: pathlib.Path | None = None) -> None:
         self.so_path = so_path or build_guarded_so()

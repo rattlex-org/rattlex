@@ -5,8 +5,8 @@
 -- Target-independent wrapper per RFC-0001. References registered boundary assumption ASM-003.
 -- Zero custom axioms.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌
-from native.Bool use eqb, eqb-eq-false_iff, leb, ltb
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from native.Bool use eqb, eqb-eq-false_iff, ltb, ltb-eq-false_iff
 from std.Bool use Bool, cond, false, not, true, ◌&&◌
 from std.Path use refl, ◌≡◌
 
@@ -39,7 +39,7 @@ valid_range_bool r page_size =
     && ltb 0 r.len
     && eqb (r.addr % page_size) 0
     && eqb (r.len % page_size) 0
-    && leb (r.addr + r.len) U64_LIMIT
+    && ltb (r.addr + r.len) U64_LIMIT
 
 abbrev pub check_numa_args : NumaRange → NumaMode → ℕ → ℕ → NumaResult → NumaResult
 check_numa_args r mode nodemask page_size host_outcome =
@@ -56,7 +56,8 @@ abbrev pub apply_numa_hint {ℓ} :
 apply_numa_hint mem r mode nodemask page_size host_outcome =
     (mem, check_numa_args r mode nodemask page_size host_outcome)
 
--- 1. Applying a NUMA hint strictly preserves virtual memory state across all outcomes.
+-- [Definitional Boundary Stub — ASM-003]: holds by `refl` on the model definition;
+-- real kernel memory invariance is empirically verified in Gate 3 (`test_numa_kernel_diff.c`).
 pub numa_hint_preserves_memory {ℓ} :
     {Mem : Type ℓ} (mem : Mem) (r : NumaRange) (mode : NumaMode)
     (nodemask page_size : ℕ) (host_outcome : NumaResult)
@@ -70,6 +71,18 @@ pub invalid_range_rejected {ℓ} :
     → valid_range_bool r page_size ≡ false
     → (apply_numa_hint mem r mode nodemask page_size host_outcome).1 ≡ err InvalidRange
 invalid_range_rejected mem r mode nodemask page_size host_outcome hv = rw hv refl
+
+-- 2b. Exact 64-bit boundary: `addr + len >= 2^64` (including `addr + len == 2^64`) is strictly
+-- rejected with InvalidRange, matching `P1-03a SPEC.spec` (`addr <= UINT64_MAX - len`) and C code.
+pub u64_limit_range_rejected {ℓ} :
+    {Mem : Type ℓ} (mem : Mem) (r : NumaRange) (mode : NumaMode)
+    (nodemask page_size : ℕ) (host_outcome : NumaResult)
+    → U64_LIMIT ≤ r.addr + r.len
+    → (apply_numa_hint mem r mode nodemask page_size host_outcome).1 ≡ err InvalidRange
+u64_limit_range_rejected mem r mode nodemask page_size host_outcome hge =
+    let hlt : ltb (r.addr + r.len) U64_LIMIT ≡ false = (ltb-eq-false_iff (r.addr + r.len) U64_LIMIT).1 hge
+    in let hv : valid_range_bool r page_size ≡ false = grind_qf hlt
+    in rw hv refl
 
 -- 3. A zero nodemask for any non-default NUMA mode is rejected with InvalidMask.
 pub zero_mask_rejected {ℓ} :

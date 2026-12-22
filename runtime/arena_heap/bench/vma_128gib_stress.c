@@ -2,11 +2,14 @@
  * Copyright 2026 The RattleX Contributors
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  *
- * P1-01d: >128 GiB VMA Fragmentation Comparison Benchmark.
+ * P1-01d: >128 GiB VMA Fragmentation Comparison Benchmark (C Prototype / Gate 3).
  * Directly compares:
- *   (A) Upstream `rattle/library/heap/src/alloc.rt` alternating large-block pattern
- *       (MADV_HUGEPAGE on 2 MiB vs MADV_NOHUGEPAGE on 2 MiB + 4 KiB declining blocks),
- *       which prevents Linux VMA merging and exhausts vm.max_map_count (~65,530) near ~64 GiB.
+ *   (A) Upstream `rattle/library/heap/src/alloc.rt` per-large-block mmap + alternating
+ *       hugepage advice (`MAX_BLOCK = 252 KiB`, `MAPPING_UNIT = 512 KiB`, `DECLINING = 4096`),
+ *       which prevents Linux VMA merging across heterogeneous mappings and hits
+ *       `vm.max_map_count` (~65,530) at ~32 GiB (512 KiB blocks), ~64 GiB (1 MiB blocks),
+ *       or ~128 GiB (2 MiB blocks). Note: this benchmark simulates the upstream pattern in C;
+ *       integrating the fix into `rattle/library/heap/src/alloc.rt` is tracked in Issue #3.
  *   (B) RattleX P1-01 Attribute-Partitioned 64 MiB Arena Segment Pools:
  *       holds 128 GiB of live mixed-attribute virtual address space simultaneously AND
  *       executes 256 GiB of cumulative alternating zeroed/uninit 2 MiB allocations
@@ -90,13 +93,16 @@ static void run_upstream_baseline_sample(long max_map_count) {
     double vmas_per_block = (double)delta_vmas / (double)n_blocks;
     double projected_blocks_at_oom = (vmas_per_block > 0.01)
         ? ((double)max_map_count / vmas_per_block) : 0.0;
-    double projected_gib_at_oom = (projected_blocks_at_oom * 2.0) / 1024.0;
+    double projected_gib_2m = (projected_blocks_at_oom * 2.0) / 1024.0;
+    double projected_gib_1m = (projected_blocks_at_oom * 1.0) / 1024.0;
+    double projected_gib_512k = (projected_blocks_at_oom * 0.5) / 1024.0;
 
-    printf("  [Baseline: Upstream alloc.rt alternating MADV_HUGEPAGE / MADV_NOHUGEPAGE]\n");
+    printf("  [Baseline: Simulated upstream alloc.rt alternating MADV_HUGEPAGE / MADV_NOHUGEPAGE]\n");
     printf("    Sample allocated   : %d alternating ~2 MiB blocks (~4 GiB)\n", n_blocks);
     printf("    Observed VMA delta : +%d VMAs (%.2f VMAs/block)\n", delta_vmas, vmas_per_block);
     printf("    Kernel map limit   : %ld (/proc/sys/vm/max_map_count)\n", max_map_count);
-    printf("    Projected OOM wall : ~%.1f GiB\n", projected_gib_at_oom);
+    printf("    Projected OOM wall : ~%.1f GiB (512 KiB MAPPING_UNIT) | ~%.1f GiB (1 MiB) | ~%.1f GiB (2 MiB)\n",
+           projected_gib_512k, projected_gib_1m, projected_gib_2m);
 }
 
 /*

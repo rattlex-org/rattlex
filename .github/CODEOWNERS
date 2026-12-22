@@ -1,17 +1,26 @@
-# Track-1 Protected Files: require Spec RFC + dual-maintainer sign-off
-# Replace `@rattlex-org/core-maintainers` with your GitHub team handle upon fork creation.
+# Track-1 Protected Files: require Spec RFC + core-maintainer sign-off
+# Covers frozen specs, theorem signature locks, verification kernels, compiler logic, and CI gates.
 
 /NORTH_STAR.md                          @rattlex-org/core-maintainers
 /TRUST_LEDGER.md                        @rattlex-org/core-maintainers
 /SPEC_LOCK.sha256                       @rattlex-org/core-maintainers
+/THEOREM_SIGNATURES.lock                @rattlex-org/core-maintainers
 /LICENSE                                @rattlex-org/core-maintainers
 /NOTICE                                 @rattlex-org/core-maintainers
 /runtime/LLVM-EXCEPTION.txt             @rattlex-org/core-maintainers
 /scripts/check_assumptions.py           @rattlex-org/core-maintainers
+/scripts/check_theorem_signatures.py    @rattlex-org/core-maintainers
 /.github/workflows/proof-gate.yml       @rattlex-org/core-maintainers
 /.github/CODEOWNERS                     @rattlex-org/core-maintainers
 /rfcs/                                  @rattlex-org/core-maintainers
-/prover/                                @rattlex-org/core-maintainers
 /models/                                @rattlex-org/core-maintainers
+/antt/kernels/                          @rattlex-org/core-maintainers
+/antt/crates/                           @rattlex-org/core-maintainers
+/antt/Cargo.toml                        @rattlex-org/core-maintainers
+/antt/Cargo.lock                        @rattlex-org/core-maintainers
+/antt/rust-toolchain.toml               @rattlex-org/core-maintainers
+/rattle/logic/                          @rattlex-org/core-maintainers
+/rattle/bootstrap/                      @rattlex-org/core-maintainers
+/x86-model/                             @rattlex-org/core-maintainers
 *.spec                                  @rattlex-org/core-maintainers
 **/NorthStar.antt                       @rattlex-org/core-maintainers

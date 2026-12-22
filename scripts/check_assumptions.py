@@ -85,16 +85,27 @@ CORE_LOCKED_FILES = (
     ".github/CODEOWNERS",
     ".github/workflows/proof-gate.yml",
     "NORTH_STAR.md",
+    "THEOREM_SIGNATURES.lock",
     "TRUST_LEDGER.md",
     "scripts/check_assumptions.py",
+    "scripts/check_theorem_signatures.py",
 )
 
-# Protected paths requiring Spec RFC + 2 maintainer approvals (Track 1)
+# Protected paths requiring Spec RFC + core-maintainer review (Track 1)
 PROTECTED_PREFIXES = (
-    "prover/",
+    "antt/kernels/",
+    "antt/crates/",
+    "antt/Cargo.toml",
+    "antt/Cargo.lock",
+    "antt/rust-toolchain.toml",
+    "rattle/logic/",
+    "rattle/bootstrap/",
+    "x86-model/",
     "models/",
     "rfcs/",
+    "THEOREM_SIGNATURES.lock",
     "scripts/check_assumptions.py",
+    "scripts/check_theorem_signatures.py",
     ".github/workflows/proof-gate.yml",
     ".github/CODEOWNERS",
     "SPEC_LOCK.sha256",

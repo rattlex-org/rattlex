@@ -116,7 +116,8 @@ disjoint_rel_implies_disjoint_mmap f m t1 t2 hdisj =
       | inr h21 ↦ inr omega
       ]
 
--- 6. Read-only mmap lookup preserves underlying immutable view state (under ASM-002).
+-- [Definitional Boundary Stub — ASM-002]: holds by `refl` on the model definition;
+-- real Linux `F_SEAL_WRITE` / `PROT_READ` immutability is verified in Gate 3 (`test_safetensors_mmap.c`).
 -- ASSUME_ID(ASM-002)
 abbrev pub ro_mmap_read_view {ℓ} : {View : Type ℓ} → View → ℕ → View
 ro_mmap_read_view v _ = v

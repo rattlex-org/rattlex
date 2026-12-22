@@ -44,6 +44,24 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect changes inside antt/ (kernels or crates)
+        id: antt-diff
+        run: |
+          ANTT_CHANGED="false"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            if git diff --name-only origin/${{ github.base_ref }}...HEAD | grep -q '^antt/'; then
+              ANTT_CHANGED="true"
+            fi
+          elif [ "${{ github.event_name }}" = "push" ] && git rev-parse HEAD~1 >/dev/null 2>&1; then
+            if git diff --name-only HEAD~1..HEAD | grep -q '^antt/'; then
+              ANTT_CHANGED="true"
+            fi
+          fi
+          echo "changed=${ANTT_CHANGED}" >> "$GITHUB_OUTPUT"
+          echo "antt/ changed: ${ANTT_CHANGED}"
 
       - name: Restore exact-hash AnTT binaries (no stale fallback)
         id: antt-bin-cache
@@ -54,8 +72,8 @@ jobs:
             antt/target/debug/antt-core
           key: antt-bins-${{ runner.os }}-${{ hashFiles('antt/Cargo.toml', 'antt/Cargo.lock', 'antt/rust-toolchain.toml', 'antt/crates/**', 'antt/kernels/**') }}
 
-      - name: Install Rust toolchain and build antt + antt-core (cache miss only)
-        if: steps.antt-bin-cache.outputs.cache-hit != 'true'
+      - name: Install Rust toolchain and build antt + antt-core (cache miss or antt/ changed)
+        if: steps.antt-bin-cache.outputs.cache-hit != 'true' || steps.antt-diff.outputs.changed == 'true'
         env:
           CARGO_PROFILE_DEV_OVERFLOW_CHECKS: "true"
         run: |
@@ -65,7 +83,15 @@ jobs:
           cargo --version
           cargo build -p antt -p antt-core
 
-      - name: Check verified_libs/rattlex_core and dual-kernel recheck with antt-core
+      - name: Run AnTT deserialization & kernel tests when antt/ changes (or cache miss)
+        if: steps.antt-bin-cache.outputs.cache-hit != 'true' || steps.antt-diff.outputs.changed == 'true'
+        env:
+          CARGO_PROFILE_DEV_OVERFLOW_CHECKS: "true"
+        run: |
+          cd antt
+          cargo test -p antt-bytes -p antt-text -p antt-tree -p antt-values -p antt-formats -p antt-judge -p antt-proved
+
+      - name: Check verified_libs/rattlex_core, dual-kernel recheck, and Theorem Signature Lock
         run: |
           chmod +x ./antt/target/debug/antt ./antt/target/debug/antt-core
           CACHE_DIR="$(mktemp -d)"
@@ -73,40 +99,11 @@ jobs:
           echo "=== Step A: antt check verified_libs/rattlex_core/src ==="
           (cd verified_libs/rattlex_core && ../../antt/target/debug/antt check src)
 
-          echo "=== Step B: Dual-kernel antt-core recheck (judge + Aeneas-verified proved, ZERO axioms) ==="
-          ./antt/target/debug/antt-core \
-            --kernel both \
-            --allow-native-ext nat \
-            --show rattlex_core.Bitmap64.set_slot_marks_live \
-            --show rattlex_core.Bitmap64.set_slot_preserves_other \
-            --show rattlex_core.Bitmap64.clear_slot_marks_free \
-            --show rattlex_core.Bitmap64.clear_slot_preserves_other \
-            --show rattlex_core.Bitmap64.alloc_fresh_disjoint \
-            --show rattlex_core.Bitmap64.set_slot_in_u64_bound \
-            --show rattlex_core.Bitmap64.alloc_free_roundtrip \
-            --show rattlex_core.SegmentAddr.slot_ptr_in_bounds \
-            --show rattlex_core.SegmentAddr.slot_ptr_no_overflow \
-            --show rattlex_core.SegmentAddr.distinct_slots_disjoint \
-            --show rattlex_core.SliceGuard.slice_no_wrap \
-            --show rattlex_core.SliceGuard.slice_elem_in_bounds \
-            --show rattlex_core.SliceGuard.disjoint_sym \
-            --show rattlex_core.NumaModel.numa_hint_preserves_memory \
-            --show rattlex_core.NumaModel.invalid_range_rejected \
-            --show rattlex_core.NumaModel.zero_mask_rejected \
-            --show rattlex_core.NumaModel.valid_hint_forwards_host \
-            --show rattlex_core.SafeTensors.header_in_bounds \
-            --show rattlex_core.SafeTensors.tensor_abs_bounds \
-            --show rattlex_core.SafeTensors.tensor_mmap_ptr_in_bounds \
-            --show rattlex_core.SafeTensors.tensor_elem_in_bounds \
-            --show rattlex_core.SafeTensors.disjoint_rel_implies_disjoint_mmap \
-            --show rattlex_core.SafeTensors.readonly_mmap_preserves_view \
-            --show rattlex_core.QuantMath.standard_ml_formats_exact \
-            --show rattlex_core.QuantMath.bf16_trunc_preserves_sign_and_exp \
-            --show rattlex_core.QuantMath.vnni_quad_mac_bound \
-            --show rattlex_core.QuantMath.vnni_i32_no_overflow \
-            --show rattlex_core.QuantMath.quant_dot_error_step \
-            --show rattlex_core.QuantMath.dequant_roundtrip_error_half_step \
-            "${CACHE_DIR}"
+          echo "=== Step B: Dual-kernel antt-core recheck + Anti-Hollowing Theorem Signature Lock ==="
+          python3 scripts/check_theorem_signatures.py \
+            --antt-core ./antt/target/debug/antt-core \
+            --cache-dir "${CACHE_DIR}" \
+            --lock THEOREM_SIGNATURES.lock
 
   gate-3-differential-fuzzing:
     name: "Gate 3: Real-Kernel Differential & >128 GiB VMA Stress"
@@ -116,7 +113,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Run P1-03b Linux kernel NUMA differential test (264 cases)
+      - name: Run P1-03b Linux kernel NUMA differential test (265 cases)
         run: |
           gcc -O2 -Wall -Wextra -Werror models/diff_fuzz/test_numa_kernel_diff.c -o /tmp/test_numa_kernel_diff
           /tmp/test_numa_kernel_diff
@@ -125,6 +122,12 @@ jobs:
         run: |
           gcc -O2 -Wall -Wextra -Werror runtime/arena_heap/bench/vma_128gib_stress.c -o /tmp/vma_128gib_stress
           /tmp/vma_128gib_stress
+
+      - name: Run P1-02a/c Guarded FFI slice_guard C suite & Python adversarial memoryview bridge
+        run: |
+          gcc -O2 -Wall -Wextra -Werror -Iruntime/ffi_guard runtime/ffi_guard/test_slice_guard.c -o /tmp/test_slice_guard
+          /tmp/test_slice_guard
+          python3 -m unittest prototypes/ffi_guard_python_demo/test_adversarial_ffi.py -v
 
       - name: Run P2-01 + P2-03 read-only mmap safetensors security & F_SEAL_WRITE suite
         run: |

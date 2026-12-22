@@ -2,11 +2,13 @@
 # DO NOT EDIT MANUALLY in Track-2 PRs. Regenerate only after Track-1 RFC approval:
 #   python3 scripts/check_assumptions.py --update-spec-lock SPEC_LOCK.sha256 --root .
 
-e55bb8fe350a6e0850c5a1c6ef2511c26c307aef54175ac475f21b22ee2143bc  .github/CODEOWNERS
-777a24518f6d57bb41ba4e48404fc9abb14c15c12f7d42850abcab6b528ba42f  .github/workflows/proof-gate.yml
+ce5cdbc1ece564711ff6cee89d827354e4027ad54a312ae77595bfa3ff76d36d  .github/CODEOWNERS
+5546595128fcbfec734d26688b69e50272c400b4421c7674720631df68617384  .github/workflows/proof-gate.yml
 c906c2d403ac9d5676a29ad07c4ce02ccd290ee803640dbc9dbd991a3a34fa6f  NORTH_STAR.md
-09b5711375cc98fa44f8ec4d5b753a29dd45b5dcd36f0bdd4ab67adf01d00064  TRUST_LEDGER.md
-ae904a7896a0868d01c095d6b7e71db59b74da5642eb058ea17639560e2ae5b2  scripts/check_assumptions.py
+38c75a3de5b5ef5a03678dbe4df05187516b091ed1ab10a02202fda05ae6849f  THEOREM_SIGNATURES.lock
+f3e68537a0e240e839ce330e5a9a8a57d2c1850c6f3d157e41985a8cfeba062e  TRUST_LEDGER.md
+fb88776df1f63a2df1155a43f8c7ac8a3a7ee6bc3948c8d80d7168f3064056ac  scripts/check_assumptions.py
+40abf3ed2db43ccde3e9eace8cb6ef0ded1d4d04e5ef0b15c94cf83636af49ab  scripts/check_theorem_signatures.py
 a8c060ad0c161c6c77302d17522d84b312c03a0632ae397010b0706684f5d897  tasks/P1-01-arena-heap/NorthStar.spec
 de071db9bf1b6402d19273edb64832416a80a6b6ed24b5d67aa8c1d4ed805cdb  tasks/P1-01-arena-heap/P1-01a-bitmap-core/SPEC.spec
 5fb1813d6f87a0bb669ade522b09028a2c04dd18817e40b7adc44943b3a77d0f  tasks/P1-01-arena-heap/P1-01b-bitmap-proof/SPEC.spec

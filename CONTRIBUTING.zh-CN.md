@@ -15,7 +15,7 @@
 - 修改已冻结的 `.spec` 契约或 `NORTH_STAR.md`；
 - 新增、放宽或消除 [`TRUST_LEDGER.md`](./TRUST_LEDGER.md) 中的外部假设与缺陷记录；
 - 修改 `SPEC_LOCK.sha256`、`scripts/check_assumptions.py` 或 `.github/workflows/proof-gate.yml`；
-- 修改 `models/` 硬件/系统调用模型或 `prover/` 校验内核。
+- 修改 `models/` 硬件/系统调用模型、`antt/kernels/` 或 `antt/crates/` 校验内核、`rattle/logic/` / `x86-model/` 形式化语义，或 `THEOREM_SIGNATURES.lock` 冻结定理签名锁。
 
 ### 轨道 2：实现、证明与测试提交（交答卷 → 零人工自动合入）
 只要 PR 对应 [`BLUEPRINT.md`](./BLUEPRINT.md) 或 [`tasks/`](./tasks/) 中的原子任务节点，且**未触碰轨道 1 受保护文件**，即**无需人工 Code Owner 审批**——通过 DCO 与三道自动化 CI 门禁后由 GitHub **Merge Queue** 自动合入（参考样板 [PR #1](https://github.com/rattlex-org/rattlex/pull/1)）：

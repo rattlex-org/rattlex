@@ -116,21 +116,36 @@ class TestCheckAssumptions(unittest.TestCase):
         hits = detect_protected_changes(
             [
                 "runtime/arena_heap/pool.rt",
-                "verified_libs/zlib/zlib.spec",
+                "verified_libs/rattlex_core/src/Bitmap64.antt",
+                "tasks/demo.spec",
                 "TRUST_LEDGER.md",
                 "SPEC_LOCK.sha256",
+                "THEOREM_SIGNATURES.lock",
+                "scripts/check_theorem_signatures.py",
                 "tasks/P1-01/NorthStar.antt",
                 "models/x86_64/vnni.antt",
+                "antt/kernels/judge/src/lib.rs",
+                "antt/kernels/proved/src/lib.rs",
+                "antt/crates/antt-bytes/src/wire.rs",
+                "rattle/logic/mir/Lib.antt",
+                "x86-model/x86/Lib.antt",
             ]
         )
         self.assertEqual(
             hits,
             [
-                "verified_libs/zlib/zlib.spec",
+                "tasks/demo.spec",
                 "TRUST_LEDGER.md",
                 "SPEC_LOCK.sha256",
+                "THEOREM_SIGNATURES.lock",
+                "scripts/check_theorem_signatures.py",
                 "tasks/P1-01/NorthStar.antt",
                 "models/x86_64/vnni.antt",
+                "antt/kernels/judge/src/lib.rs",
+                "antt/kernels/proved/src/lib.rs",
+                "antt/crates/antt-bytes/src/wire.rs",
+                "rattle/logic/mir/Lib.antt",
+                "x86-model/x86/Lib.antt",
             ],
         )
 

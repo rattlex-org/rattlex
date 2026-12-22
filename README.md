@@ -55,18 +55,23 @@ cd rattlex
 # 1. Gate 1 (~0.05s, Python 3 only): verify frozen SPEC_LOCK.sha256 & zero unapproved axioms / ?holes
 python3 scripts/check_assumptions.py --ledger TRUST_LEDGER.md --spec-lock SPEC_LOCK.sha256 --root . --strict-tier2
 
-# 2. Gate 3 (~2s, gcc on Linux x86-64): run real-kernel >128 GiB VMA, mmap F_SEAL_WRITE, NUMA & AVX2/VNNI suites
+# 2. Gate 3 (~3s, gcc + Python 3 on Linux x86-64): real-kernel >128 GiB VMA, mmap F_SEAL_WRITE, NUMA, Guarded FFI & AVX2/VNNI suites
 gcc -O2 -Wall -Wextra -Werror runtime/arena_heap/bench/vma_128gib_stress.c -o /tmp/t_vma && /tmp/t_vma
+gcc -O2 -Wall -Wextra -Werror -Iruntime/ffi_guard runtime/ffi_guard/test_slice_guard.c -o /tmp/t_slice && /tmp/t_slice
 gcc -O2 -Wall -Wextra -Werror verified_libs/safetensors/test_safetensors_mmap.c -o /tmp/t_st && /tmp/t_st
 gcc -O2 -Wall -Wextra -Werror -mavx2 verified_libs/quant_kernels/test_quant_vnni_diff.c -o /tmp/t_vnni && /tmp/t_vnni
 gcc -O2 -Wall -Wextra -Werror models/diff_fuzz/test_numa_kernel_diff.c -o /tmp/t_numa && /tmp/t_numa
+python3 -m unittest prototypes/ffi_guard_python_demo/test_adversarial_ffi.py -v
 
-# 3. Gate 2 (Rust/Cargo on Linux or macOS): check all 29 formal theorems in verified_libs/rattlex_core/
+# 3. Gate 2 (Rust/Cargo on Linux or macOS): check verified_libs/rattlex_core/ + dual-kernel Theorem Signature Lock
 cargo build --manifest-path antt/Cargo.toml --bin antt --bin antt-core
-antt/target/debug/antt check --project verified_libs/rattlex_core/antt-project.json
+CACHE_DIR="$(mktemp -d)"
+export ANTT_CACHE_DIR="${CACHE_DIR}"
+(cd verified_libs/rattlex_core && ../../antt/target/debug/antt check src)
+python3 scripts/check_theorem_signatures.py --cache-dir "${CACHE_DIR}" --lock THEOREM_SIGNATURES.lock
 ```
 
-In CI ([`proof-gate.yml`](./.github/workflows/proof-gate.yml)), Gate 2 additionally re-verifies every theorem through **both** AnTT kernels (`antt-core --kernel both --allow-native-ext nat`: fast `judge` + Aeneas-verified `proved` kernel) in ~21 seconds using exact-hash cached binaries.
+In CI ([`proof-gate.yml`](./.github/workflows/proof-gate.yml)), Gate 2 checks every theorem through **both** AnTT kernels (`antt-core --kernel both --allow-native-ext nat`: fast `judge` + Aeneas-verified `proved` kernel) AND locks every theorem statement plus its transitively referenced definitions against [`THEOREM_SIGNATURES.lock`](./THEOREM_SIGNATURES.lock) (blocking silent theorem hollowing) in ~21 seconds using exact-hash cached binaries. When `antt/` is modified, Gate 2 also runs AnTT's Rust deserialization & kernel test suites (`cargo test`).
 
 ---
 
@@ -81,14 +86,16 @@ We keep our verified claims 100% honest and machine-checkable:
 
 | Pillar | Governance / AnTT Proof (Gate 1–2) | Real-Kernel / Hardware Suite (Gate 3) | `.rt` Machine-Code `verdict` |
 | :--- | :---: | :---: | :---: |
-| **Frozen Spec Lock & TCB Ledger** (`SPEC_LOCK.sha256`, `TRUST_LEDGER.md`) | 🟢 17 locked files, 0 violations | 🟢 12/12 scanner unit tests | — |
-| **Dual-Kernel AnTT Checking** (`judge` + Aeneas `proved`) | 🟢 29 zero-axiom theorems (~2s) | 🟢 Exact-hash CI binary cache | 🔵 Independent 3rd checker (`P4-01`) |
-| **>128 GiB Arena Heap** (`Bitmap64`, `SegmentAddr`, `vma_128gib_stress`) | 🟢 10 theorems (`P1-01b/c`) | 🟡 128 GiB live / 256 GiB cumul., peak 1,049 VMAs | 🔵 Integrate into `rattle/library/heap` |
-| **Guarded Python / C `.so` FFI** (`SliceGuard`, `Tainted<T>`) | 🟢 3 theorems (`P1-02a`) | 🔵 Guarded C ABI boundary (`P1-02b/c`) | 🔵 Eliminate `--unproved` infection |
-| **NUMA `SYS_mbind` Whitelist** (`NumaModel`, `ASM-003`) | 🟢 4 theorems (`P1-03a`) | 🟡 264 real `SYS_mbind` cases, 32 MiB zero-mutation | 🔵 Wire syscall whitelist into runtime |
-| **Zero-Copy Read-Only `mmap` SafeTensors** (`SafeTensors`, `ASM-002`) | 🟢 6 theorems (`P2-01/03`) | 🟡 `F_SEAL_WRITE` EPERM + 8 adversarial blocks | 🔵 Native `.rt` SafeTensors loader |
-| **Low-Precision `FP16/BF16/FP8` & AVX2/VNNI** (`QuantMath`) | 🟢 6 theorems (`P3-01/02`, symbolic bounds) | 🟡 65,536-dim `i32` overflow-free + 1k AVX2/VNNI diff | 🔴 Compiler intrinsic lowering |
+| **Frozen Spec & Signature Lock** (`SPEC_LOCK.sha256`, `THEOREM_SIGNATURES.lock`, `CODEOWNERS`) | 🟢 19 locked files + `antt/kernels/` TCB protection | 🟢 16/16 scanner & anti-hollowing unit tests | — |
+| **Dual-Kernel AnTT Checking** (`judge` + Aeneas `proved`) | 🟢 **32 substantive theorems** + 2 boundary stubs (0 axioms) | 🟢 Exact-hash CI cache + `cargo test` on `antt/` diffs | 🔵 Independent 3rd checker (`P4-01`) |
+| **>128 GiB Arena Heap** (`Bitmap64`, `SegmentAddr`, `vma_128gib_stress`) | 🟢 14 theorems (`P1-01b/c`, incl. `live_count` & `alloc_none_iff_full`) | 🟡 C prototype: 128 GiB live / 256 GiB cumul., peak 1,049 VMAs | 🔵 Integrate into `rattle/library/heap` (Issue `#3`) |
+| **Guarded Python / C `.so` FFI** (`SliceGuard`, `Tainted<T>`) | 🟢 3 theorems (`P1-02a`) | 🟡 C `slice_guard.h` + Python RLE (`RXZ1`) adversarial prototype | 🔵 Compile real `rattle/examples/zlib` `.rt` (needs `#2`) |
+| **NUMA `SYS_mbind` Whitelist** (`NumaModel`, `ASM-003`) | 🟢 4 theorems (`P1-03a`, strict `< 2^64`) + 1 `ASM-003` stub | 🟡 265 real `SYS_mbind` cases, 32 MiB zero-mutation | 🔵 Wire syscall whitelist into runtime |
+| **Zero-Copy Read-Only `mmap` SafeTensors** (`SafeTensors`, `ASM-002`) | 🟢 5 theorems (`P2-01/03`) + 1 `ASM-002` stub | 🟡 C harness: `F_SEAL_WRITE` EPERM + 8 adversarial blocks | 🔵 Native `.rt` SafeTensors loader |
+| **Low-Precision `FP16/BF16/FP8` & AVX2/VNNI** (`QuantMath`) | 🟢 6 theorems (`P3-01/02`, symbolic bounds) | 🟡 C harness: 65,536-dim `i32` overflow-free + 1k AVX2/VNNI diff | 🔴 Compiler intrinsic lowering |
 | **Multi-Architecture Target Interface** (`RFC-0001`: ARM64 / GPU) | 🔵 Contract drafted in `rfcs/0001` | 🔴 Planned (v2.0) | 🔴 Planned (v2.0) |
+
+> **Honest Scope Reminder**: Currently, the AnTT proofs in `verified_libs/rattlex_core/` are standalone mathematical models, and the C/Python suites in Gate 3 are unverified reference/differential prototypes—mechanical refinement linking them down to `.rt` machine-code `verdict` binaries is tracked in Issues `#2` (`rattle/bootstrap.sh`) and `#3` (`alloc.rt`). RattleX is not yet a production verified library.
 
 ---
 
@@ -110,19 +117,19 @@ Every task under [`tasks/`](./tasks/) is intentionally sliced to fit inside a **
 > **Fork PR Checklist**:
 > 1. Sign commits with DCO (`git commit -s`).
 > 2. When opening a PR from your fork on GitHub, ensure the **base repository** is **`rattlex-org/rattlex` (`main`)**—not upstream `anthropics/rattle`.
-> 3. Track-1 edits (`.spec`, `TRUST_LEDGER.md`, `SPEC_LOCK.sha256`, `models/`, `prover/`) require an RFC under [`rfcs/`](./rfcs/) and core maintainer sign-off.
+> 3. Track-1 edits (`.spec`, `TRUST_LEDGER.md`, `SPEC_LOCK.sha256`, `THEOREM_SIGNATURES.lock`, `models/`, `antt/kernels/`, `antt/crates/`, `rattle/logic/`, `x86-model/`) require an RFC under [`rfcs/`](./rfcs/) and core maintainer sign-off.
 
 ---
 
-## Verified Core Modules (`verified_libs/rattlex_core/`, 29 Zero-Axiom Theorems)
+## Verified Core Modules (`verified_libs/rattlex_core/`, 32 Substantive Zero-Axiom Theorems + 2 Boundary Stubs)
 
-Every theorem below is checked on every PR by **both** `antt/kernels/judge` and `antt/kernels/proved`:
+Every item below is checked on every PR by **both** `antt/kernels/judge` and `antt/kernels/proved`, and cryptographically pinned (statement + transitively referenced definitions) in [`THEOREM_SIGNATURES.lock`](./THEOREM_SIGNATURES.lock):
 
-1. **[`Bitmap64.antt`](./verified_libs/rattlex_core/src/Bitmap64.antt)** (`P1-01b`, 7 theorems): 64-slot slab bitmap disjointness, `u64` bound preservation, and `alloc`/`free` exact round-trip identity.
+1. **[`Bitmap64.antt`](./verified_libs/rattlex_core/src/Bitmap64.antt)** (`P1-01b`, 11 theorems): 64-slot slab bitmap disjointness, `u64` bound preservation, `alloc`/`free` round-trip, recursive `live_count` decrement on free (`free_preserves_other_slots`), `alloc_slot` soundness, and full exhaustiveness (`alloc_none_iff_full`).
 2. **[`SegmentAddr.antt`](./verified_libs/rattlex_core/src/SegmentAddr.antt)** (`P1-01c`, 3 theorems): Aligned segment virtual-address bounds, zero `u64` wraparound, and pairwise disjoint byte intervals.
 3. **[`SliceGuard.antt`](./verified_libs/rattlex_core/src/SliceGuard.antt)** (`P1-02a`, 3 theorems): Tainted FFI slice bounds, zero wraparound, element indexing safety, and disjointness symmetry.
-4. **[`NumaModel.antt`](./verified_libs/rattlex_core/src/NumaModel.antt)** (`P1-03a`, 4 theorems): Whitelisted Linux `mbind` transition model proving strict virtual-memory identity across all outcomes (`ASM-003`).
-5. **[`SafeTensors.antt`](./verified_libs/rattlex_core/src/SafeTensors.antt)** (`P2-01` + `P2-03`, 6 theorems): 100 MB header DoS cap, zero-copy read-only `mmap` bounds, non-overlapping relative offsets implying disjoint virtual-address intervals, and read-only view invariance (`ASM-002`).
+4. **[`NumaModel.antt`](./verified_libs/rattlex_core/src/NumaModel.antt)** (`P1-03a`, 4 substantive theorems + 1 definitional `ASM-003` stub): Whitelisted Linux `mbind` transition model rejecting invalid/unaligned ranges, strict `addr + len >= 2^64` rejection (`u64_limit_range_rejected`), zero-mask rejection, and valid forwarding (`numa_hint_preserves_memory` is a definitional `refl` model stub backed empirically by Gate 3).
+5. **[`SafeTensors.antt`](./verified_libs/rattlex_core/src/SafeTensors.antt)** (`P2-01` + `P2-03`, 5 substantive theorems + 1 definitional `ASM-002` stub): 100 MB header DoS cap, zero-copy read-only `mmap` pointer & element bounds, and non-overlapping relative offsets implying disjoint virtual-address intervals (`readonly_mmap_preserves_view` is a definitional `refl` model stub backed empirically by Gate 3 `F_SEAL_WRITE`).
 6. **[`QuantMath.antt`](./verified_libs/rattlex_core/src/QuantMath.antt)** (`P3-01` + `P3-02`, 6 theorems): Parameterized `FP32`/`FP16`/`BF16`/`FP8` formats, bit-exact `FP32 -> BF16` sign & exponent preservation, VNNI `vpdpbusd` quad-MAC bound, strict `i32` overflow-freedom up to 65,536 inner dimensions, linear dot-product error induction, and universal symbolic half-step quantization error bounds for all $x \in \mathbb{N}, q > 0$.
 
 ---
@@ -131,16 +138,16 @@ Every theorem below is checked on every PR by **both** `antt/kernels/judge` and 
 
 > Read the full founding statement in **[MANIFESTO.en.md](./MANIFESTO.en.md)** ([中文](./MANIFESTO.md)).
 
-Upstream `anthropics/rattle` demonstrated that machine-checked proofs down to machine-code bytes can anchor AI-generated systems software—yet explicitly left the snapshot unmaintained, partially unaudited, and constrained by ~64 GiB VMA fragmentation, all-or-nothing `--unproved` FFI loss, and missing read-only `mmap`/low-precision/VNNI primitives.
+Upstream `anthropics/rattle` demonstrated that machine-checked proofs down to machine-code bytes can anchor AI-generated systems software—yet explicitly left the snapshot unmaintained, partially unaudited, and constrained by per-large-block VMA fragmentation (`alloc.rt` `MAPPING_UNIT = 512 KiB`, hitting default `vm.max_map_count = 65,530` around ~32–128 GiB depending on block size), all-or-nothing `--unproved` FFI loss, and missing read-only `mmap`/low-precision/VNNI primitives.
 
 We believe technology should empower people rather than gatekeep them. Respecting real technical safety does not justify shifting alignment burdens onto lawful independent developers or concentrating frontier infrastructure inside a few institutions. RattleX chooses independence and full open source—proving through verifiable engineering, even under modest compute and model constraints, that community-built tools can turn individual craft into shared public infrastructure.
 
 | Dimension | Upstream `anthropics/rattle` | **RattleX** |
 | :--- | :--- | :--- |
-| **Governance & Collaboration** | Unmaintained research snapshot; PRs closed | Community-governed, cryptographic `SPEC_LOCK`, dual-track Proof-Gated CI & Merge Queue |
-| **Trust & FFI Model** | Closed island (crossing FFI triggers `--unproved`) | **Tiered Trust (`Verified Core + Guarded Boundary`)**: `Tainted<T>` + verified `.so` guards |
-| **Memory & Modern Compute** | ~64 GiB VMA limit; no safe `mmap`/FP8/VNNI | >128 GiB Arena segments, zero-copy read-only `mmap`, `O_DIRECT`, `FP16`/`BF16`/`FP8` & VNNI |
-| **Verification Assurance** | Single-kernel check; x86-64 Linux only | Dual-kernel (`judge` + Aeneas `proved`) CI + real-kernel diff suites + `RFC-0001` target interface |
+| **Governance & Collaboration** | Unmaintained research snapshot; PRs closed | Community-governed, cryptographic `SPEC_LOCK` + `THEOREM_SIGNATURES.lock`, dual-track Proof-Gated CI & Merge Queue |
+| **Trust & FFI Model** | Closed island (crossing FFI triggers `--unproved`) | **Tiered Trust (`Verified Core + Guarded Boundary`)**: `Tainted<T>` + guarded C ABI boundary (prototype today, `.rt` next) |
+| **Memory & Modern Compute** | Per-block VMA wall (~32–128 GiB at 65,530 VMAs); no safe `mmap`/FP8/VNNI | >128 GiB Arena segments, zero-copy read-only `mmap`, `O_DIRECT`, `FP16`/`BF16`/`FP8` & VNNI |
+| **Verification Assurance** | Single-kernel check; x86-64 Linux only | Dual-kernel (`judge` + Aeneas `proved`) + signature-locked CI + real-kernel diff suites + `RFC-0001` target interface |
 
 **Everyone contributes to one shared foundation; that foundation serves everyone in return.**
 
@@ -148,8 +155,9 @@ We believe technology should empower people rather than gatekeep them. Respectin
 
 ## Repository Map & Key Documents
 
-- [`verified_libs/`](./verified_libs/) — Dual-kernel AnTT formal modules (`rattlex_core`), SafeTensors `mmap`, and quantization/VNNI suites
-- [`runtime/`](./runtime/) — Large-memory Arena heap (`arena_heap/`) and LLVM-exception runtime code
+- [`verified_libs/`](./verified_libs/) — Dual-kernel AnTT formal modules (`rattlex_core/`) and Gate 3 C differential harnesses (see [`verified_libs/README.md`](./verified_libs/README.md))
+- [`prototypes/`](./prototypes/) — Unverified experimental prototypes (e.g. `ffi_guard_python_demo/` RLE + Python `memoryview` bridge exercising `slice_guard.h` prior to bootstrapped `.rt` `zlib`)
+- [`runtime/`](./runtime/) — Large-memory Arena heap (`arena_heap/`), Guarded FFI C headers (`ffi_guard/`), and LLVM-exception runtime code
 - [`tasks/`](./tasks/) — Self-contained 5-hour \$20 AI-budget micro-task kits (`NorthStar.spec`, `SPEC.spec`, `CONTEXT.md`, `verify_task.sh`)
 - [`models/`](./models/) — Syscall transition models & real-kernel differential fuzz harnesses
 - [`rattle/`](./rattle/), [`antt/`](./antt/), [`x86-model/`](./x86-model/) — Upstream compiler, cubical proof assistant, and formal x86-64 model

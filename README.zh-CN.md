@@ -55,18 +55,23 @@ cd rattlex
 # 1. Gate 1（约 0.05s，仅需 Python 3）：校验冻结契约 SPEC_LOCK.sha256 与零违规公理/?hole 扫描
 python3 scripts/check_assumptions.py --ledger TRUST_LEDGER.md --spec-lock SPEC_LOCK.sha256 --root . --strict-tier2
 
-# 2. Gate 3（约 2s，Linux x86-64 + gcc）：实跑 >128 GiB VMA、mmap F_SEAL_WRITE、NUMA 与 AVX2/VNNI 真机测试
+# 2. Gate 3（约 3s，Linux x86-64 + gcc + Python 3）：实跑 >128 GiB VMA、mmap F_SEAL_WRITE、NUMA、守卫 FFI 与 AVX2/VNNI 测试
 gcc -O2 -Wall -Wextra -Werror runtime/arena_heap/bench/vma_128gib_stress.c -o /tmp/t_vma && /tmp/t_vma
+gcc -O2 -Wall -Wextra -Werror -Iruntime/ffi_guard runtime/ffi_guard/test_slice_guard.c -o /tmp/t_slice && /tmp/t_slice
 gcc -O2 -Wall -Wextra -Werror verified_libs/safetensors/test_safetensors_mmap.c -o /tmp/t_st && /tmp/t_st
 gcc -O2 -Wall -Wextra -Werror -mavx2 verified_libs/quant_kernels/test_quant_vnni_diff.c -o /tmp/t_vnni && /tmp/t_vnni
 gcc -O2 -Wall -Wextra -Werror models/diff_fuzz/test_numa_kernel_diff.c -o /tmp/t_numa && /tmp/t_numa
+python3 -m unittest prototypes/ffi_guard_python_demo/test_adversarial_ffi.py -v
 
-# 3. Gate 2（Linux 或 macOS + Rust/Cargo）：校验 verified_libs/rattlex_core/ 全部 29 条零公理形式化定理
+# 3. Gate 2（Linux 或 macOS + Rust/Cargo）：校验 verified_libs/rattlex_core/ 并核对双核定理签名锁
 cargo build --manifest-path antt/Cargo.toml --bin antt --bin antt-core
-antt/target/debug/antt check --project verified_libs/rattlex_core/antt-project.json
+CACHE_DIR="$(mktemp -d)"
+export ANTT_CACHE_DIR="${CACHE_DIR}"
+(cd verified_libs/rattlex_core && ../../antt/target/debug/antt check src)
+python3 scripts/check_theorem_signatures.py --cache-dir "${CACHE_DIR}" --lock THEOREM_SIGNATURES.lock
 ```
 
-在 CI（[`proof-gate.yml`](./.github/workflows/proof-gate.yml)）中，Gate 2 还会通过 **`antt-core --kernel both --allow-native-ext nat`**（快核 `judge` + Aeneas 形式化验证慢核 `proved`）交叉复核每条定理，借助精确哈希二进制缓存全程仅约 **21 秒**。
+在 CI（[`proof-gate.yml`](./.github/workflows/proof-gate.yml)）中，Gate 2 通过 **`antt-core --kernel both --allow-native-ext nat`**（快核 `judge` + Aeneas 形式化验证慢核 `proved`）交叉复核每条定理，并将全部定理签名及其传递引用的定义与 [`THEOREM_SIGNATURES.lock`](./THEOREM_SIGNATURES.lock) 逐字比对（彻底堵死“掏空定理结论”绕过），借助精确哈希缓存全程约 **21 秒**；修改 `antt/` 时还会强制运行 AnTT 自身的 Rust 单测（`cargo test`）。
 
 ---
 
@@ -81,14 +86,16 @@ antt/target/debug/antt check --project verified_libs/rattlex_core/antt-project.j
 
 | 核心支柱 | 治理与 AnTT 双核证明（Gate 1–2） | 真机内核与硬件差分（Gate 3） | `.rt` 机器码 `verdict` |
 | :--- | :---: | :---: | :---: |
-| **冻结契约锁与假设账本**（`SPEC_LOCK.sha256`、`TRUST_LEDGER.md`） | 🟢 17 份锁定文件，0 违规 | 🟢 12/12 扫描器单测通过 | — |
-| **AnTT 双核交叉验签**（`judge` + Aeneas `proved`） | 🟢 29 条零公理定理（~2s） | 🟢 精确哈希二进制缓存 | 🔵 第三独立校验内核（`P4-01`） |
-| **>128 GiB Arena 堆**（`Bitmap64`、`SegmentAddr`、`vma_128gib_stress`） | 🟢 10 条定理（`P1-01b/c`） | 🟡 128 GiB 活跃 / 256 GiB 累计，峰值 1,049 VMA | 🔵 合入 `rattle/library/heap` |
-| **受守卫 Python / C `.so` FFI**（`SliceGuard`、`Tainted<T>`） | 🟢 3 条定理（`P1-02a`） | 🔵 C ABI 边界守卫（`P1-02b/c`） | 🔵 消除 `--unproved` 感染 |
-| **NUMA `SYS_mbind` 白名单**（`NumaModel`、`ASM-003`） | 🟢 4 条定理（`P1-03a`） | 🟡 264 组真机 `SYS_mbind` 差分，32 MiB 零变更 | 🔵 接入运行时系统调用白名单 |
-| **零拷贝只读 `mmap` SafeTensors**（`SafeTensors`、`ASM-002`） | 🟢 6 条定理（`P2-01/03`） | 🟡 `F_SEAL_WRITE` EPERM + 8 大畸形攻击拦截 | 🔵 原生 `.rt` 加载器 |
-| **低精度 `FP16/BF16/FP8` 与 AVX2/VNNI**（`QuantMath`） | 🟢 6 条定理（`P3-01/02`，全称符号误差界） | 🟡 65,536 维 `i32` 零溢出 + 1,000 组 VNNI 差分 | 🔴 编译器内建指令下沉 |
+| **冻结契约与签名锁**（`SPEC_LOCK.sha256`、`THEOREM_SIGNATURES.lock`、`CODEOWNERS`） | 🟢 19 份锁定文件 + `antt/kernels/` TCB 保护 | 🟢 16/16 扫描器与防掏空单测 | — |
+| **AnTT 双核交叉验签**（`judge` + Aeneas `proved`） | 🟢 **32 条实质零公理定理** + 2 条边界定义桩 | 🟢 精确哈希缓存 + `antt/` 变更强制 `cargo test` | 🔵 第三独立校验内核（`P4-01`） |
+| **>128 GiB Arena 堆**（`Bitmap64`、`SegmentAddr`、`vma_128gib_stress`） | 🟢 14 条定理（`P1-01b/c`，含 `live_count` 与 `alloc_none_iff_full`） | 🟡 C 原型：128 GiB 活跃 / 256 GiB 累计，峰值 1,049 VMA | 🔵 合入 `rattle/library/heap`（Issue `#3`） |
+| **受守卫 Python / C `.so` FFI**（`SliceGuard`、`Tainted<T>`） | 🟢 3 条定理（`P1-02a`） | 🟡 C `slice_guard.h` + Python RLE (`RXZ1`) 对抗原型 | 🔵 接入真实 `rattle/examples/zlib` `.rt`（待 `#2`） |
+| **NUMA `SYS_mbind` 白名单**（`NumaModel`、`ASM-003`） | 🟢 4 条定理（`P1-03a`，严格 `< 2^64`）+ 1 条 `ASM-003` 定义桩 | 🟡 265 组真机 `SYS_mbind` 差分，32 MiB 零变更 | 🔵 接入运行时系统调用白名单 |
+| **零拷贝只读 `mmap` SafeTensors**（`SafeTensors`、`ASM-002`） | 🟢 5 条定理（`P2-01/03`）+ 1 条 `ASM-002` 定义桩 | 🟡 C 参比：`F_SEAL_WRITE` EPERM + 8 大畸形攻击拦截 | 🔵 原生 `.rt` 加载器 |
+| **低精度 `FP16/BF16/FP8` 与 AVX2/VNNI**（`QuantMath`） | 🟢 6 条定理（`P3-01/02`，全称符号误差界） | 🟡 C 参比：65,536 维 `i32` 零溢出 + 1,000 组 VNNI 差分 | 🔴 编译器内建指令下沉 |
 | **多架构目标机器抽象**（`RFC-0001`：ARM64 / GPU） | 🔵 契约草案见 `rfcs/0001` | 🔴 规划中（v2.0） | 🔴 规划中（v2.0） |
+
+> **诚实边界声明**：当前 `verified_libs/rattlex_core/` 为独立 AnTT 数学模型，Gate 3 中的 C/Python 套件为未形式化验证的参考原型与差分测试——两者之间尚未经由自举后的 `.rt` 编译器打通机器码 `verdict` 精化（推进见 Issue `#2` 与 `#3`）。RattleX 目前尚不可作为生产级“已验证基础库”直接使用。
 
 ---
 
@@ -110,7 +117,7 @@ antt/target/debug/antt check --project verified_libs/rattlex_core/antt-project.j
 > **Fork 提交 PR 提醒**：
 > 1. 所有提交需携带 DCO 签名（`git commit -s`）。
 > 2. 在 GitHub 上从你的 Fork 发起 PR 时，请确认 **base repository** 指向 **`rattlex-org/rattlex` 的 `main`**（而非上游 `anthropics/rattle`）。
-> 3. Track 1 修改（`.spec`、`TRUST_LEDGER.md`、`SPEC_LOCK.sha256`、`models/`、`prover/`）需先在 [`rfcs/`](./rfcs/) 提交 Spec RFC 并经核心维护者审批。
+> 3. Track 1 修改（`.spec`、`TRUST_LEDGER.md`、`SPEC_LOCK.sha256`、`THEOREM_SIGNATURES.lock`、`models/`、`antt/kernels/`、`antt/crates/`、`rattle/logic/`、`x86-model/`）需先在 [`rfcs/`](./rfcs/) 提交 Spec RFC 并经核心维护者审批。
 
 ---
 
@@ -118,23 +125,24 @@ antt/target/debug/antt check --project verified_libs/rattlex_core/antt-project.j
 
 > 完整创立声明见 **[MANIFESTO.md](./MANIFESTO.md)**（[English](./MANIFESTO.en.md)）。
 
-面对 AI 生成代码泛滥、人工审查与传统测试难以验证的现实，Rattle 给出了穿透至机器码字节的形式化证明范式；但原版明确不再维护且存在约 64 GiB VMA 碎片、跨 FFI 即丢失证明、缺少只读 `mmap`/低精度/VNNI 等局限。
+面对 AI 生成代码泛滥、人工审查与传统测试难以验证的现实，Rattle 给出了穿透至机器码字节的形式化证明范式；但原版明确不再维护且存在大块独立 `mmap` 导致的 VMA 碎片上限（`alloc.rt` 中 `MAPPING_UNIT = 512 KiB`，在默认 `vm.max_map_count = 65,530` 下视块大小于约 32–128 GiB 撞墙）、跨 FFI 即丢失证明、缺少只读 `mmap`/低精度/VNNI 等局限。
 
 我们相信技术应当服务于人，而非成为限制人的工具。尊重真实的安全责任，不意味着可以将安全对齐的不足转嫁给守法的普通开发者，或借此抬高技术准入门槛、将前沿能力集中于少数大机构。RattleX 选择独立与全面开源，希望在有限资源与权限条件下，以可机器核验的工程成果证明个人与社区的能力，把个人创造沉淀为公共技术积累——**所有人共同服务一件事，而这件事反过来为所有人提供便利。**
 
 | 维度 | 原版 `anthropics/rattle` | **RattleX** |
 | :--- | :--- | :--- |
-| **维护与协作状态** | 官方声明不维护、不接受 PR、未审计 | 社区持续维护、加密 `SPEC_LOCK`、双轨 Proof-Gated CI 与 Merge Queue |
-| **信任与边界模型** | 全有或全无的封闭孤岛（跨 FFI 即 `--unproved`） | **分层信任（Verified Core + Guarded Boundary）**：`Tainted<T>` + 自动守卫 `.so` |
-| **大内存与现代算力** | 受限于约 64 GiB VMA 碎片、缺只读 `mmap`/低精度/VNNI | >128 GiB Arena 区段池、只读 `mmap`、`O_DIRECT`、`FP16`/`BF16`/`FP8` 与 VNNI 量化核 |
-| **公信力与多架构** | 单内核验证、硬绑定 x86-64 Linux | 双核（`judge` + Aeneas `proved`）交叉验签 + 真机差分测试 + `RFC-0001` 多架构接口 |
+| **维护与协作状态** | 官方声明不维护、不接受 PR、未审计 | 社区持续维护、加密 `SPEC_LOCK` + `THEOREM_SIGNATURES.lock`、双轨 Proof-Gated CI 与 Merge Queue |
+| **信任与边界模型** | 全有或全无的封闭孤岛（跨 FFI 即 `--unproved`） | **分层信任（Verified Core + Guarded Boundary）**：`Tainted<T>` + 守卫 C ABI 边界（当前为原型，待接入 `.rt`） |
+| **大内存与现代算力** | 异构大块 VMA 撞墙（默认 65,530 上限约 32–128 GiB）；缺只读 `mmap`/低精度/VNNI | >128 GiB Arena 区段池、只读 `mmap`、`O_DIRECT`、`FP16`/`BF16`/`FP8` 与 VNNI 量化核 |
+| **公信力与多架构** | 单内核验证、硬绑定 x86-64 Linux | 双核（`judge` + Aeneas `proved`）+ 定理签名锁 CI + 真机差分测试 + `RFC-0001` 多架构接口 |
 
 ---
 
 ## 仓库目录与核心文档
 
-- [`verified_libs/`](./verified_libs/)：双核 AnTT 形式化模块（`rattlex_core`）、SafeTensors `mmap` 与量化/VNNI 测试套件
-- [`runtime/`](./runtime/)：大内存 Arena 堆（`arena_heap/`）与附带 LLVM-exception 的运行时代码
+- [`verified_libs/`](./verified_libs/)：双核 AnTT 形式化模块（`rattlex_core/`）与 Gate 3 C 参比测试套件（边界说明见 [`verified_libs/README.md`](./verified_libs/README.md)）
+- [`prototypes/`](./prototypes/)：未形式化验证的实验原型（如 `ffi_guard_python_demo/` C RLE + Python `memoryview` 守卫边界原型，待编译器自举后再对接真实 `rattle/examples/zlib`）
+- [`runtime/`](./runtime/)：大内存 Arena 堆（`arena_heap/`）、守卫 FFI C 头文件（`ffi_guard/`）与附带 LLVM-exception 的运行时代码
 - [`tasks/`](./tasks/)：5 小时 \$20 AI 套餐自包含微任务包（`NorthStar.spec`、`SPEC.spec`、`CONTEXT.md`、`verify_task.sh`）
 - [`models/`](./models/)：系统调用迁移模型与真机内核差分模糊测试套件
 - [`rattle/`](./rattle/)、[`antt/`](./antt/)、[`x86-model/`](./x86-model/)：上游编译器、立方类型论证明助手与形式化 x86-64 处理器模型

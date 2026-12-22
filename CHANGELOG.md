@@ -4,6 +4,31 @@ All notable changes to **RattleX** (forked from `anthropics/rattle` at commit `3
 
 ---
 
+## [Unreleased] - 2026-12-22 (Independent Audit Hardening & Proof-Gate Closure)
+
+Addresses every gate, TCB-protection, spec-conformance, and scope-honesty finding surfaced by an independent external audit of `v0.1-alpha` + PRs `#15`–`#16`:
+
+### Proof-Gate & TCB Security Hardening (Track 1)
+- **Closed theorem-hollowing bypass (`THEOREM_SIGNATURES.lock` + `scripts/check_theorem_signatures.py`)**: Gate 2 now verifies both the verbatim type statement AND the SHA-256 of every transitively referenced definition/record/datatype printed by `antt-core --kernel both --allow-native-ext nat --show` against `THEOREM_SIGNATURES.lock` (itself SHA-256 locked in `SPEC_LOCK.sha256` and `.github/CODEOWNERS`). Verified via live red-team tests that hollowing `distinct_slots_disjoint` to `base_addr ≡ base_addr` OR weakening `valid_range_bool` fails Gate 2 immediately while pure proof-body refactors still pass.
+- **Protected the actual verification kernels & TCB**: Replaced nonexistent `/prover/` in `.github/CODEOWNERS` and `scripts/check_assumptions.py` with `/antt/kernels/`, `/antt/crates/`, `/antt/Cargo.{toml,lock}`, `/antt/rust-toolchain.toml`, `/rattle/logic/`, `/rattle/bootstrap/`, `/x86-model/`, `/THEOREM_SIGNATURES.lock`, and `/scripts/check_theorem_signatures.py`.
+- **AnTT Rust test gate on `antt/` changes**: `.github/workflows/proof-gate.yml` now executes AnTT's deserialization & kernel `cargo test` suite whenever `antt/` changes or on binary cache miss.
+- **Enforced Gate 3 as a mandatory branch protection check**: Added `Gate 3: Real-Kernel Differential & >128 GiB VMA Stress` to the GitHub `protect-main` Ruleset required checks (4/4: DCO + Gates 1–3) and wired `test_slice_guard.c` + `prototypes/ffi_guard_python_demo/test_adversarial_ffi.py` into Gate 3 CI.
+
+### Formal Proofs & Spec Alignment (`verified_libs/rattlex_core/`)
+- **`Bitmap64.antt` (`P1-01b`)**: Added recursive `live_count`, `find_free_below`, and `alloc_slot` definitions with 4 new zero-axiom dual-kernel proofs (`free_decreases_live_count`, `free_preserves_other_slots`, `alloc_slot_sound`, and `alloc_none_iff_full`), closing the missing `SPEC.spec` §§3–4 obligations.
+- **`NumaModel.antt` (`P1-03a`)**: Fixed the 1-byte off-by-one boundary (`leb` → `ltb (r.addr + r.len) U64_LIMIT`, rejecting `addr + len == 2^64` in exact lockstep with `SPEC.spec` and `test_numa_kernel_diff.c`), added `u64_limit_range_rejected`, and added the matching `2^64` boundary case to `test_numa_kernel_diff.c` (now 265 cases).
+- **Honest theorem vs boundary-stub accounting**: Explicitly separated **32 substantive zero-axiom theorems** from the **2 definitional `refl` boundary-assumption stubs** (`numa_hint_preserves_memory` for `ASM-003`, `readonly_mmap_preserves_view` for `ASM-002`) in `THEOREM_SIGNATURES.lock`, `TRUST_LEDGER.md`, and READMEs.
+
+### Honest Naming, Documentation & Upstream VMA Math
+- **Relocated unverified RLE prototype out of `verified_libs/zlib/`**: Moved the C RLE (`RXZ1`) + Python `memoryview` FFI-guard demo to `prototypes/ffi_guard_python_demo/` and `runtime/ffi_guard/guarded_rle_demo.c`, and added `verified_libs/README.md` demarcating verified AnTT modules vs unverified Gate 3 C harnesses.
+- **Fixed broken Gate 2 CLI commands**: Replaced non-existent `antt check --project ...` in `README.md`, `README.zh-CN.md`, and `docs/DEVELOPING.md` with the exact working `(cd verified_libs/rattlex_core && ../../antt/target/debug/antt check src)` + `check_theorem_signatures.py` invocation.
+- **Accurate upstream `alloc.rt` VMA math**: Updated `vma_128gib_stress.c`, `TRUST_LEDGER.md`, and READMEs to state the audited `rattle/library/heap/src/{size.rt,alloc.rt}` block-size math (`MAPPING_UNIT = 512 KiB`, `MAX_BLOCK = 252 KiB`: ~32 GiB at 512 KiB, ~64 GiB at 1 MiB, ~128 GiB at 2 MiB under `vm.max_map_count = 65,530`).
+
+### Upstream AnTT Deserialization Hardening (`P0-04`, PR `#15`)
+- Fixed upstream `anthropics/rattle` AnTT defects `#1446` (5 LEB128 decoders silently wrapping `2^64`/`2^128` to `0`), `#1451` (duplicate header singletons), and `#1452` (JSON `as u32` truncation), backed by regression tests in `antt/crates/` and `tests/soundness_regressions/fixed/P0-04-antt-deser-1446-1451-1452.md`.
+
+---
+
 ## [v0.1-alpha] - 2026-12-21
 
 First public alpha milestone establishing RattleX's open-source governance, automated three-gate verification CI, 29 dual-kernel formal theorems, 4 real-hardware/kernel suites, and verified zero-human-review Merge Queue workflow.

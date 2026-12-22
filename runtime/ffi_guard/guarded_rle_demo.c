@@ -2,10 +2,14 @@
  * Copyright 2026 The RattleX Contributors
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  *
- * P1-02b/P1-02c Reference Guarded Shared Library (.so):
- * Demonstrates the #[export_guarded_c] ABI boundary wrapping pure inner kernels
+ * P1-02b/P1-02c Unverified Reference C Prototype (Guarded Shared Library `.so`):
+ * Demonstrates the #[export_guarded_c] ABI boundary wrapping pure inner C kernels
  * with `rx_validate_slice` and `rx_validate_disjoint_pair` before dereferencing
  * any external pointer.
+ *
+ * IMPORTANT: This is an unverified C RLE ("RXZ1") + CRC-32 prototype for testing
+ * the FFI guard and Python zero-copy buffer protocol—NOT formally verified `zlib`.
+ * Real `.rt` `rattle/examples/zlib` guarded bindings await bootstrapped `rattle`.
  *
  * Frame format for lossless RLE/literal stream (magic "RXZ1"):
  *   [0..4)  : "RXZ1"

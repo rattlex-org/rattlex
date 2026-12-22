@@ -1,9 +1,9 @@
 # Copyright 2026 The RattleX Contributors
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 """
-P1-02c: Zero-copy round-trip & subprocess-isolated adversarial FFI fuzz suite.
-Verifies frozen contract:
-  tasks/P1-02-ffi-guard/P1-02c-python-zlib-bridge/SPEC.spec
+P1-02c Prototype: Zero-copy round-trip & subprocess-isolated adversarial FFI fuzz suite
+exercising `runtime/ffi_guard/slice_guard.h` and `guarded_rle_demo.c` (unverified C RLE demo,
+not verified `zlib`).
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ import rattlex_bridge as rb  # noqa: E402
 class TestPythonGuardedFFIBridge(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.bridge = rb.RattleXGuardedZlib()
+        cls.bridge = rb.RattleXGuardedRleDemo()
 
     def test_zero_copy_roundtrip_0b_to_4mib(self) -> None:
         rng = random.Random(0x524154544C4558)
@@ -111,7 +111,7 @@ sys.path.insert(0, sys.argv[1])
 import rattlex_bridge as rb
 
 so_path = pathlib.Path(sys.argv[2])
-bridge = rb.RattleXGuardedZlib(so_path)
+bridge = rb.RattleXGuardedRleDemo(so_path)
 lib = bridge.lib
 
 u64_max = (1 << 64) - 1

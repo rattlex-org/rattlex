@@ -21,11 +21,11 @@ if [ "${CTX_LINES}" -gt 1500 ]; then
   exit 1
 fi
 
-echo "=== [P1-02c] Step 3: Python bridge & adversarial FFI fuzz hook ==="
-if [ -f "${REPO_ROOT}/verified_libs/zlib/python/test_adversarial_ffi.py" ]; then
-  python3 -m unittest "${REPO_ROOT}/verified_libs/zlib/python/test_adversarial_ffi.py" -v
+echo "=== [P1-02c] Step 3: Python bridge & adversarial FFI fuzz hook (prototype) ==="
+if [ -f "${REPO_ROOT}/prototypes/ffi_guard_python_demo/test_adversarial_ffi.py" ]; then
+  python3 -m unittest "${REPO_ROOT}/prototypes/ffi_guard_python_demo/test_adversarial_ffi.py" -v
 else
-  echo "  [INFO] verified_libs/zlib/python/ not yet created (task is Open & ready to claim)."
+  echo "  [INFO] prototypes/ffi_guard_python_demo/ not yet created (task is Open & ready to claim)."
 fi
 
 echo "=== [P1-02c] PASS ==="

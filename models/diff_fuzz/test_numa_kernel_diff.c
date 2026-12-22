@@ -165,6 +165,11 @@ int main(void) {
                   == RX_NUMA_ERR_INVALID_RANGE && !issued, "u64 wraparound rejected in userspace");
     total_cases++;
 
+    /* Exact boundary: addr + len == 2^64 (page-aligned addr = 2^64 - page_size, len = page_size) MUST be rejected */
+    assert_or_die(apply_numa_hint_linux((uint64_t)0 - page_size, page_size, MPOL_BIND, 1ULL, page_size, &issued)
+                  == RX_NUMA_ERR_INVALID_RANGE && !issued, "exact addr + len == 2^64 rejected in userspace");
+    total_cases++;
+
     /* 2. Zero nodemask for non-Default modes MUST be rejected in userspace */
     int non_default_modes[3] = {MPOL_PREFERRED, MPOL_BIND, MPOL_INTERLEAVE};
     for (int m = 0; m < 3; m++) {

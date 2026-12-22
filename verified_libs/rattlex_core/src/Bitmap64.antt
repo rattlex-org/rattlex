@@ -4,13 +4,14 @@
 -- P1-01b: Pure 64-Slot Slab Bitmap Allocator Proofs (AnTT).
 -- Target-independent per RFC-0001. Zero custom axioms.
 
-from Prim.Native.Nat use bit_and, bit_or, ℕ, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use bit_and, bit_or, suc, zero, ℕ, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
 from native.Bits use
     bit_not, bit_or-lt-two-pow, digit_laws, eq_of_test_bit-eq, test_bit, test_bit_of_lt-two-pow,
     two-pow-lt-two-pow
-from std.Bool use Bool, false, true
-from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
-from std.Path use ap, sym, ◌∙◌, ◌≡◌
+from std.Bool use Bool, cond, false, true
+from std.Logic use inl, inr, ◌↔◌, ◌≢◌, ◌⊎◌
+from std.Option use Option, Option-elim, none, some
+from std.Path use Path, ap, refl, sym, ◌∙◌, ◌≡◌
 
 abbrev pub U64_BOUND : ℕ
 U64_BOUND = 2 ^ 64
@@ -81,3 +82,186 @@ alloc_free_roundtrip bm idx hbm hidx hfree =
             in let rhs : is_live bm i ≡ false = test_bit_of_lt-two-pow 64 bm i hbm ge64
             in lhs ∙ sym rhs
         ]
+
+-- ---- Live Slot Popcount & Exhaustive Allocator Proofs (P1-01b SPEC.spec §§3–4) ----
+
+abbrev pub bit_val : Bool → ℕ
+bit_val false = 0
+bit_val true = 1
+
+-- Number of live slots in [0, n).
+abbrev pub live_count_below : ℕ → ℕ → ℕ
+live_count_below zero bm = 0
+live_count_below (suc n) bm = live_count_below n bm + bit_val (is_live bm n)
+
+abbrev pub live_count : ℕ → ℕ
+live_count bm = live_count_below 64 bm
+
+-- Lowest free slot index in [0, n), matching `ctz(~bm)` in C (`runtime/arena_heap`).
+abbrev pub find_free_below : ℕ → ℕ → Option ℕ
+find_free_below zero bm = none
+find_free_below (suc n) bm =
+    Option-elim (find_free_below n bm)
+      (cond (is_live bm n) none (some n))
+      some
+
+abbrev pub alloc_slot : ℕ → Option (ℕ × ℕ)
+alloc_slot bm =
+    Option-elim (find_free_below 64 bm)
+      none
+      (λ idx. some (set_slot bm idx, idx))
+
+live_count_below_le : (n bm : ℕ) → live_count_below n bm ≤ n
+live_count_below_le zero bm = omega
+live_count_below_le (suc n) bm = grind (live_count_below_le n bm)
+
+live_count_below_clear_out : (n bm idx : ℕ) → n ≤ idx → idx < 64
+    → live_count_below n (clear_slot bm idx) ≡ live_count_below n bm
+live_count_below_clear_out zero bm idx hle hidx = refl
+live_count_below_clear_out (suc n) bm idx hle hidx =
+    let ih = live_count_below_clear_out n bm idx omega hidx
+    in let hbit : is_live (clear_slot bm idx) n ≡ is_live bm n =
+         clear_slot_preserves_other bm idx n omega omega
+    in rw (ih, hbit) refl
+
+live_count_below_clear : (n bm idx : ℕ) → idx < n → n ≤ 64 → is_live bm idx ≡ true
+    → live_count_below n (clear_slot bm idx) + 1 ≡ live_count_below n bm
+live_count_below_clear zero bm idx hlt hle hlive = absurd omega
+live_count_below_clear (suc n) bm idx hlt hle hlive =
+    let cmp : (idx < n) ⊎ (n ≤ idx) = omega
+    in elim cmp
+      [ inl lt_n ↦
+          let ih = live_count_below_clear n bm idx lt_n omega hlive
+          in let hbit : is_live (clear_slot bm idx) n ≡ is_live bm n =
+               clear_slot_preserves_other bm idx n omega omega
+          in rw hbit (omega ih)
+      | inr ge_n ↦
+          let eq : idx ≡ n = omega
+          in let hpre = live_count_below_clear_out n bm idx omega omega
+          in let hclr : is_live (clear_slot bm idx) n ≡ false =
+               rw (sym eq) (clear_slot_marks_free bm idx omega)
+          in let hwas : is_live bm n ≡ true = rw (sym eq) hlive
+          in rw (hpre, hclr, hwas) omega
+      ]
+
+-- 8. Freeing a live slot `idx < 64` strictly decreases `live_count` by 1.
+pub free_decreases_live_count : (bm idx : ℕ) → idx < 64 → is_live bm idx ≡ true
+    → live_count (clear_slot bm idx) + 1 ≡ live_count bm
+free_decreases_live_count bm idx hidx hlive =
+    live_count_below_clear 64 bm idx hidx omega hlive
+
+-- 9. Full P1-01b SPEC.spec Theorem 3: freeing a live slot clears it, preserves all other slots,
+-- and strictly decreases `live_count` by 1.
+pub free_preserves_other_slots : (bm idx : ℕ) → idx < 64 → is_live bm idx ≡ true
+    → (is_live (clear_slot bm idx) idx ≡ false)
+      × ((j : ℕ) → j < 64 → j ≢ idx → is_live (clear_slot bm idx) j ≡ is_live bm j)
+      × (live_count (clear_slot bm idx) + 1 ≡ live_count bm)
+free_preserves_other_slots bm idx hidx hlive =
+    ( clear_slot_marks_free bm idx hidx
+    , λ j hj hneq. clear_slot_preserves_other bm idx j hj hneq
+    , free_decreases_live_count bm idx hidx hlive
+    )
+
+find_free_below_sound : (n bm idx : ℕ) → find_free_below n bm ≡ some idx
+    → (idx < n) × (is_live bm idx ≡ false)
+unfolding Option-elim
+find_free_below_sound zero bm idx h = cc
+find_free_below_sound (suc n) bm idx h =
+    go (λ k. find_free_below_sound n bm k) (find_free_below n bm) refl h
+  where
+    go_none : (b : Bool) → b ≡ is_live bm n
+        → cond b none (some n) ≡ some idx
+        → (idx < suc n) × (is_live bm idx ≡ false)
+    go_none false hb heq =
+        let hidx : n ≡ idx = cc
+        in (omega hidx, rw (sym hidx) (sym hb))
+    go_none true hb heq = cc
+
+    go : ((k : ℕ) → find_free_below n bm ≡ some k → (k < n) × (is_live bm k ≡ false))
+        → (r : Option ℕ) → r ≡ find_free_below n bm
+        → Option-elim r (cond (is_live bm n) none (some n)) some ≡ some idx
+        → (idx < suc n) × (is_live bm idx ≡ false)
+    go rec none hrec heq = go_none (is_live bm n) refl heq
+    go rec (some k) hrec heq =
+        let hki : k ≡ idx = cc
+        in let sub = rec k (sym hrec)
+        in (omega (hki, sub.0), rw (sym hki) sub.1)
+
+-- 10. Soundness of `alloc_slot`: any returned `(bm_next, idx)` satisfies `idx < 64`,
+-- `is_live bm idx = false`, `bm_next = set_slot bm idx`, and `idx` is disjoint from all live slots.
+pub alloc_slot_sound : (bm bm_next idx : ℕ) → alloc_slot bm ≡ some (bm_next, idx)
+    → (idx < 64)
+      × (is_live bm idx ≡ false)
+      × (bm_next ≡ set_slot bm idx)
+      × ((j : ℕ) → is_live bm j ≡ true → j ≢ idx)
+unfolding Option-elim
+alloc_slot_sound bm bm_next idx h = go (find_free_below 64 bm) refl h
+  where
+    go : (r : Option ℕ) → r ≡ find_free_below 64 bm
+        → Option-elim {B = Option (ℕ × ℕ)} r none (λ k. some (set_slot bm k, k)) ≡ some (bm_next, idx)
+        → (idx < 64)
+          × (is_live bm idx ≡ false)
+          × (bm_next ≡ set_slot bm idx)
+          × ((j : ℕ) → is_live bm j ≡ true → j ≢ idx)
+    go none hrec heq = cc
+    go (some k) hrec heq =
+        let hk : k ≡ idx = cc
+        in let hbm : set_slot bm k ≡ bm_next = cc
+        in let sub = find_free_below_sound 64 bm k (sym hrec)
+        in let hfree : is_live bm idx ≡ false = rw (← hk) sub.1
+        in ( omega (hk, sub.0)
+           , hfree
+           , sym (rw (← hk) hbm)
+           , λ j hlive. alloc_fresh_disjoint bm idx j hfree hlive
+           )
+
+find_free_below_none_iff : (n bm : ℕ)
+    → (find_free_below n bm ≡ none) ↔ (live_count_below n bm ≡ n)
+unfolding Option-elim
+find_free_below_none_iff zero bm = (λ _. refl, λ _. refl)
+find_free_below_none_iff (suc n) bm =
+    go (find_free_below_none_iff n bm) (live_count_below_le n bm)
+      (find_free_below n bm) refl (is_live bm n) refl
+  where
+    go : ((find_free_below n bm ≡ none) ↔ (live_count_below n bm ≡ n))
+        → live_count_below n bm ≤ n
+        → (r : Option ℕ) → r ≡ find_free_below n bm
+        → (b : Bool) → b ≡ is_live bm n
+        → (Option-elim r (cond b none (some n)) some ≡ none)
+          ↔ (live_count_below n bm + bit_val b ≡ suc n)
+    go ih hle none hrec false hb =
+        ( λ hnone. cc
+        , λ hcnt. absurd (omega (ih.0 (sym hrec), hcnt))
+        )
+    go ih hle none hrec true hb =
+        ( λ _. omega (ih.0 (sym hrec))
+        , λ _. refl
+        )
+    go ih hle (some k) hrec false hb =
+        ( λ hnone. cc
+        , λ hcnt. absurd (omega (hle, hcnt))
+        )
+    go ih hle (some k) hrec true hb =
+        ( λ hnone. cc
+        , λ hcnt.
+            let hn : find_free_below n bm ≡ none = ih.1 (omega hcnt)
+            in let clash : Path (Option ℕ) (some k) none = hrec ∙ hn
+            in cc
+        )
+
+-- 11. Full P1-01b SPEC.spec Theorem 4 (Exhaustiveness):
+-- `alloc_slot bm` returns `none` if and only if all 64 slots are live (`live_count bm ≡ 64`).
+pub alloc_none_iff_full : (bm : ℕ) → (alloc_slot bm ≡ none) ↔ (live_count bm ≡ 64)
+unfolding Option-elim
+alloc_none_iff_full bm =
+    ( λ halloc. go_fwd (find_free_below 64 bm) refl halloc
+    , λ hfull.
+        let hn : find_free_below 64 bm ≡ none = (find_free_below_none_iff 64 bm).1 hfull
+        in rw hn refl
+    )
+  where
+    go_fwd : (r : Option ℕ) → r ≡ find_free_below 64 bm
+        → Option-elim {B = Option (ℕ × ℕ)} r none (λ k. some (set_slot bm k, k)) ≡ none
+        → live_count bm ≡ 64
+    go_fwd none hrec _ = (find_free_below_none_iff 64 bm).0 (sym hrec)
+    go_fwd (some k) hrec halloc = cc

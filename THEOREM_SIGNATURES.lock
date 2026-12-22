@@ -1,0 +1,149 @@
+# RattleX Frozen AnTT Theorem Signature Lock (Gate 2 Anti-Hollowing Guard)
+# DO NOT EDIT MANUALLY in Track-2 PRs. Protected by SPEC_LOCK.sha256 and .github/CODEOWNERS.
+# Locks BOTH each theorem's verbatim type statement AND the SHA-256 of every definition,
+# record, and datatype transitively referenced by that statement (`antt-core --show`).
+#
+# Regenerate only after Track-1 RFC approval:
+#   python3 scripts/check_theorem_signatures.py --cache-dir <ANTT_CACHE_DIR> --update
+
+kernel: both
+allow_native_ext: nat
+axioms: none
+substantive_count: 32
+boundary_stub_count: 2
+
+[substantive rattlex_core.Bitmap64.set_slot_marks_live]
+block_sha256: 2230311f4b57f65464b49d9d2b3617059aae087e12acd2f36bb7379fb1aa1dd3
+statement: "rattlex_core.Bitmap64.set_slot_marks_live" : (bm : "Prim.Native.Nat.ℕ") → (idx : "Prim.Native.Nat.ℕ") → "std.Path.◌≡◌" {0} "std.Bool.Bool" ("rattlex_core.Bitmap64.is_live" ("rattlex_core.Bitmap64.set_slot" bm idx) idx) "std.Bool.true"
+
+[substantive rattlex_core.Bitmap64.set_slot_preserves_other]
+block_sha256: 7e5e6f3032ae302d963eb92cc24ec13ac91c90600c9fac0a47fa79a9770fedd1
+statement: "rattlex_core.Bitmap64.set_slot_preserves_other" : (bm : "Prim.Native.Nat.ℕ") → (idx : "Prim.Native.Nat.ℕ") → (j : "Prim.Native.Nat.ℕ") → "std.Logic.◌≢◌" {0} "Prim.Native.Nat.ℕ" j idx → "std.Path.◌≡◌" {0} "std.Bool.Bool" ("rattlex_core.Bitmap64.is_live" ("rattlex_core.Bitmap64.set_slot" bm idx) j) ("rattlex_core.Bitmap64.is_live" bm j)
+
+[substantive rattlex_core.Bitmap64.clear_slot_marks_free]
+block_sha256: 8363362c933f5c2ae9d4c9239d5f47473ff92ee8f128828f81e7d4eda2ea19dd
+statement: "rattlex_core.Bitmap64.clear_slot_marks_free" : (bm : "Prim.Native.Nat.ℕ") → (idx : "Prim.Native.Nat.ℕ") → "Prim.Native.Nat.◌<◌" idx (\nat 64) → "std.Path.◌≡◌" {0} "std.Bool.Bool" ("rattlex_core.Bitmap64.is_live" ("rattlex_core.Bitmap64.clear_slot" bm idx) idx) "std.Bool.false"
+
+[substantive rattlex_core.Bitmap64.clear_slot_preserves_other]
+block_sha256: a16484e561bc79a79757e5e9c36d29b00cefa48972ee560b90a61773fd69d8a6
+statement: "rattlex_core.Bitmap64.clear_slot_preserves_other" : (bm : "Prim.Native.Nat.ℕ") → (idx : "Prim.Native.Nat.ℕ") → (j : "Prim.Native.Nat.ℕ") → "Prim.Native.Nat.◌<◌" j (\nat 64) → "std.Logic.◌≢◌" {0} "Prim.Native.Nat.ℕ" j idx → "std.Path.◌≡◌" {0} "std.Bool.Bool" ("rattlex_core.Bitmap64.is_live" ("rattlex_core.Bitmap64.clear_slot" bm idx) j) ("rattlex_core.Bitmap64.is_live" bm j)
+
+[substantive rattlex_core.Bitmap64.alloc_fresh_disjoint]
+block_sha256: f13f63393a1a9730588a4f5822ca0342add24d5589e8af512e6f487058ce2d67
+statement: "rattlex_core.Bitmap64.alloc_fresh_disjoint" : (bm : "Prim.Native.Nat.ℕ") → (idx : "Prim.Native.Nat.ℕ") → (j : "Prim.Native.Nat.ℕ") → "std.Path.◌≡◌" {0} "std.Bool.Bool" ("rattlex_core.Bitmap64.is_live" bm idx) "std.Bool.false" → "std.Path.◌≡◌" {0} "std.Bool.Bool" ("rattlex_core.Bitmap64.is_live" bm j) "std.Bool.true" → "std.Logic.◌≢◌" {0} "Prim.Native.Nat.ℕ" j idx
+
+[substantive rattlex_core.Bitmap64.set_slot_in_u64_bound]
+block_sha256: 05552cd37b88be50fa134322ad25ed270b2982db403fbb4042a146710ac6faaa
+statement: "rattlex_core.Bitmap64.set_slot_in_u64_bound" : (bm : "Prim.Native.Nat.ℕ") → (idx : "Prim.Native.Nat.ℕ") → "Prim.Native.Nat.◌<◌" bm "rattlex_core.Bitmap64.U64_BOUND" → "Prim.Native.Nat.◌<◌" idx (\nat 64) → "Prim.Native.Nat.◌<◌" ("rattlex_core.Bitmap64.set_slot" bm idx) "rattlex_core.Bitmap64.U64_BOUND"
+
+[substantive rattlex_core.Bitmap64.alloc_free_roundtrip]
+block_sha256: 334cba3a76ee9631c859f992a4c46cb83c4bdb7a747ada91145781243638a640
+statement: "rattlex_core.Bitmap64.alloc_free_roundtrip" : (bm : "Prim.Native.Nat.ℕ") → (idx : "Prim.Native.Nat.ℕ") → "Prim.Native.Nat.◌<◌" bm "rattlex_core.Bitmap64.U64_BOUND" → "Prim.Native.Nat.◌<◌" idx (\nat 64) → "std.Path.◌≡◌" {0} "std.Bool.Bool" ("rattlex_core.Bitmap64.is_live" bm idx) "std.Bool.false" → "std.Path.◌≡◌" {0} "Prim.Native.Nat.ℕ" ("rattlex_core.Bitmap64.clear_slot" ("rattlex_core.Bitmap64.set_slot" bm idx) idx) bm
+
+[substantive rattlex_core.Bitmap64.free_decreases_live_count]
+block_sha256: c293221aa01d228a08c699b8dbfbf56be73e22bcfec3f816416db4b15560d2f2
+statement: "rattlex_core.Bitmap64.free_decreases_live_count" : (bm : "Prim.Native.Nat.ℕ") → (idx : "Prim.Native.Nat.ℕ") → "Prim.Native.Nat.◌<◌" idx (\nat 64) → "std.Path.◌≡◌" {0} "std.Bool.Bool" ("rattlex_core.Bitmap64.is_live" bm idx) "std.Bool.true" → "std.Path.◌≡◌" {0} "Prim.Native.Nat.ℕ" ("Prim.Native.Nat.◌+◌" ("rattlex_core.Bitmap64.live_count" ("rattlex_core.Bitmap64.clear_slot" bm idx)) (\nat 1)) ("rattlex_core.Bitmap64.live_count" bm)
+
+[substantive rattlex_core.Bitmap64.free_preserves_other_slots]
+block_sha256: 9173407b69c6a9ed9070fc222a38d4e1325a4c03a7c3346d4642836cbdfa500c
+statement: "rattlex_core.Bitmap64.free_preserves_other_slots" : (bm : "Prim.Native.Nat.ℕ") → (idx : "Prim.Native.Nat.ℕ") → "Prim.Native.Nat.◌<◌" idx (\nat 64) → "std.Path.◌≡◌" {0} "std.Bool.Bool" ("rattlex_core.Bitmap64.is_live" bm idx) "std.Bool.true" → "std.Path.◌≡◌" {0} "std.Bool.Bool" ("rattlex_core.Bitmap64.is_live" ("rattlex_core.Bitmap64.clear_slot" bm idx) idx) "std.Bool.false" × ((j : "Prim.Native.Nat.ℕ") → "Prim.Native.Nat.◌<◌" j (\nat 64) → "std.Logic.◌≢◌" {0} "Prim.Native.Nat.ℕ" j idx → "std.Path.◌≡◌" {0} "std.Bool.Bool" ("rattlex_core.Bitmap64.is_live" ("rattlex_core.Bitmap64.clear_slot" bm idx) j) ("rattlex_core.Bitmap64.is_live" bm j)) × "std.Path.◌≡◌" {0} "Prim.Native.Nat.ℕ" ("Prim.Native.Nat.◌+◌" ("rattlex_core.Bitmap64.live_count" ("rattlex_core.Bitmap64.clear_slot" bm idx)) (\nat 1)) ("rattlex_core.Bitmap64.live_count" bm)
+
+[substantive rattlex_core.Bitmap64.alloc_slot_sound]
+block_sha256: 9a4afdabdb348caaf587b68cc3f35109af2853fb637bbffb280fd74d2dc69115
+statement: "rattlex_core.Bitmap64.alloc_slot_sound" : (bm : "Prim.Native.Nat.ℕ") → (bm_next : "Prim.Native.Nat.ℕ") → (idx : "Prim.Native.Nat.ℕ") → "std.Path.◌≡◌" {0} ("std.Option.Option" {0} ("Prim.Native.Nat.ℕ" × "Prim.Native.Nat.ℕ")) ("rattlex_core.Bitmap64.alloc_slot" bm) ("std.Option.some" record {0 = bm_next; 1 = idx}) → "Prim.Native.Nat.◌<◌" idx (\nat 64) × "std.Path.◌≡◌" {0} "std.Bool.Bool" ("rattlex_core.Bitmap64.is_live" bm idx) "std.Bool.false" × "std.Path.◌≡◌" {0} "Prim.Native.Nat.ℕ" bm_next ("rattlex_core.Bitmap64.set_slot" bm idx) × ((j : "Prim.Native.Nat.ℕ") → "std.Path.◌≡◌" {0} "std.Bool.Bool" ("rattlex_core.Bitmap64.is_live" bm j) "std.Bool.true" → "std.Logic.◌≢◌" {0} "Prim.Native.Nat.ℕ" j idx)
+
+[substantive rattlex_core.Bitmap64.alloc_none_iff_full]
+block_sha256: 822180b3e1cb5091ceb9d3e76af0ffbaec10bc69554f4adf8d869b52432a78d4
+statement: "rattlex_core.Bitmap64.alloc_none_iff_full" : (bm : "Prim.Native.Nat.ℕ") → "std.Logic.◌↔◌" {0, 0} ("std.Path.◌≡◌" {0} ("std.Option.Option" {0} ("Prim.Native.Nat.ℕ" × "Prim.Native.Nat.ℕ")) ("rattlex_core.Bitmap64.alloc_slot" bm) "std.Option.none") ("std.Path.◌≡◌" {0} "Prim.Native.Nat.ℕ" ("rattlex_core.Bitmap64.live_count" bm) (\nat 64))
+
+[substantive rattlex_core.SegmentAddr.slot_ptr_in_bounds]
+block_sha256: 142c872434be80b5486170dfbb901dd30f783800df1855b51a4efae2bd6261fb
+statement: "rattlex_core.SegmentAddr.slot_ptr_in_bounds" : (s : "rattlex_core.SegmentAddr.SegmentLayout") → (idx : "Prim.Native.Nat.ℕ") → "Prim.Native.Nat.◌<◌" idx (\nat 64) → "Prim.Native.Nat.◌≤◌" s.base_addr ("rattlex_core.SegmentAddr.slot_ptr" s idx) × "Prim.Native.Nat.◌≤◌" ("Prim.Native.Nat.◌+◌" ("rattlex_core.SegmentAddr.slot_ptr" s idx) s.block_size) ("Prim.Native.Nat.◌+◌" s.base_addr s.seg_size)
+
+[substantive rattlex_core.SegmentAddr.slot_ptr_no_overflow]
+block_sha256: a2687f89669efe4b287a188eecf12c26831052899718b115941f3ba6bfedb9ec
+statement: "rattlex_core.SegmentAddr.slot_ptr_no_overflow" : (s : "rattlex_core.SegmentAddr.SegmentLayout") → (idx : "Prim.Native.Nat.ℕ") → "Prim.Native.Nat.◌<◌" idx (\nat 64) → "Prim.Native.Nat.◌≤◌" ("Prim.Native.Nat.◌+◌" ("rattlex_core.SegmentAddr.slot_ptr" s idx) s.block_size) "rattlex_core.SegmentAddr.U64_LIMIT"
+
+[substantive rattlex_core.SegmentAddr.distinct_slots_disjoint]
+block_sha256: 99011a565165502756834d482e2e0cd45886fc1ef2843d2c8a6ab03e82c36e28
+statement: "rattlex_core.SegmentAddr.distinct_slots_disjoint" : (s : "rattlex_core.SegmentAddr.SegmentLayout") → (i : "Prim.Native.Nat.ℕ") → (j : "Prim.Native.Nat.ℕ") → "Prim.Native.Nat.◌<◌" i (\nat 64) → "Prim.Native.Nat.◌<◌" j (\nat 64) → "std.Logic.◌≢◌" {0} "Prim.Native.Nat.ℕ" i j → "std.Logic.◌⊎◌" {0, 0} ("Prim.Native.Nat.◌≤◌" ("Prim.Native.Nat.◌+◌" ("rattlex_core.SegmentAddr.slot_ptr" s i) s.block_size) ("rattlex_core.SegmentAddr.slot_ptr" s j)) ("Prim.Native.Nat.◌≤◌" ("Prim.Native.Nat.◌+◌" ("rattlex_core.SegmentAddr.slot_ptr" s j) s.block_size) ("rattlex_core.SegmentAddr.slot_ptr" s i))
+
+[substantive rattlex_core.SliceGuard.slice_no_wrap]
+block_sha256: 65bfc1e31593c265f667839a55ea97bdd1349e74ec87ad5778f376ff7d78012e
+statement: "rattlex_core.SliceGuard.slice_no_wrap" : (s : "rattlex_core.SliceGuard.VerifiedSlice") → "Prim.Native.Nat.◌<◌" (\nat 0) s.elem_count → "Prim.Native.Nat.◌≤◌" ("Prim.Native.Nat.◌+◌" s.ptr s.byte_len) "rattlex_core.SliceGuard.U64_LIMIT"
+
+[substantive rattlex_core.SliceGuard.slice_elem_in_bounds]
+block_sha256: 1132c980ed6d6cc6bc63540ac722e7d618fbba61923e76961453b41e0f914c92
+statement: "rattlex_core.SliceGuard.slice_elem_in_bounds" : (s : "rattlex_core.SliceGuard.VerifiedSlice") → (i : "Prim.Native.Nat.ℕ") → "Prim.Native.Nat.◌<◌" i s.elem_count → "Prim.Native.Nat.◌≤◌" ("Prim.Native.Nat.◌+◌" ("Prim.Native.Nat.◌+◌" s.ptr ("Prim.Native.Nat.◌*◌" i s.elem_size)) s.elem_size) ("Prim.Native.Nat.◌+◌" s.ptr s.byte_len) × "Prim.Native.Nat.◌≤◌" ("Prim.Native.Nat.◌+◌" ("Prim.Native.Nat.◌+◌" s.ptr ("Prim.Native.Nat.◌*◌" i s.elem_size)) s.elem_size) "rattlex_core.SliceGuard.U64_LIMIT"
+
+[substantive rattlex_core.SliceGuard.disjoint_sym]
+block_sha256: e5151b46ad9e44d4ad52de68a35da879ff65cd5e2f331ffd747f21ad3351220e
+statement: "rattlex_core.SliceGuard.disjoint_sym" : (a : "rattlex_core.SliceGuard.VerifiedSlice") → (b : "rattlex_core.SliceGuard.VerifiedSlice") → "rattlex_core.SliceGuard.DisjointSlices" a b → "rattlex_core.SliceGuard.DisjointSlices" b a
+
+[substantive rattlex_core.NumaModel.invalid_range_rejected]
+block_sha256: 2bc62b3e3c3fe0abc1be1b974785dbc43fc7d6d950e0b879184c9705b1a66f43
+statement: "rattlex_core.NumaModel.invalid_range_rejected" {ℓ} : (Mem : Type ℓ) → (mem : Mem) → (r : "rattlex_core.NumaModel.NumaRange") → (mode : "rattlex_core.NumaModel.NumaMode") → (nodemask : "Prim.Native.Nat.ℕ") → (page_size : "Prim.Native.Nat.ℕ") → (host_outcome : "rattlex_core.NumaModel.NumaResult") → "std.Path.◌≡◌" {0} "std.Bool.Bool" ("rattlex_core.NumaModel.valid_range_bool" r page_size) "std.Bool.false" → "std.Path.◌≡◌" {0} "rattlex_core.NumaModel.NumaResult" ("rattlex_core.NumaModel.apply_numa_hint" {ℓ} Mem mem r mode nodemask page_size host_outcome).1 ("rattlex_core.NumaModel.err" "rattlex_core.NumaModel.InvalidRange")
+
+[substantive rattlex_core.NumaModel.u64_limit_range_rejected]
+block_sha256: f005303e21e4271be8f9909d3dbaff52a9a96c630b2f471373fbe93e296d838b
+statement: "rattlex_core.NumaModel.u64_limit_range_rejected" {ℓ} : (Mem : Type ℓ) → (mem : Mem) → (r : "rattlex_core.NumaModel.NumaRange") → (mode : "rattlex_core.NumaModel.NumaMode") → (nodemask : "Prim.Native.Nat.ℕ") → (page_size : "Prim.Native.Nat.ℕ") → (host_outcome : "rattlex_core.NumaModel.NumaResult") → "Prim.Native.Nat.◌≤◌" "rattlex_core.NumaModel.U64_LIMIT" ("Prim.Native.Nat.◌+◌" r.addr r.len) → "std.Path.◌≡◌" {0} "rattlex_core.NumaModel.NumaResult" ("rattlex_core.NumaModel.apply_numa_hint" {ℓ} Mem mem r mode nodemask page_size host_outcome).1 ("rattlex_core.NumaModel.err" "rattlex_core.NumaModel.InvalidRange")
+
+[substantive rattlex_core.NumaModel.zero_mask_rejected]
+block_sha256: eb16ff9f9884e70fc3c922d7a471c3a6e5c0a99152a3bb04d22ca4ccb96fb53a
+statement: "rattlex_core.NumaModel.zero_mask_rejected" {ℓ} : (Mem : Type ℓ) → (mem : Mem) → (r : "rattlex_core.NumaModel.NumaRange") → (mode : "rattlex_core.NumaModel.NumaMode") → (nodemask : "Prim.Native.Nat.ℕ") → (page_size : "Prim.Native.Nat.ℕ") → (host_outcome : "rattlex_core.NumaModel.NumaResult") → "std.Path.◌≡◌" {0} "std.Bool.Bool" ("rattlex_core.NumaModel.valid_range_bool" r page_size) "std.Bool.true" → "std.Path.◌≡◌" {0} "Prim.Native.Nat.ℕ" nodemask (\nat 0) → "std.Path.◌≡◌" {0} "std.Bool.Bool" ("rattlex_core.NumaModel.is_default_mode" mode) "std.Bool.false" → "std.Path.◌≡◌" {0} "rattlex_core.NumaModel.NumaResult" ("rattlex_core.NumaModel.apply_numa_hint" {ℓ} Mem mem r mode nodemask page_size host_outcome).1 ("rattlex_core.NumaModel.err" "rattlex_core.NumaModel.InvalidMask")
+
+[substantive rattlex_core.NumaModel.valid_hint_forwards_host]
+block_sha256: 3238320bdb40d30b764722d2893742563946825d3812ea48e4fbcc4b4d92bfbf
+statement: "rattlex_core.NumaModel.valid_hint_forwards_host" {ℓ} : (Mem : Type ℓ) → (mem : Mem) → (r : "rattlex_core.NumaModel.NumaRange") → (mode : "rattlex_core.NumaModel.NumaMode") → (nodemask : "Prim.Native.Nat.ℕ") → (page_size : "Prim.Native.Nat.ℕ") → (host_outcome : "rattlex_core.NumaModel.NumaResult") → "std.Path.◌≡◌" {0} "std.Bool.Bool" ("rattlex_core.NumaModel.valid_range_bool" r page_size) "std.Bool.true" → "Prim.Native.Nat.◌<◌" (\nat 0) nodemask → "std.Path.◌≡◌" {0} "rattlex_core.NumaModel.NumaResult" ("rattlex_core.NumaModel.apply_numa_hint" {ℓ} Mem mem r mode nodemask page_size host_outcome).1 host_outcome
+
+[substantive rattlex_core.SafeTensors.header_in_bounds]
+block_sha256: c59d231194ba7d01d7f7d53c2aada6183ba88089aac826820fe5f9adec9ff94f
+statement: "rattlex_core.SafeTensors.header_in_bounds" : (f : "rattlex_core.SafeTensors.SafeTensorsFile") → "Prim.Native.Nat.◌≤◌" (\nat 8) ("rattlex_core.SafeTensors.data_base" f) × "Prim.Native.Nat.◌≤◌" ("rattlex_core.SafeTensors.data_base" f) f.file_size × "Prim.Native.Nat.◌≤◌" f.file_size "rattlex_core.SafeTensors.U64_LIMIT"
+
+[substantive rattlex_core.SafeTensors.tensor_abs_bounds]
+block_sha256: b661edf1c20823b878a930a56912062efd44ff92d78c46d3384eb7325a783acb
+statement: "rattlex_core.SafeTensors.tensor_abs_bounds" : (f : "rattlex_core.SafeTensors.SafeTensorsFile") → (t : "rattlex_core.SafeTensors.TensorEntry" f) → "Prim.Native.Nat.◌≤◌" ("rattlex_core.SafeTensors.data_base" f) ("rattlex_core.SafeTensors.abs_start" f t) × "Prim.Native.Nat.◌≤◌" ("rattlex_core.SafeTensors.abs_start" f t) ("rattlex_core.SafeTensors.abs_end" f t) × "Prim.Native.Nat.◌≤◌" ("rattlex_core.SafeTensors.abs_end" f t) f.file_size × "Prim.Native.Nat.◌≤◌" ("rattlex_core.SafeTensors.abs_end" f t) "rattlex_core.SafeTensors.U64_LIMIT"
+
+[substantive rattlex_core.SafeTensors.tensor_mmap_ptr_in_bounds]
+block_sha256: 4d22873ca1896f05bfe305f4ce7dcf950812439267accef1cef98236fa63911c
+statement: "rattlex_core.SafeTensors.tensor_mmap_ptr_in_bounds" : (f : "rattlex_core.SafeTensors.SafeTensorsFile") → (m : "rattlex_core.SafeTensors.ReadOnlyMmap" f) → (t : "rattlex_core.SafeTensors.TensorEntry" f) → "Prim.Native.Nat.◌≤◌" m.map_base ("rattlex_core.SafeTensors.tensor_vaddr_start" f m t) × "Prim.Native.Nat.◌≤◌" ("rattlex_core.SafeTensors.tensor_vaddr_start" f m t) ("rattlex_core.SafeTensors.tensor_vaddr_end" f m t) × "Prim.Native.Nat.◌≤◌" ("rattlex_core.SafeTensors.tensor_vaddr_end" f m t) ("Prim.Native.Nat.◌+◌" m.map_base f.file_size) × "Prim.Native.Nat.◌≤◌" ("rattlex_core.SafeTensors.tensor_vaddr_end" f m t) "rattlex_core.SafeTensors.U64_LIMIT"
+
+[substantive rattlex_core.SafeTensors.tensor_elem_in_bounds]
+block_sha256: 8c5a11571b8f6e67ef19e5239a3b47c4645dd28ec6f06d4bb6bd9ea31a9ecc2d
+statement: "rattlex_core.SafeTensors.tensor_elem_in_bounds" : (f : "rattlex_core.SafeTensors.SafeTensorsFile") → (m : "rattlex_core.SafeTensors.ReadOnlyMmap" f) → (t : "rattlex_core.SafeTensors.TensorEntry" f) → (i : "Prim.Native.Nat.ℕ") → "Prim.Native.Nat.◌<◌" i t.elem_count → "Prim.Native.Nat.◌≤◌" ("Prim.Native.Nat.◌+◌" ("Prim.Native.Nat.◌+◌" ("rattlex_core.SafeTensors.tensor_vaddr_start" f m t) ("Prim.Native.Nat.◌*◌" i t.dtype_bytes)) t.dtype_bytes) ("rattlex_core.SafeTensors.tensor_vaddr_end" f m t) × "Prim.Native.Nat.◌≤◌" ("Prim.Native.Nat.◌+◌" ("Prim.Native.Nat.◌+◌" ("rattlex_core.SafeTensors.tensor_vaddr_start" f m t) ("Prim.Native.Nat.◌*◌" i t.dtype_bytes)) t.dtype_bytes) ("Prim.Native.Nat.◌+◌" m.map_base f.file_size) × "Prim.Native.Nat.◌≤◌" ("Prim.Native.Nat.◌+◌" ("Prim.Native.Nat.◌+◌" ("rattlex_core.SafeTensors.tensor_vaddr_start" f m t) ("Prim.Native.Nat.◌*◌" i t.dtype_bytes)) t.dtype_bytes) "rattlex_core.SafeTensors.U64_LIMIT"
+
+[substantive rattlex_core.SafeTensors.disjoint_rel_implies_disjoint_mmap]
+block_sha256: f33b42a6dce81819666314a0e555716e4bc1d03cf7acea5f4bb748f7c4650821
+statement: "rattlex_core.SafeTensors.disjoint_rel_implies_disjoint_mmap" : (f : "rattlex_core.SafeTensors.SafeTensorsFile") → (m : "rattlex_core.SafeTensors.ReadOnlyMmap" f) → (t1 : "rattlex_core.SafeTensors.TensorEntry" f) → (t2 : "rattlex_core.SafeTensors.TensorEntry" f) → "std.Logic.◌⊎◌" {0, 0} ("Prim.Native.Nat.◌≤◌" t1.rel_end t2.rel_start) ("Prim.Native.Nat.◌≤◌" t2.rel_end t1.rel_start) → "std.Logic.◌⊎◌" {0, 0} ("Prim.Native.Nat.◌≤◌" ("rattlex_core.SafeTensors.tensor_vaddr_end" f m t1) ("rattlex_core.SafeTensors.tensor_vaddr_start" f m t2)) ("Prim.Native.Nat.◌≤◌" ("rattlex_core.SafeTensors.tensor_vaddr_end" f m t2) ("rattlex_core.SafeTensors.tensor_vaddr_start" f m t1))
+
+[substantive rattlex_core.QuantMath.standard_ml_formats_exact]
+block_sha256: 374aa45def88305a4102e2a486e4456c3aa3892d73c97f9135f4508d36a0a4c4
+statement: "rattlex_core.QuantMath.standard_ml_formats_exact" : "std.Path.◌≡◌" {0} "Prim.Native.Nat.ℕ" ("rattlex_core.QuantMath.total_bits" "rattlex_core.QuantMath.FP32") (\nat 32) × "std.Path.◌≡◌" {0} "Prim.Native.Nat.ℕ" ("rattlex_core.QuantMath.total_bits" "rattlex_core.QuantMath.FP16") (\nat 16) × "std.Path.◌≡◌" {0} "Prim.Native.Nat.ℕ" ("rattlex_core.QuantMath.total_bits" "rattlex_core.QuantMath.BF16") (\nat 16) × "std.Path.◌≡◌" {0} "Prim.Native.Nat.ℕ" ("rattlex_core.QuantMath.total_bits" "rattlex_core.QuantMath.FP8_E4M3") (\nat 8) × "std.Path.◌≡◌" {0} "Prim.Native.Nat.ℕ" ("rattlex_core.QuantMath.total_bits" "rattlex_core.QuantMath.FP8_E5M2") (\nat 8) × "std.Path.◌≡◌" {0} "Prim.Native.Nat.ℕ" ("rattlex_core.QuantMath.exp_bias" "rattlex_core.QuantMath.BF16") ("rattlex_core.QuantMath.exp_bias" "rattlex_core.QuantMath.FP32")
+
+[substantive rattlex_core.QuantMath.bf16_trunc_preserves_sign_and_exp]
+block_sha256: 58c5ee4eaf8d2f39441b6fbe24c3ad32f204f65f5def0d283cce20c75447ec89
+statement: "rattlex_core.QuantMath.bf16_trunc_preserves_sign_and_exp" : (w : "Prim.Native.Nat.ℕ") → "Prim.Native.Nat.◌<◌" w ("Prim.Native.Nat.◌^◌" (\nat 2) (\nat 32)) → "Prim.Native.Nat.◌<◌" ("rattlex_core.QuantMath.bf16_trunc" w) ("Prim.Native.Nat.◌^◌" (\nat 2) (\nat 16)) × "std.Path.◌≡◌" {0} "std.Bool.Bool" ("native.Bits.test_bit" ("rattlex_core.QuantMath.bf16_trunc" w) (\nat 15)) ("native.Bits.test_bit" w (\nat 31)) × "std.Path.◌≡◌" {0} "Prim.Native.Nat.ℕ" ("Prim.Native.Nat.◌%◌" ("Prim.Native.Nat.◌/◌" ("rattlex_core.QuantMath.bf16_trunc" w) ("Prim.Native.Nat.◌^◌" (\nat 2) (\nat 7))) ("Prim.Native.Nat.◌^◌" (\nat 2) (\nat 8))) ("Prim.Native.Nat.◌%◌" ("Prim.Native.Nat.◌/◌" w ("Prim.Native.Nat.◌^◌" (\nat 2) (\nat 23))) ("Prim.Native.Nat.◌^◌" (\nat 2) (\nat 8)))
+
+[substantive rattlex_core.QuantMath.vnni_quad_mac_bound]
+block_sha256: 1e44da23c46fd7d8006297bd1c8bcc76ff25e288bf13cd5d6b6522abda0ab8f7
+statement: "rattlex_core.QuantMath.vnni_quad_mac_bound" : (u0 : "Prim.Native.Nat.ℕ") → (u1 : "Prim.Native.Nat.ℕ") → (u2 : "Prim.Native.Nat.ℕ") → (u3 : "Prim.Native.Nat.ℕ") → (s0 : "Prim.Native.Nat.ℕ") → (s1 : "Prim.Native.Nat.ℕ") → (s2 : "Prim.Native.Nat.ℕ") → (s3 : "Prim.Native.Nat.ℕ") → "Prim.Native.Nat.◌<◌" u0 (\nat 256) → "Prim.Native.Nat.◌<◌" u1 (\nat 256) → "Prim.Native.Nat.◌<◌" u2 (\nat 256) → "Prim.Native.Nat.◌<◌" u3 (\nat 256) → "Prim.Native.Nat.◌≤◌" s0 (\nat 128) → "Prim.Native.Nat.◌≤◌" s1 (\nat 128) → "Prim.Native.Nat.◌≤◌" s2 (\nat 128) → "Prim.Native.Nat.◌≤◌" s3 (\nat 128) → "Prim.Native.Nat.◌≤◌" ("Prim.Native.Nat.◌+◌" ("Prim.Native.Nat.◌+◌" ("Prim.Native.Nat.◌+◌" ("Prim.Native.Nat.◌*◌" u0 s0) ("Prim.Native.Nat.◌*◌" u1 s1)) ("Prim.Native.Nat.◌*◌" u2 s2)) ("Prim.Native.Nat.◌*◌" u3 s3)) (\nat 130560)
+
+[substantive rattlex_core.QuantMath.vnni_i32_no_overflow]
+block_sha256: 17f3602d181ff9eca33cd4112e52250d7484ec0991e053a4e4db0fd36339b5a7
+statement: "rattlex_core.QuantMath.vnni_i32_no_overflow" : (k : "Prim.Native.Nat.ℕ") → (acc : "Prim.Native.Nat.ℕ") → "Prim.Native.Nat.◌≤◌" k (\nat 16384) → "Prim.Native.Nat.◌≤◌" acc ("Prim.Native.Nat.◌*◌" k (\nat 130560)) → "Prim.Native.Nat.◌<◌" acc ("Prim.Native.Nat.◌^◌" (\nat 2) (\nat 31))
+
+[substantive rattlex_core.QuantMath.quant_dot_error_step]
+block_sha256: a7cd7e21f40cd83c213485726471b4a6070717ef68199fd66d1249801851256d
+statement: "rattlex_core.QuantMath.quant_dot_error_step" : (n : "Prim.Native.Nat.ℕ") → (err_sum : "Prim.Native.Nat.ℕ") → (e : "Prim.Native.Nat.ℕ") → (eps : "Prim.Native.Nat.ℕ") → "Prim.Native.Nat.◌≤◌" err_sum ("Prim.Native.Nat.◌*◌" n eps) → "Prim.Native.Nat.◌≤◌" e eps → "Prim.Native.Nat.◌≤◌" ("Prim.Native.Nat.◌+◌" err_sum e) ("Prim.Native.Nat.◌*◌" ("Prim.Native.Nat.◌+◌" n (\nat 1)) eps)
+
+[substantive rattlex_core.QuantMath.dequant_roundtrip_error_half_step]
+block_sha256: 0f5bef58030ca96eef983d14aaf5f6e30dd2fa6748173d4c18383df39bdfbcd2
+statement: "rattlex_core.QuantMath.dequant_roundtrip_error_half_step" : (x : "Prim.Native.Nat.ℕ") → (q : "Prim.Native.Nat.ℕ") → "Prim.Native.Nat.◌<◌" "Prim.Native.Nat.zero" q → "Prim.Native.Nat.◌≤◌" ("rattlex_core.QuantMath.quant_round" x q) ("Prim.Native.Nat.◌+◌" x ("Prim.Native.Nat.◌/◌" q (\nat 2))) × "Prim.Native.Nat.◌≤◌" x ("Prim.Native.Nat.◌+◌" ("rattlex_core.QuantMath.quant_round" x q) ("Prim.Native.Nat.◌-◌" q ("Prim.Native.Nat.◌/◌" q (\nat 2))))
+
+[boundary_stub rattlex_core.NumaModel.numa_hint_preserves_memory]
+block_sha256: c41229e23344592257326cfdce90e052b3bdecf46bcbc461c5f0c647e2f14295
+statement: "rattlex_core.NumaModel.numa_hint_preserves_memory" {ℓ} : (Mem : Type ℓ) → (mem : Mem) → (r : "rattlex_core.NumaModel.NumaRange") → (mode : "rattlex_core.NumaModel.NumaMode") → (nodemask : "Prim.Native.Nat.ℕ") → (page_size : "Prim.Native.Nat.ℕ") → (host_outcome : "rattlex_core.NumaModel.NumaResult") → "std.Path.◌≡◌" {ℓ} Mem ("rattlex_core.NumaModel.apply_numa_hint" {ℓ} Mem mem r mode nodemask page_size host_outcome).0 mem
+
+[boundary_stub rattlex_core.SafeTensors.readonly_mmap_preserves_view]
+block_sha256: f85a9bfed533519fe7fce43cf8523d90c4771a13ce565d905610ab6345e4ef41
+statement: "rattlex_core.SafeTensors.readonly_mmap_preserves_view" {ℓ} : (View : Type ℓ) → (v : View) → (off : "Prim.Native.Nat.ℕ") → "std.Path.◌≡◌" {ℓ} View ("rattlex_core.SafeTensors.ro_mmap_read_view" {ℓ} View v off) v

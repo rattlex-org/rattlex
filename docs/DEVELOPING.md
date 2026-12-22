@@ -11,7 +11,7 @@
 | **Gate 1 (Specs / Docs / Governance / Scanner)** | Any Linux / macOS / WSL2 | `python3` (3.9+) |
 | **Gate 2 (AnTT Formal Proofs in `verified_libs/rattlex_core/`)** | Any Linux / macOS (8+ GiB RAM) | Rust (`cargo`, `rustc`) |
 | **Gate 3 (C Reference & Kernel Differential Suites)** | Linux x86-64 (4+ GiB RAM) | `gcc` (C11, `-mavx2` for VNNI suite) |
-| **Full Upstream Compiler Bootstrap (`rattle/bootstrap.sh`)** | Linux x86-64 (12+ cores, 32+ GiB RAM, 100+ GB disk) | Bazel, Rust, Lean 4 (see `rattle/bootstrap.sh`) |
+| **Full Upstream Compiler Bootstrap (`rattle/bootstrap.sh`)** | Linux x86-64 + AVX2 (8–16+ cores, 32–64+ GiB RAM, 100+ GB disk) | Rust (`rustup` + `x86_64-unknown-linux-musl`), GNU tools, `gcc`, Bazelisk (for `bazel test`) |
 
 ---
 
@@ -25,45 +25,49 @@ python3 scripts/check_assumptions.py \
   --root . \
   --strict-tier2
 
-# Run the scanner's own unit test suite (12 tests)
+# Run the proof-gate & signature-lock unit test suites
 python3 -m unittest discover -s scripts -p "test_*.py" -v
 ```
 
-### Gate 2 — Dual-Kernel AnTT Formal Verification (`judge` + Aeneas `proved`)
+### Gate 2 — Dual-Kernel AnTT Verification + Frozen Theorem Signature Lock (`judge` + Aeneas `proved`)
 Build `antt` and `antt-core` once (takes ~1–3 min depending on CPU; incremental rebuilds are instant):
 ```bash
 cargo build --manifest-path antt/Cargo.toml --bin antt --bin antt-core
 
-# Type-check all modules in verified_libs/rattlex_core/
-antt/target/debug/antt check --project verified_libs/rattlex_core/antt-project.json
+# Type-check all modules in verified_libs/rattlex_core/ into an isolated cache dir
+CACHE_DIR="$(mktemp -d)"
+export ANTT_CACHE_DIR="${CACHE_DIR}"
+(cd verified_libs/rattlex_core && ../../antt/target/debug/antt check src)
 
-# Dual-kernel recheck a specific theorem (fast `judge` + Aeneas-verified `proved` kernel)
-antt/target/debug/antt-core \
-  --kernel both \
-  --allow-native-ext nat \
-  --show vnni_quad_mac_bound \
-  verified_libs/rattlex_core/antt-project.json
+# Dual-kernel recheck (judge + Aeneas-verified proved) AND verify every theorem signature
+# + referenced definition against frozen THEOREM_SIGNATURES.lock (blocks theorem hollowing!)
+python3 scripts/check_theorem_signatures.py \
+  --antt-core ./antt/target/debug/antt-core \
+  --cache-dir "${CACHE_DIR}" \
+  --lock THEOREM_SIGNATURES.lock
 ```
-> **Exact-hash CI note**: `.github/workflows/proof-gate.yml` runs `antt-core --kernel both` on every exported theorem in `verified_libs/rattlex_core/src/*.antt` and rejects any custom axiom or `?hole`.
+> **Exact-hash CI note**: `.github/workflows/proof-gate.yml` runs `antt-core --kernel both` against `THEOREM_SIGNATURES.lock` (itself SHA-256 locked in `SPEC_LOCK.sha256`), rejecting any custom axiom, `?hole`, weakened theorem statement, or mutated referenced definition. When `antt/` files change, Gate 2 also runs AnTT's Rust unit test suite (`cargo test`).
 
-### Gate 3 — Real-Kernel & CPU Differential Suites (~2s on Linux x86-64)
+### Gate 3 — Real-Kernel, CPU Differential & Guarded FFI Suites (~3s on Linux x86-64)
 ```bash
 gcc -O2 -Wall -Wextra -Werror models/diff_fuzz/test_numa_kernel_diff.c -o /tmp/t_numa && /tmp/t_numa
 gcc -O2 -Wall -Wextra -Werror runtime/arena_heap/bench/vma_128gib_stress.c -o /tmp/t_vma && /tmp/t_vma
+gcc -O2 -Wall -Wextra -Werror -Iruntime/ffi_guard runtime/ffi_guard/test_slice_guard.c -o /tmp/t_slice && /tmp/t_slice
 gcc -O2 -Wall -Wextra -Werror verified_libs/safetensors/test_safetensors_mmap.c -o /tmp/t_st && /tmp/t_st
 gcc -O2 -Wall -Wextra -Werror -mavx2 verified_libs/quant_kernels/test_quant_vnni_diff.c -o /tmp/t_vnni && /tmp/t_vnni
+python3 -m unittest prototypes/ffi_guard_python_demo/test_adversarial_ffi.py -v
 ```
 
 ---
 
 ## 3. 5-Minute Walkthrough: Break & Fix Your First AnTT Proof
 
-Want to verify that Gate 2 truly catches broken math (not just syntax)?
-1. Open [`verified_libs/rattlex_core/src/Bitmap64.antt`](../verified_libs/rattlex_core/src/Bitmap64.antt).
-2. Temporarily change a proof body to `?` (an AnTT hole) or alter a numeric bound by `1`.
-3. Run Gate 1 (`check_assumptions.py`) — it immediately flags the `?` hole in ~50 ms.
-4. Run Gate 2 (`antt check --project verified_libs/rattlex_core/antt-project.json`) — the elaborator rejects the invalid bound immediately.
-5. Run `git checkout -- verified_libs/rattlex_core/src/Bitmap64.antt` and confirm both gates return green.
+Want to verify that Gate 2 truly catches both broken proofs AND hollowed-out theorem statements?
+1. Open [`verified_libs/rattlex_core/src/SegmentAddr.antt`](../verified_libs/rattlex_core/src/SegmentAddr.antt).
+2. Temporarily replace `distinct_slots_disjoint`'s conclusion with a trivial tautology (`s.base_addr ≡ s.base_addr` with body `refl`), OR introduce a `?todo` hole.
+3. Run Gate 1 (`check_assumptions.py`) — any `?todo` hole fails immediately in ~50 ms.
+4. Run Gate 2 (`(cd verified_libs/rattlex_core && ../../antt/target/debug/antt check src)` followed by `python3 scripts/check_theorem_signatures.py --cache-dir "${CACHE_DIR}"`) — even though the hollowed tautology typechecks in AnTT, the signature lock rejects it with a unified diff against `THEOREM_SIGNATURES.lock`!
+5. Run `git checkout -- verified_libs/rattlex_core/src/SegmentAddr.antt` and confirm both gates return green.
 
 ---
 
@@ -75,8 +79,8 @@ Want to verify that Gate 2 truly catches broken math (not just syntax)?
    mul-le-mul {n₁ = u0} {m₁ = s0} {n₂ = 255} {m₂ = 128} omega omega
    ```
    *(See `verified_libs/rattlex_core/src/QuantMath.antt` for a working example.)*
-2. **Never Edit `SPEC_LOCK.sha256` in a Track-2 PR**:
-   Track-2 PRs must leave all 17 locked files untouched so they qualify for zero-human Merge Queue auto-merge.
+2. **Never Edit `SPEC_LOCK.sha256` or `THEOREM_SIGNATURES.lock` in a Track-2 PR**:
+   Track-2 PRs must leave all frozen lock/spec/kernel files untouched so they qualify for zero-human Merge Queue auto-merge.
 3. **Always Run Task-Local `verify_task.sh`**:
    Every micro-task kit under [`tasks/`](../tasks/) contains `NorthStar.spec`, `SPEC.spec`, `CONTEXT.md`, and `verify_task.sh`. Run its `verify_task.sh` before pushing.
 
