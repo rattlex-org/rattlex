@@ -1,0 +1,63 @@
+=== RattleX library/heap (.rt) VMA probe: repeated runs ===
+Date UTC          : 2026-12-23T12:40:07Z
+Kernel            : Linux 6.18.44-fc-v5705 x86_64
+Machine           : 2 vCPU, 7 GiB RAM, not the machine of 2026-12-22
+THP enabled       : always [madvise] never
+build/rattle SHA  : b60672d0bc654f29e964e549c9766d07a33ba55ccc137c56ed0d574c39768ceb (Release bootstrap-a88499978)
+Library sources   : rattle/library as of a88499978, the same as on main
+Probe             : ../2026-12-22-a88499978/06_heap_vma_probe.rt, unmodified, built with: rattle build --unproved
+Input per run     : 0 SIZE_A SIZE_B 140000
+First column      : how many of the runs ended this way
+
+=== vm.max_map_count = 65530, 20 runs each, as a program normally runs ===
+[480KiB+1533KiB alt retain]
+     16 ok_blocks=140000 total_mib=137607 hit_wall=0 vma_before=11 vma_peak=65531
+      4 ok_blocks=65521 total_mib=64400 hit_wall=1 vma_before=11 vma_peak=65532
+[1533KiB alt retain]
+      2 ok_blocks=140000 total_mib=209589 hit_wall=0 vma_before=11 vma_peak=65531
+     18 ok_blocks=65521 total_mib=98089 hit_wall=1 vma_before=11 vma_peak=65532
+[2MiB alt retain]
+     20 ok_blocks=65521 total_mib=131042 hit_wall=1 vma_before=11 vma_peak=65532
+[8MiB alt retain]
+     20 ok_blocks=65521 total_mib=524168 hit_wall=1 vma_before=11 vma_peak=65532
+
+=== vm.max_map_count = 65530, 10 runs each, without address randomization (setarch -R) ===
+[480KiB+1533KiB alt retain]
+     10 ok_blocks=140000 total_mib=137607 hit_wall=0 vma_before=11 vma_peak=65531
+[1533KiB alt retain]
+     10 ok_blocks=140000 total_mib=209589 hit_wall=0 vma_before=11 vma_peak=65531
+[2MiB alt retain]
+     10 ok_blocks=65521 total_mib=131042 hit_wall=1 vma_before=11 vma_peak=65532
+[8MiB alt retain]
+     10 ok_blocks=65521 total_mib=524168 hit_wall=1 vma_before=11 vma_peak=65532
+
+=== vm.max_map_count = 65531, 20 runs each, as a program normally runs ===
+[480KiB+1533KiB alt retain]
+      4 ok_blocks=140000 total_mib=137607 hit_wall=0 vma_before=11 vma_peak=65532
+      6 ok_blocks=65523 total_mib=64402 hit_wall=1 vma_before=11 vma_peak=65533
+      3 ok_blocks=65525 total_mib=64404 hit_wall=1 vma_before=11 vma_peak=65533
+      7 ok_blocks=65527 total_mib=64406 hit_wall=1 vma_before=11 vma_peak=65533
+[1533KiB alt retain]
+     16 ok_blocks=140000 total_mib=209589 hit_wall=0 vma_before=11 vma_peak=65532
+      4 ok_blocks=65523 total_mib=98092 hit_wall=1 vma_before=11 vma_peak=65533
+[2MiB alt retain]
+     20 ok_blocks=140000 total_mib=280000 hit_wall=0 vma_before=11 vma_peak=65532
+[8MiB alt retain]
+     20 ok_blocks=140000 total_mib=1120000 hit_wall=0 vma_before=11 vma_peak=65532
+
+=== vm.max_map_count = 65531, 10 runs each, without address randomization (setarch -R) ===
+[480KiB+1533KiB alt retain]
+     10 ok_blocks=65527 total_mib=64406 hit_wall=1 vma_before=11 vma_peak=65533
+[1533KiB alt retain]
+     10 ok_blocks=65523 total_mib=98092 hit_wall=1 vma_before=11 vma_peak=65533
+[2MiB alt retain]
+     10 ok_blocks=140000 total_mib=280000 hit_wall=0 vma_before=11 vma_peak=65532
+[8MiB alt retain]
+     10 ok_blocks=140000 total_mib=1120000 hit_wall=0 vma_before=11 vma_peak=65532
+
+=== vm.max_map_count = 65530, freeing ===
+[2MiB alt window64+free, 20000 allocations, 5 runs]
+      5 ok_blocks=20000 total_mib=40000 hit_wall=0 vma_before=11 vma_peak=75 vma_delta=64 vma_after_release=11
+[480KiB x 140000, then free every second block (02_free_every_second_block.rt), 5 runs]
+      4 got=140000 vmas_before=11 full=13 after_freeing_every_second=65531 then_bigger_blocks_ok=1 failed=1
+      1 got=140000 vmas_before=11 full=13 after_freeing_every_second=65531 then_bigger_blocks_ok=1000 failed=0
