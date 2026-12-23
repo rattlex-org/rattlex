@@ -1,0 +1,43 @@
+-- Copyright 2026 The RattleX Contributors
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+-- What the verdict claims, and what status 0 means. This fails if `main` loses a mark or a clause.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Guarantee ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ
+from Rattle.slice_guard.contracts use main-guarantee
+from Rattle.slice_guard.crate.proofs.Safe use safe_if_zero
+use Rattle.slice_guard.specs as specs
+from RattleGenerated.Prelude use Some
+from RattleGuarantees.Guarantee use Claim, NoIo, usual_assumptions
+from RattleLinuxInputs.Inputs use Inputs
+from RattleStatements.Io.Models use strings_are
+from native.List use drop
+from rattlex_core.SliceGuard use RawTaintedSlice
+from std.Bool use false
+from std.List use List
+from std.Option use none, some
+from std.Path use ◌≡◌
+
+-- It always ends, with this status and with no system call before.
+abbrev exits_with : (arguments : List (List ℕ)) → Claim {0, 0}
+exits_with arguments = record {
+  always = NoIo;
+  ensures = λ status _. status ≡ specs.status arguments;
+  may_panic = false;
+  total = some usual_assumptions;
+  detaches = false;
+  limit = none;
+}
+
+its_claim {𝓁} : (inputs : Inputs) → main-guarantee {𝓁} inputs ≡ exits_with inputs.arguments
+its_claim inputs = λ i. exits_with (strings_are inputs.arguments i)
+
+-- So status 0 is only for two slices that are safe, whatever the arguments are.
+pub zero_is_safe : (arguments : List (List ℕ))
+    → specs.status arguments ≡ 0
+    → (source target : RawTaintedSlice) × (specs.take_both (drop 1 arguments)
+        ≡ Some (source, target))
+      × specs.AreSafe source target
+zero_is_safe = safe_if_zero

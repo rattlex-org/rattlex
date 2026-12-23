@@ -80,17 +80,17 @@ We keep our verified claims 100% honest and machine-checkable:
 
 | Pillar | Governance / AnTT Proof (Gate 1–2) | Real-Kernel / Hardware Suite (Gate 3) | `.rt` Machine-Code `verdict` |
 | :--- | :---: | :---: | :---: |
-| **Frozen Spec & Signature Lock** (`SPEC_LOCK.sha256`, `THEOREM_SIGNATURES.lock`, Default-Deny `CODEOWNERS`) | 🟢 78 locked files + Default-Deny + every public name locked with its meaning (`163`) | 🟢 64/64 guarded scanner, symlink `.cargo`, RCE & anti-hollowing tests | — |
+| **Frozen Spec & Signature Lock** (`SPEC_LOCK.sha256`, `THEOREM_SIGNATURES.lock`, Default-Deny `CODEOWNERS`) | 🟢 83 locked files + Default-Deny + every public name locked with its meaning (`163`) | 🟢 72/72 guarded scanner, symlink `.cargo`, RCE & anti-hollowing tests | — |
 | **Dual-Kernel AnTT Checking** (`judge` + Aeneas `proved`) | 🟢 **40 substantive theorems** + 2 boundary stubs (0 axioms; Tier 0.5 models) | 🟢 Exact-hash CI cache + `cargo test` on `antt/` diffs (incl. `books.rs`/`rows.rs` fixes) | 🔵 Independent 3rd checker (`P4-01`) |
 | **Compiler Bootstrap & Proofs** (`rattle/`, `a88499978`) | 🟢 Cold (`6d4bbcbae`) + Incremental (`a88499978`) `Stage 4 === Stage 5` ([audit log](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md)) | 🟢 `//tests/programs/cat` + `6/6` `library/heap` tests + 17-case real `.rt` VMA probe | 🟢 **307/307** `//compiler:proved` tests + 20/20 `//compiler:verdicts` PASS (`51m 17s`, `18.67 GiB`). The compiler's own verdict is conditional: it covers its MIR, not its executable, and [assumes 141 axioms](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md#what-these-results-cover) about AnTT |
-| **>128 GiB Arena Heap** (`Bitmap64`, `SegmentAddr`, `vma_128gib_stress`) | 🟢 15 theorems (`P1-01b/c`, Tier 0.5) | 🟢 Real `.rt` `library/heap` VMA probe (one mapping per alternating `>= 1.50 MiB` block, so allocation [can fail after ~65,520 blocks](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md#whether-an-allocation-fails-varies-from-run-to-run-added-2026-12-23) at `max_map_count=65,530`) + C `test_bitmap64.c` | 🔵 Scoped after `SliceGuard.rt` (Issue `#3`) |
-| **Guarded Python / C `.so` FFI** (`SliceGuard`, `Tainted<T>`) | 🟢 10 theorems (`P1-02a`, Tier 0.5) | 🟡 C `slice_guard.h` + Python RLE (`RXZ1`) prototype | 🔵 **Next: First RattleX `.rt` `verdict` target** (unblocked) |
+| **>128 GiB Arena Heap** (`Bitmap64`, `SegmentAddr`, `vma_128gib_stress`) | 🟢 15 theorems (`P1-01b/c`, Tier 0.5) | 🟢 Real `.rt` `library/heap` VMA probe (one mapping per alternating `>= 1.50 MiB` block, so allocation [can fail after ~65,520 blocks](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md#whether-an-allocation-fails-varies-from-run-to-run-added-2026-12-23) at `max_map_count=65,530`) + C `test_bitmap64.c` | 🔵 Not started (Issue `#3`) |
+| **Guarded Python / C `.so` FFI** (`SliceGuard`, `Tainted<T>`) | 🟢 10 theorems (`P1-02a`, Tier 0.5) | 🟡 C `slice_guard.h` + Python RLE (`RXZ1`) prototype | 🟢 **First verdict: [`slice_guard`](./verified_libs/slice_guard/)**, a program that is proved for every input and also tests the C guard (Gate 4). Next: the `.so` wrapper |
 | **NUMA `SYS_mbind` Whitelist** (`NumaModel`, `ASM-003`) | 🟢 4 theorems (`P1-03a`, strict `< 2^64`) + 1 `ASM-003` stub | 🟡 265 real `SYS_mbind` cases, 32 MiB zero-mutation | 🔵 Wire syscall whitelist into runtime |
 | **Zero-Copy Read-Only `mmap` SafeTensors** (`SafeTensors`, `ASM-002`) | 🟢 5 theorems (`P2-01/03`) + 1 `ASM-002` stub | 🟡 C harness: `F_SEAL_WRITE` EPERM + 8 adversarial blocks | 🔵 Native `.rt` SafeTensors loader |
 | **Low-Precision `FP16/BF16/FP8` & AVX2/VNNI** (`QuantMath`) | 🟢 6 theorems (`P3-01/02`, symbolic bounds) | 🟡 C harness: 65,536-dim `i32` overflow-free + 1k AVX2/VNNI diff | 🔴 Compiler intrinsic lowering |
 | **Multi-Architecture Target Interface** (`RFC-0001`: ARM64 / GPU) | 🔵 Contract drafted in `rfcs/0001` | 🔴 Planned (v2.0) | 🔴 Planned (v2.0) |
 
-> **Honest Scope Reminder**: The RattleX compiler itself (`a88499978`, `b60672d0...`) has passed fixed-point bootstrap (`Stage 4 === Stage 5`) and all **307** `//compiler:proved` tests. By upstream's design, the compiler's own verdict stops at MIR and [assumes 141 axioms](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md#what-these-results-cover) about the AnTT functions it calls, so no theorem covers the `build/rattle` executable. Each of these bootstrap and proof runs was made once, on the audit machine, and CI doesn't repeat them. Also, RattleX's *newly authored* AnTT proofs in `verified_libs/rattlex_core/` are still standalone `Tier 0.5` mathematical models, and the C/Python suites in Gate 3 are unverified reference/differential prototypes—mechanical refinement linking them down to `.rt` machine-code `verdict` binaries (starting with `SliceGuard.rt`) is our next milestone. RattleX is not yet a production verified library.
+> **Honest Scope Reminder**: The RattleX compiler itself (`a88499978`, `b60672d0...`) has passed fixed-point bootstrap (`Stage 4 === Stage 5`) and all **307** `//compiler:proved` tests. By upstream's design, the compiler's own verdict stops at MIR and [assumes 141 axioms](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md#what-these-results-cover) about the AnTT functions it calls, so no theorem covers the `build/rattle` executable. Each of these bootstrap and proof runs was made once, on the audit machine, and CI doesn't repeat them. Also, only one RattleX program has a machine-code `verdict` so far, [`slice_guard`](./verified_libs/slice_guard/), and only the proof kernel that is built into the compiler has checked it. RattleX's other AnTT proofs, in `verified_libs/rattlex_core/`, are still standalone `Tier 0.5` mathematical models, and the C/Python suites in Gate 3 are unverified reference/differential prototypes. RattleX is not yet a production verified library.
 
 ---
 
@@ -104,10 +104,10 @@ Tasks under [`tasks/`](./tasks/) are cut to fit one 5-hour session of a \$20 AI 
 | **New theorems about the models** | Yes, any time | No | [`docs/DEVELOPING.md`, section 6](./docs/DEVELOPING.md#6-adding-a-theorem-or-a-public-definition) |
 | **Reproducing the bootstrap** | Yes, with 32 GiB of memory (cold `20.3 GiB`, seeded `8.8 GiB` in `41m`) | It builds it | [Audit log](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md) |
 | **Tests that Gate 3 lacks (`KD-002` to `KD-004`)** | Soon: ask in [Discussions](https://github.com/rattlex-org/rattlex/discussions) first | No | [`TRUST_LEDGER.md`](./TRUST_LEDGER.md) |
-| **First machine-code proof, `SliceGuard.rt` (`P1-02`)** | Not yet: the maintainer is on it | Yes | [`tasks/P1-02-ffi-guard/`](./tasks/P1-02-ffi-guard/) |
+| **A second program that is proved down to machine code** | Yes, with 8 GiB of memory: ask in [Discussions](https://github.com/rattlex-org/rattlex/discussions) first what it should claim | It downloads it | [`verified_libs/slice_guard/`](./verified_libs/slice_guard/) |
 | **Heap, direct I/O, 8-bit floats, VNNI kernels** | Not yet: each issue says what it waits for | Mostly | [#3](https://github.com/rattlex-org/rattlex/issues/3) · [#6](https://github.com/rattlex-org/rattlex/issues/6) · [#7](https://github.com/rattlex-org/rattlex/issues/7) · [#8](https://github.com/rattlex-org/rattlex/issues/8) |
 
-During `v0.x`, a maintainer reviews and approves every pull request after DCO and Gates 1–3 pass. Nothing merges on its own.
+During `v0.x`, a maintainer reviews and approves every pull request after DCO and Gates 1–4 pass. Nothing merges on its own.
 
 > [!TIP]
 > **Before you open a pull request from a fork**:
@@ -141,8 +141,8 @@ We believe technology should empower people rather than gatekeep them. Respectin
 | Dimension | Upstream `anthropics/rattle` | **RattleX (Roadmap & Current Status)** |
 | :--- | :--- | :--- |
 | **Governance & Collaboration** | Unmaintained research snapshot; PRs closed | Community-governed, cryptographic `SPEC_LOCK` + `THEOREM_SIGNATURES.lock`, Default-Deny `CODEOWNERS` & Proof-Gated CI |
-| **Trust & FFI Model** | Closed island (`.so` FFI requires `proved = False`) | **Tiered Trust (`Verified Core + Guarded Boundary`)**: `SliceGuard` Tier 0.5 AnTT + C/Python prototype today, first `.rt` `verdict` next |
-| **Memory & Modern Compute** | `O(N)` VMA fragmentation on retained `>= 1.50 MiB` alternating blocks (allocation can fail after ~65,520 blocks under `max_map_count = 65,530`); `os`/`std` lacks safe `mmap`/`O_DIRECT` & MIR `fp8`/`bf16` | Deterministic `O(1)` VMA Arena pooling + NUMA locality (scoped post-`SliceGuard.rt`), read-only `mmap` SafeTensors (prototype), `O_DIRECT` (`P2-02`), & VNNI/low-precision wiring on upstream `x86-model` |
+| **Trust & FFI Model** | Closed island (`.so` FFI requires `proved = False`) | **Tiered Trust (`Verified Core + Guarded Boundary`)**: `SliceGuard` in AnTT, a first program with a machine-code `verdict`, and a C/Python prototype of the boundary |
+| **Memory & Modern Compute** | `O(N)` VMA fragmentation on retained `>= 1.50 MiB` alternating blocks (allocation can fail after ~65,520 blocks under `max_map_count = 65,530`); `os`/`std` lacks safe `mmap`/`O_DIRECT` & MIR `fp8`/`bf16` | Deterministic `O(1)` VMA Arena pooling + NUMA locality (planned), read-only `mmap` SafeTensors (prototype), `O_DIRECT` (`P2-02`), & VNNI/low-precision wiring on upstream `x86-model` |
 | **Verification Assurance** | Single-kernel check; x86-64 Linux only | Dual-kernel (`judge` + Aeneas `proved`) + signature-locked CI + real-kernel diff suites + `RFC-0001` target interface |
 
 **Everyone contributes to one shared foundation; that foundation serves everyone in return.**
@@ -151,7 +151,7 @@ We believe technology should empower people rather than gatekeep them. Respectin
 
 ## Repository Map & Key Documents
 
-- [`verified_libs/`](./verified_libs/) — Dual-kernel AnTT formal modules (`rattlex_core/`) and Gate 3 C differential harnesses (see [`verified_libs/README.md`](./verified_libs/README.md))
+- [`verified_libs/`](./verified_libs/) — Dual-kernel AnTT formal modules (`rattlex_core/`), programs proved down to machine code (`slice_guard/`), and Gate 3 C differential harnesses (see [`verified_libs/README.md`](./verified_libs/README.md))
 - [`prototypes/`](./prototypes/) — Unverified experimental prototypes (e.g. `ffi_guard_python_demo/` RLE + Python `memoryview` bridge exercising `slice_guard.h` prior to bootstrapped `.rt` `zlib`)
 - [`runtime/`](./runtime/) — Large-memory Arena heap (`arena_heap/`), Guarded FFI C headers (`ffi_guard/`), and LLVM-exception runtime code
 - [`tasks/`](./tasks/) — Self-contained 5-hour \$20 AI-budget micro-task kits (`NorthStar.spec`, `SPEC.spec`, `CONTEXT.md`, `verify_task.sh`)

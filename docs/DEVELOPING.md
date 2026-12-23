@@ -1,6 +1,6 @@
 # RattleX Developer & Proof Contributor Handbook (`docs/DEVELOPING.md`)
 
-> *Goal: go from `git clone` to running all three gates on a normal laptop, without a 32 GiB build server. With 4 cores that takes about 15 minutes, most of it one build of `antt`.*
+> *Goal: go from `git clone` to running the first three gates on a normal laptop, without a 32 GiB build server. With 4 cores that takes about 15 minutes, most of it one build of `antt`. Gate 4 is for Rattle code only.*
 
 ---
 
@@ -11,11 +11,14 @@
 | **Gate 1 (Specs / Docs / Governance / Scanner)** | Any Linux / macOS / WSL2 | `python3` (3.9+) |
 | **Gate 2 (AnTT Formal Proofs in `verified_libs/rattlex_core/`)** | Any Linux / macOS (8+ GiB RAM) | Rust (`cargo`, `rustc`) |
 | **Gate 3 (C Reference & Kernel Differential Suites)** | Linux x86-64 (4+ GiB RAM) | `gcc` (C11, `-mavx2` for VNNI suite) |
+| **Gate 4 (Rattle Programs in `verified_libs/`)** | Linux x86-64 (8 GiB RAM, 6 GB disk) | `gcc`. The script downloads the Rattle compiler |
 | **Full Upstream Compiler Bootstrap (`rattle/bootstrap.sh`)** | Linux x86-64 + AVX2 (8–16+ cores, 32–64+ GiB RAM, 100+ GB disk) | Rust (`rustup` + `x86_64-unknown-linux-musl`), GNU tools, `gcc`, Bazelisk (for `bazel test`) |
 
 ---
 
-## 2. Running All Three Gates Locally
+<a id="2-running-all-three-gates-locally"></a>
+
+## 2. Running the Gates Locally
 
 ### Gate 1 — Frozen `SPEC_LOCK.sha256` & Assumption/Hole Scan (~1s)
 ```bash
@@ -26,7 +29,7 @@ python3 scripts/check_assumptions.py \
   --strict-tier2
 
 # Run the unit tests of the gate scripts
-python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 46 \
+python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 48 \
   test_check_assumptions.py test_check_proofs.py test_check_theorem_signatures.py test_run_unittest_guarded.py
 ```
 - **If it flags a word in a comment**: a comment that also holds a quotation mark, or the start or end of a block comment, counts as code. Reword it.
@@ -66,6 +69,19 @@ The tests are locked, but the headers that they test, `bitmap64.h` and `slice_gu
 After a change to `run_c_suites.py` itself, also run its tests:
 ```bash
 python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 8 gate3_end_to_end.py
+```
+
+### Gate 4 — Rattle Programs Proved Down to Machine Code
+Only a change to `rattle/`, `verified_libs/`, `runtime/ffi_guard/` or the gates themselves needs this one:
+```bash
+python3 -I scripts/check_verdicts.py --work ~/.cache/rattlex-verdicts
+```
+It downloads the compiler that RattleX bootstrapped, checks its hash, and has it prove the standard library, which takes about 20 minutes on 2 cores. That is kept in the folder that you name, so later runs take less than half a minute. Then it proves each program, and runs the program's own test. [RFC-0005](../rfcs/0005-machine-code-gate.md) says what such a proof covers.
+
+After a change to `check_verdicts.py` itself, also run its tests:
+```bash
+RATTLEX_VERDICTS=~/.cache/rattlex-verdicts python3 -I scripts/run_unittest_guarded.py \
+  --root-dir scripts --min-tests 6 gate4_end_to_end.py
 ```
 
 ---
@@ -110,7 +126,7 @@ git commit -s -m "feat(P1-01c): prove ptr_to_slot"
 git push -u origin feat/p1-01c-ptr-to-slot
 ```
 
-When opening the PR on GitHub, **double-check that the Base Repository is `rattlex-org/rattlex` (`main`)** (not upstream `anthropics/rattle`). Once **DCO** and **Gates 1–3** pass, a maintainer reviews it, approves it and adds it to the **merge queue**. [`CONTRIBUTING.md`](../CONTRIBUTING.md#1-which-rules-apply-to-your-pull-request) says which changes need an RFC first.
+When opening the PR on GitHub, **double-check that the Base Repository is `rattlex-org/rattlex` (`main`)** (not upstream `anthropics/rattle`). Once **DCO** and **Gates 1–4** pass, a maintainer reviews it, approves it and adds it to the **merge queue**. [`CONTRIBUTING.md`](../CONTRIBUTING.md#1-which-rules-apply-to-your-pull-request) says which changes need an RFC first.
 
 ---
 
@@ -166,10 +182,11 @@ Gate 1 refuses a committed `.antt`, `.rt`, `.lean` or `.rattle` file in any othe
 | :--- | :--- |
 | `verified_libs/rattlex_core/src/` | Gate 2 |
 | `tasks/<node>/<task>/goal/src/Proof.antt` | Gate 2 |
+| `src/`, `specs/` and `proofs/` of a program: a folder of `verified_libs/` with a `src/main.rt` | Gate 4 |
 | `docs/audit_logs/evidence/` | Nobody after the merge: it holds the attachments of audit records, and proves nothing for RattleX |
 | `antt/`, `rattle/`, `x86-model/` | Upstream's own tests, of which CI runs only those of `antt/` |
 
-No gate builds RattleX's own `.rt` code yet, so it can't be committed until one does.
+A program's `specs/`, its `proofs/Guarantee.antt` and its `test_program.py` are locked, since they say what it claims. To start a new program, copy [`slice_guard`](../verified_libs/slice_guard/). Its `main` has to claim something about every input: a verdict covers only that claim, so a `main` that tries a few examples proves nothing about the code that it calls.
 
 A **pending goal** is a statement that is locked before anyone has proved it. To prove one:
 

@@ -17,7 +17,7 @@ Every external feature, bug fix, or security patch must pass a **4-step admissio
 1. **Scope Pre-Screening**: Verify the change aligns with the active milestone in [`NORTH_STAR.md`](./NORTH_STAR.md) / [`BLUEPRINT.md`](./BLUEPRINT.md) and does not violate the Pre-v2.0 Hard Scope Freeze (Principle 2).
 2. **Legal & Provenance Compliance**: Only code compatible with **Apache-2.0** (and **`Apache-2.0 WITH LLVM-exception`** for newly added `runtime/` and `verified_libs/` code) may be absorbed. Every absorption PR must explicitly record the **source repository URL, original commit SHA, and upstream author attribution** in [`NOTICE`](./NOTICE) and [`CHANGELOG.md`](./CHANGELOG.md), alongside DCO sign-off (`git commit -s`).
 3. **Semantic & Architectural Re-Integration**: External implementations are not dropped in verbatim; they are decoupled and adapted to fit RattleX's Arena memory model, Guarded FFI (`Tainted<T>`) boundary, and frozen `SPEC_LOCK.sha256` contracts.
-4. **Full Proof-Gate Verification**: Absorbed code receives **zero exemptions**—it must pass **Gates 1–3** (including dual-kernel AnTT verification and real-kernel differential testing). A change that alters a specification or an axiom, or widens a trust boundary, needs an accepted RFC first, as [When a Change Needs an RFC](#when-a-change-needs-an-rfc) says.
+4. **Full Proof-Gate Verification**: Absorbed code receives **zero exemptions**—it must pass **Gates 1–4** (including dual-kernel AnTT verification and real-kernel differential testing). A change that alters a specification or an axiom, or widens a trust boundary, needs an accepted RFC first, as [When a Change Needs an RFC](#when-a-change-needs-an-rfc) says.
 
 ---
 

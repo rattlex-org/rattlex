@@ -8,6 +8,11 @@ All notable changes to **RattleX** (forked from `anthropics/rattle` at commit `3
 
 Addresses every gate, TCB-protection, spec-conformance, and scope-honesty finding surfaced by an independent external audit of `v0.1-alpha` + PRs `#15`–`#16`:
 
+### First Machine-Code Proof (2026-12-23)
+- **[`slice_guard`](./verified_libs/slice_guard/) is RattleX's first program that is proved down to machine code**: for every list of arguments, it ends and its exit status is what the model in `SliceGuard.antt` decides. Status 0 is only for two slices that are aligned, in range and share no byte. One proof kernel has checked it so far, and `Tier 1` and `Tier 2` ask for two, so its tier is still 0.5.
+- **Gate 4** proves the standard library and all programs in `verified_libs/` with the bootstrapped compiler, and refuses wrong code, weaker claims, holes and axioms. So `.rt` code may be committed there now. See [RFC-0005](./rfcs/0005-machine-code-gate.md).
+- **The C guard is tested against the proved program**: they agree on 6,000 cases, most of them at the edges.
+
 ### When a Change Needs an RFC (2026-12-23)
 - **`GOVERNANCE.md` now says it itself** ([RFC-0004](./rfcs/0004-when-an-rfc-is-needed.md)): an RFC comes first if a change widens the rules for what counts. New theorems, repairs, and upstream fixes with a reproducer need none, but the last two may not make a gate or a proof kernel accept more. The rule can't be used to change itself.
 - **`NORTH_STAR.md` and the manifesto no longer speak of a limit around 64 GiB.** The goals are the same.

@@ -17,7 +17,7 @@
 1. **范围初筛**：确认该特性/修复符合 [`NORTH_STAR.md`](./NORTH_STAR.md) 与 [`BLUEPRINT.md`](./BLUEPRINT.md) 的当前阶段目标，且未触碰“禁止推进清单”（原则二）。
 2. **法务与溯源合规**：仅吸收与 **Apache-2.0**（以及新增 `runtime/`、`verified_libs/` 所采用的 **`Apache-2.0 WITH LLVM-exception`**）兼容的代码；吸收 PR 必须在 [`NOTICE`](./NOTICE) 和 [`CHANGELOG.md`](./CHANGELOG.md) 中显式记录**原仓库地址、原始 commit 哈希与原作者归属**，并完成 DCO 签名（`git commit -s`）。
 3. **语义与架构重塑**：不照搬外部实现结构，而是将其解耦并重新适配到 RattleX 的 Arena 内存模型、Guarded FFI（`Tainted<T>`）边界和 `SPEC_LOCK.sha256` 规范下。
-4. **全量门禁验收**：不因“上游或大分支已合并”而享有任何豁免，必须完整通过 **Gates 1–3**（含双内核 AnTT 证明与真实内核差分测试）；凡改变规格或公理，或者扩大信任边界的，须先有通过的 RFC，按[何时需要 RFC](#何时需要-rfc) 判断。
+4. **全量门禁验收**：不因“上游或大分支已合并”而享有任何豁免，必须完整通过 **Gates 1–4**（含双内核 AnTT 证明与真实内核差分测试）；凡改变规格或公理，或者扩大信任边界的，须先有通过的 RFC，按[何时需要 RFC](#何时需要-rfc) 判断。
 
 ---
 
@@ -56,7 +56,7 @@ RattleX 属于开源社区，不归属于任何商业实体或终身独裁者。
 
 1. **`v0.x` 启动期（单维护者 + 默认全审）**：
    - `.github/CODEOWNERS` 执行**默认全审（Default-Deny：`* @rattlex-org/core-maintainers`）**并配合 GitHub 分支规则强制要求 Code Owner 审批：**`v0.x` 阶段暂停外部 PR 零人工自动合入**，直至端到端 `.rt` 机器码 `verdict` 与隔离 CI 沙盒全部落成。
-   - 在早期单维护者阶段（`Bus Factor = 1`，详见 [MAINTAINERS.md](./MAINTAINERS.md)），由发起人承担规格/TCB 变更与通道 B 语义复核，并附上公开审计记录与 Gates 1–3 全绿验证。
+   - 在早期单维护者阶段（`Bus Factor = 1`，详见 [MAINTAINERS.md](./MAINTAINERS.md)），由发起人承担规格/TCB 变更与通道 B 语义复核，并附上公开审计记录与 Gates 1–4 全绿验证。
    - 从上游或社区分支吸收安全补丁时，优先原样摘取保持可比性与可审计性，再另开独立提交做 RattleX 语义适配。
 2. **`v1.0` 多维护者共治期**：
    - 按 [`MAINTAINERS.md`](./MAINTAINERS.md) 中的客观晋升阶梯与**单一机构席位不超过 1/3 防垄断上限**，吸纳持续贡献高质量证明与评审的外部开发者加入 `@rattlex-org/core-maintainers`；

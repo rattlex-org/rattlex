@@ -380,6 +380,42 @@ class TestCheckAssumptions(unittest.TestCase):
         ]
         self.assertEqual(rejected(unchecked), unchecked)
 
+    def test_a_program_may_have_code_and_proofs(self) -> None:
+        def rejected(paths: list[str]) -> list[str]:
+            return [v.path for v in check_committed_files([("100644", path) for path in paths])]
+
+        program = "verified_libs/guard/"
+        main = program + "src/main.rt"
+        others = [
+            program + name
+            for name in ("src/a.rt", "src/a/b.rt", "specs/Lib.antt", "specs/A/B.antt", "proofs/Lib.antt", "README.md", "test_program.py")
+        ]
+        self.assertEqual(rejected([main, *others]), [])
+        # Without `main.rt`, Gate 4 doesn't prove the folder. The first five of the others hold code or proofs
+        self.assertEqual(rejected(others), others[:5])
+        elsewhere = [
+            "verified_libs/other/src/a.rt",
+            program + "a.rt",
+            program + "src/Lib.antt",
+            program + "src/a.RT",
+            program + "src/a.lean",
+            program + "specs/a.rt",
+            program + "lemmas/A.antt",
+            "runtime/guard/src/main.rt",
+        ]
+        self.assertEqual(rejected([main, *elsewhere]), elsewhere)
+
+    def test_what_a_program_claims_is_locked(self) -> None:
+        program = "verified_libs/guard/"
+        for name in ("specs/Lib.antt", "specs/A/B.antt", "proofs/Guarantee.antt", "test_program.py"):
+            with self.subTest(name):
+                self.assertTrue(is_lockable(tuple((program + name).split("/"))))
+                self.assertTrue(is_core_tcb_path(program + name))
+        for name in ("src/main.rt", "proofs/Lib.antt", "proofs/A/Guarantee.antt", "README.md"):
+            with self.subTest(name):
+                self.assertFalse(is_lockable(tuple((program + name).split("/"))))
+                self.assertFalse(is_core_tcb_path(program + name))
+
     def test_only_the_answer_of_a_goal_is_unlocked(self) -> None:
         goal = "tasks/P1-01-arena-heap/P1-01c-segment-addr/goal/"
         for name in ("antt-project.json", "src/Lib.antt", "src/Goal.antt", "src/Extra.antt", "Proof.antt", "src/a/Proof.antt"):

@@ -15,12 +15,12 @@ Humans and AI coding agents are equally welcome to contribute to **RattleX**. Th
 | Your change | Track | RFC first? | Lock files | What the maintainer judges |
 | :--- | :---: | :---: | :--- | :--- |
 | Code, proofs, private lemmas, docs, or the `Proof.antt` of a [pending goal](./docs/DEVELOPING.md#7-where-proofs-go-and-how-to-prove-a-pending-goal) | 2 | No | Leave them alone | That it does its job. For a proof, the gates have settled that |
-| A new public theorem or definition | 1 | No | [You update them](./docs/DEVELOPING.md#6-adding-a-theorem-or-a-public-definition) | Whether the new statement says something useful |
+| A new public theorem or definition, or [a new program](./docs/DEVELOPING.md#7-where-proofs-go-and-how-to-prove-a-pending-goal) in `verified_libs/` | 1 | No | [You update them](./docs/DEVELOPING.md#6-adding-a-theorem-or-a-public-definition) | Whether the new statement says something useful |
 | A repair to a locked file: a test, a task card, a gate script or a record in `TRUST_LEDGER.md` | 1 | No, if the gates accept nothing that they refused before | You update `SPEC_LOCK.sha256` | That it only repairs. Closing a hole in a gate adds a record to [`docs/audit_logs/`](./docs/audit_logs/) |
 | A bug fix in `antt/`, `rattle/` or `x86-model/` | 1 | No, with a reproducer, unless a proof kernel or the prover accepts something that it refused before | As needed | The three conditions of [Channel B](./GOVERNANCE.md#principle-3-independent-audits--fast-disclose-strict-merge-dual-channel) |
 | A change to the rules: `GOVERNANCE.md`, `NORTH_STAR.md`, this table, a `.spec`, a locked statement or goal, an assumption, what the gates accept, or any other change to those three upstream folders | 1 | [Yes](./rfcs/0000-template.md) | Updated once the RFC is accepted | The RFC |
 
-- **How it merges**: once DCO and Gates 1–3 pass, a maintainer reviews the pull request, approves it and adds it to the merge queue. GitHub may hold back the checks on your first pull request until a maintainer lets them run.
+- **How it merges**: once DCO and Gates 1–4 pass, a maintainer reviews the pull request, approves it and adds it to the merge queue. GitHub may hold back the checks on your first pull request until a maintainer lets them run.
 - **The maintainer's own changes**: there is [one maintainer](./MAINTAINERS.md) so far, and GitHub lets nobody approve their own pull request. Those merge by an administrator's bypass after the same gates, and leave a public record. From `v1.0` on, that bypass goes away and Track 1 needs two maintainers.
 - **Not sure which row?** Open the pull request and ask. If it needs an RFC, a maintainer will say so.
 
@@ -35,6 +35,9 @@ The gates are:
 3. **Gate 3: tests on a real kernel and CPU** (about 25 s in CI):
    `python3 -I scripts/run_c_suites.py`
    C suites on Linux x86-64 for the bitmap, the FFI guard, `mbind`, >128 GiB of mappings, `safetensors` files and AVX2/VNNI, with no compiler warnings, and the Python bridge.
+4. **Gate 4: Rattle programs, proved down to machine code** (about 20 min on 2 cores the first time, then less than half a minute; CI skips it if your change touches nothing that it reads):
+   `python3 -I scripts/check_verdicts.py --work ~/.cache/rattlex-verdicts`
+   The bootstrapped compiler proves the standard library and each program in `verified_libs/`, with no axioms, and then their tests run.
 
 ---
 

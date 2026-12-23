@@ -34,7 +34,7 @@ jobs:
         run: |
           python3 -I scripts/run_unittest_guarded.py \
             --root-dir scripts \
-            --min-tests 46 \
+            --min-tests 48 \
             test_check_assumptions.py \
             test_check_proofs.py \
             test_check_theorem_signatures.py \
@@ -188,3 +188,40 @@ jobs:
             --root-dir scripts \
             --min-tests 8 \
             gate3_end_to_end.py
+
+  gate-4-machine-code:
+    name: "Gate 4: Machine-Code Verdicts of .rt Programs"
+    runs-on: ubuntu-latest
+    needs: gate-1-assumptions-and-spec-lock
+    timeout-minutes: 120
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # It proves the standard library anew each time, with no cache, so a pull request that changes nothing
+      # that it reads skips it. Pushes to main and the merge queue always run it.
+      - name: See whether the pull request changes anything that this gate reads
+        id: reads
+        run: |
+          CHANGED="true"
+          if [ "${{ github.event_name }}" = "pull_request" ] && \
+            git diff --quiet "origin/${{ github.base_ref }}...HEAD" -- \
+              .github antt/lib antt/port rattle runtime/ffi_guard scripts verified_libs x86-model; then
+            CHANGED="false"
+            echo "[SKIP] Nothing that Gate 4 reads differs from ${{ github.base_ref }}, where it runs on every push."
+          fi
+          echo "changed=${CHANGED}" >> "$GITHUB_OUTPUT"
+
+      - name: Prove RattleX's .rt programs down to machine code with the bootstrapped compiler
+        if: steps.reads.outputs.changed == 'true'
+        run: python3 -I scripts/check_verdicts.py --work "${RUNNER_TEMP}/verdicts"
+
+      - name: Attack Gate 4 with wrong code, weaker claims and unfinished proofs
+        if: steps.reads.outputs.changed == 'true'
+        run: |
+          RATTLEX_VERDICTS="${RUNNER_TEMP}/verdicts" python3 -I scripts/run_unittest_guarded.py \
+            --root-dir scripts \
+            --min-tests 6 \
+            gate4_end_to_end.py

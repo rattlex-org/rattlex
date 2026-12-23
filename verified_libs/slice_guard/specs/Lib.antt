@@ -1,0 +1,124 @@
+-- Copyright 2026 The RattleX Contributors
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+-- What the program says of its arguments: `status` gives the exit status for any list of them.
+-- The checks are `rattlex_core`'s `SliceGuard`, which Gate 2 checks on its own.
+
+from Prim.Native.Nat use bit_and, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌
+from Rattle.core.specs.Numbers.Unsigned use IsPowerOfTwo
+from Rattle.slice_guard.types use guard-Slice as Slice
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from native.Bool use eqb, leb, ltb
+from native.List use drop
+from rattlex_core.SliceGuard use
+    AddressWraparound, ByteLengthOverflow, DisjointDescsProp, GuardError, MisalignedPointer,
+    NullPointer, OverlappingBuffers, RawTaintedSlice, ValidSliceDescProp, VerifiedSliceDesc, err,
+    ok, validate_disjoint_pair, validate_slice
+from std.Bool use Bool, cond, not, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+
+-- ---- The decision ----
+
+-- These are `slice_guard.h`'s codes without their sign.
+abbrev pub code_of : GuardError → ℕ
+code_of NullPointer = 1
+code_of MisalignedPointer = 2
+code_of ByteLengthOverflow = 3
+code_of AddressWraparound = 4
+code_of OverlappingBuffers = 5
+
+-- An element has a size, and the alignment is a power of two.
+abbrev pub has_valid_metadata : RawTaintedSlice → Bool
+has_valid_metadata it =
+    not (eqb it.elem_size 0) && not (eqb it.align 0) && eqb (bit_and it.align (it.align - 1)) 0
+
+-- The slice's length in bytes, or why it is refused.
+abbrev pub checked : RawTaintedSlice → Result ℕ ℕ
+checked it =
+    cond (has_valid_metadata it)
+      (elim (validate_slice it) [ ok slice ↦ Ok slice.byte_len | err error ↦ Err (code_of error) ])
+      (Err 6)
+
+abbrev pub decide : (source target : RawTaintedSlice) → ℕ
+decide source target = elim (checked source) [
+  | Err status ↦ status
+  | Ok _ ↦ elim (checked target) [
+    | Err status ↦ status
+    | Ok _ ↦ elim (validate_disjoint_pair source target) [ ok _ ↦ 0 | err error ↦ code_of error ]
+  ]
+]
+
+-- ---- Reading the arguments ----
+
+abbrev pub is_digit : ℕ → Bool
+is_digit byte = leb 48 byte && leb byte 57
+
+abbrev pub digits_after : (value : ℕ) → List ℕ → Option ℕ
+digits_after value [] = Some value
+digits_after value (byte ∷ rest) =
+    cond (is_digit byte && ltb (value * 10 + (byte - 48)) (2 ^ 64))
+      (digits_after (value * 10 + (byte - 48)) rest) None
+
+-- A decimal number below 2^64, with no sign.
+abbrev pub number : List ℕ → Option ℕ
+number [] = None
+number (first ∷ rest) = digits_after 0 (first ∷ rest)
+
+abbrev pub if_some : {A B : Type 0} → Option A → (A → Option B) → Option B
+if_some None _ = None
+if_some (Some it) next = next it
+
+-- The first number, and the arguments after it.
+abbrev pub take_number : List (List ℕ) → Option (ℕ × List (List ℕ))
+take_number [] = None
+take_number (first ∷ rest) = if_some (number first) λ it. Some (it, rest)
+
+abbrev pub take_slice : List (List ℕ) → Option (RawTaintedSlice × List (List ℕ))
+take_slice given = if_some (take_number given) λ ptr. if_some (take_number ptr.1) λ count.
+    if_some (take_number count.1) λ size. if_some (take_number size.1) λ align.
+      Some
+        (record { ptr = ptr.0; elem_count = count.0; elem_size = size.0; align = align.0 }, align.1)
+
+-- Two slices and nothing more.
+abbrev pub take_both : List (List ℕ) → Option (RawTaintedSlice × RawTaintedSlice)
+take_both given = if_some (take_slice given) λ source.
+    if_some (take_slice source.1)
+      λ target. elim target.1 [ [] ↦ Some (source.0, target.0) | _ ∷ _ ↦ None ]
+
+-- The first argument is the program's path.
+abbrev pub status : (arguments : List (List ℕ)) → ℕ
+status arguments = elim (take_both (drop 1 arguments)) [ Some it ↦ decide it.0 it.1 | None ↦ 7 ]
+
+-- ---- What status 0 means ----
+
+-- All that `P1-02a`'s SPEC.spec asks of an accepted pair.
+pub record AreSafe (source target : RawTaintedSlice) : Type 0 where
+  pub source_size : 0 < source.elem_size
+  pub source_align : IsPowerOfTwo source.align
+  pub target_size : 0 < target.elem_size
+  pub target_align : IsPowerOfTwo target.align
+  pub reads : VerifiedSliceDesc
+  pub writes : VerifiedSliceDesc
+  pub reads_valid : ValidSliceDescProp source reads
+  pub writes_valid : ValidSliceDescProp target writes
+  pub disjoint : DisjointDescsProp reads writes
+
+-- ---- Contracts of the functions below `main` ----
+
+abbrev pub raw : Slice → RawTaintedSlice
+raw it = record {
+  ptr = it.ptr;
+  elem_count = it.elem_count;
+  elem_size = it.elem_size;
+  align = it.align;
+}
+
+abbrev pub raw_if_some : Option Slice → Option RawTaintedSlice
+raw_if_some (Some it) = Some (raw it)
+raw_if_some None = None
+
+-- What is left matters only after a success.
+abbrev pub Takes : {A : Type 0} → Option (A × List (List ℕ)) → Option A → List (List ℕ) → Type 0
+Takes expected (Some it) rest = expected ≡ Some (it, rest)
+Takes expected None _ = expected ≡ None

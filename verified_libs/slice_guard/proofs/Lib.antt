@@ -1,0 +1,12 @@
+-- Copyright 2026 The RattleX Contributors
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+pub mod Guard
+pub from Guard use *
+pub mod Arguments
+pub from Arguments use *
+pub mod Safe
+pub mod Guarantee

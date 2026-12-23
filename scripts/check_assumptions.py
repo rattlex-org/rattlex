@@ -16,12 +16,12 @@ Enforces core Phase 0 mechanical CI guardrails:
      CI hijack / Gate 2 forgery).
    - Committed files that hide code from this scan or change what a tool runs: symbolic links,
      compiled Python, build output, and settings of AI tools.
-   - Committed proofs and Rattle code where no gate checks them (RFC-0003).
+   - Committed proofs and Rattle code where no gate checks them (RFC-0003 and RFC-0005).
    - Active temporary debt (`ASM-005`) when running in `--strict-tier2` mode.
 3. Cryptographic Spec Hash Lock (`--spec-lock SPEC_LOCK.sha256`):
    - Verifies every frozen `.spec`, `NorthStar.antt`, `verify_task.sh`, `CONTEXT.md`,
-     `antt-project.json`, pending goal (all of `goal/` but `Proof.antt`), ledger, governance file, AI instruction file, Gate 1–3 test, and
-     everything in `.github/`, `scripts/` and `skills/` against its SHA-256 digest (blocks 1-byte
+     `antt-project.json`, pending goal (all of `goal/` but `Proof.antt`), claim and test of a proved program,
+     ledger, governance file, AI instruction file, Gate 1–4 test, and everything in `.github/`, `scripts/` and `skills/` against its SHA-256 digest (blocks 1-byte
      silent spec/gate tampering).
    - Rejects missing locked files and untracked lockable files (without nested `SKIP_DIRS` blind spots).
    - Supports Track-1 maintainer regeneration via `--update-spec-lock` (mutually exclusive with checks).
@@ -121,12 +121,15 @@ UPSTREAM_ROOT_DIRS = {
 # Proofs, and code that needs a proof. Upstream's own are for its own tests.
 PROOF_SUFFIXES = (".antt", ".lean", ".rattle", ".rt")
 # Where Gate 2 checks AnTT proofs. The records in `evidence/` aren't checked: each says how to do it.
-# A gate that checks proofs elsewhere, or that builds `.rt` code, adds its place here.
+# A gate that checks proofs elsewhere adds its place here.
 PROOF_PLACES_RE = re.compile(
     r"verified_libs/rattlex_core/src/.+\.antt"
     r"|tasks/[^/]+/[^/]+/goal/src/(?:Goal|Lib|Proof)\.antt"
     r"|docs/audit_logs/evidence/.+"
 )
+# A program that Gate 4 proves is a folder with a `src/main.rt`, and it has its code and proofs here.
+PROGRAM_ROOT_RE = re.compile(r"verified_libs/([^/]+)/src/main\.rt")
+PROGRAM_PLACES_RE = re.compile(r"verified_libs/([^/]+)/(?:src/.+\.rt|(?:specs|proofs)/.+\.antt)")
 
 # Directories locked whole in SPEC_LOCK.sha256, so that a new file in one needs a Track-1 change too
 LOCKED_DIRS = {
@@ -236,6 +239,15 @@ def is_goal_answer(parts: Tuple[str, ...]) -> bool:
     return len(parts) == 6 and parts[0] == "tasks" and parts[3:] == ("goal", "src", "Proof.antt")
 
 
+def is_program_claim(parts: Tuple[str, ...]) -> bool:
+    """Whether this says what a program of `verified_libs/` claims, or tests it. Its code and proofs are free to change."""
+    return (
+        len(parts) >= 4 and parts[0] == "verified_libs" and parts[2] == "specs"
+        or len(parts) == 4 and parts[0] == "verified_libs" and parts[2:] == ("proofs", "Guarantee.antt")
+        or len(parts) == 3 and parts[0] == "verified_libs" and parts[2] == "test_program.py"
+    )
+
+
 def is_lockable(parts: Tuple[str, ...]) -> bool:
     """Whether SPEC_LOCK governs the file with these path components, whatever it holds."""
     name = parts[-1]
@@ -249,6 +261,7 @@ def is_lockable(parts: Tuple[str, ...]) -> bool:
         or name in ("NorthStar.antt", "verify_task.sh")
         or (parts[0] == "tasks" and name == "CONTEXT.md")
         or (parts[0] == "tasks" and "goal" in parts[:-1] and not is_goal_answer(parts))
+        or is_program_claim(parts)
         or "/".join(parts) in CORE_LOCKED_FILES
     )
 
@@ -414,8 +427,10 @@ def check_committed_files(files: List[Tuple[str, str]]) -> List[Violation]:
     Only what is committed counts: a contributor's own `target/`, `__pycache__/` or `.claude/` is fine.
     """
     violations: List[Violation] = []
+    programs = {found[1] for _, path in files if (found := PROGRAM_ROOT_RE.fullmatch(path))}
     for mode, path in files:
         parts = path.split("/")
+        of_program = PROGRAM_PLACES_RE.fullmatch(path)
         if not AGENT_SETTINGS.isdisjoint(parts):
             code, why = "COMMITTED_AGENT_SETTINGS", "settings of an AI tool can run commands for whoever opens the repository"
         elif "__pycache__" in parts or path.endswith((".pyc", ".pyo")):
@@ -428,6 +443,7 @@ def check_committed_files(files: List[Tuple[str, str]]) -> List[Violation]:
             path.lower().endswith(PROOF_SUFFIXES)
             and parts[0] not in UPSTREAM_ROOT_DIRS
             and not PROOF_PLACES_RE.fullmatch(path)
+            and not (of_program and of_program[1] in programs)
         ):
             code, why = "UNCHECKED_PROOF", (
                 "no gate checks a proof or Rattle code here, so it would pass whatever it says. "
@@ -729,6 +745,7 @@ def is_core_tcb_path(norm: str) -> bool:
         or norm.endswith("/GEMINI.md")
         or norm == "GEMINI.md"
         or "/.cargo/" in f"/{norm}"
+        or is_program_claim(tuple(norm.split("/")))
         or any(
             norm == prefix or (prefix.endswith("/") and norm.startswith(prefix))
             for prefix in CORE_TCB_PREFIXES
