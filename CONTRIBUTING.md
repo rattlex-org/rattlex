@@ -32,9 +32,9 @@ The gates are:
 2. **Gate 2: all AnTT proofs** (about 1 min in CI, 4 s on your machine once `antt` is built):
    `python3 -I scripts/check_proofs.py`
    Both kernels, the fast `judge` and the Aeneas-verified `proved`, accept every proof with no axioms, and every locked statement still says the same.
-3. **Gate 3: tests on a real kernel and CPU** (about 25 s in CI):
+3. **Gate 3: tests on a real kernel and CPU** (less than a minute in CI):
    `python3 -I scripts/run_c_suites.py`
-   C suites on Linux x86-64 for the bitmap, the FFI guard, `mbind`, >128 GiB of mappings, `safetensors` files and AVX2/VNNI, with no compiler warnings, and the Python bridge.
+   C suites on Linux x86-64 for the bitmap, the FFI guard, `mbind`, >128 GiB of mappings, `safetensors` files and AVX2/VNNI, with no compiler warnings, and the Python tests of the bridge and the `safetensors` parser.
 4. **Gate 4: Rattle programs, proved down to machine code** (about 20 min on 2 cores the first time, then less than half a minute; CI skips it if your change touches nothing that it reads):
    `python3 -I scripts/check_verdicts.py --work ~/.cache/rattlex-verdicts`
    The bootstrapped compiler proves the standard library and each program in `verified_libs/`, with no axioms, and then their tests run.

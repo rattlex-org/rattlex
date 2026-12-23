@@ -7,14 +7,21 @@ P1-02c Prototype: Zero-copy Python ctypes / Buffer Protocol bridge to an unverif
 NOTE: This is a C prototype exercising `runtime/ffi_guard/slice_guard.h` and `ASM-004`
 Python `memoryview` buffer pinning—NOT formally verified `zlib`. Real `.rt` bindings for
 `rattle/examples/zlib` await bootstrapping the `rattle` compiler (`Issue #2`).
+
+How far this meets `ASM-004`, by which nobody changes a buffer during a call: the library is called with
+Python's global lock (GIL) held, so no other Python code runs until it returns. That leaves code that lets go
+of the lock while it writes to a buffer, such as `readinto` in another thread, and memory that other processes
+share. A caller has to keep those away from the buffers that it passes.
 """
 
 from __future__ import annotations
 
+import atexit
 import ctypes
-import os
 import pathlib
+import shutil
 import subprocess
+import sys
 import tempfile
 from contextlib import contextmanager
 from typing import Iterator, Tuple
@@ -42,37 +49,19 @@ def _repo_root() -> pathlib.Path:
 
 
 def build_guarded_so(out_dir: pathlib.Path | None = None) -> pathlib.Path:
-    """Compile runtime/ffi_guard/guarded_rle_demo.c as a shared library (.so)."""
-    root = _repo_root()
-    src = root / "runtime" / "ffi_guard" / "guarded_rle_demo.c"
-    inc = root / "runtime" / "ffi_guard"
-    if out_dir is None:
-        out_dir = pathlib.Path(tempfile.gettempdir()) / "rattlex_ffi_guard_build"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    so_path = out_dir / "lib_rattlex_guarded_rle_demo.so"
+    """
+    Compile runtime/ffi_guard/guarded_rle_demo.c as a shared library (.so).
 
-    need_build = (
-        not so_path.exists()
-        or so_path.stat().st_mtime < src.stat().st_mtime
-        or so_path.stat().st_mtime < (inc / "slice_guard.h").stat().st_mtime
-    )
-    if need_build:
-        tmp_so = out_dir / f".tmp_{os.getpid()}_lib_rattlex_guarded_rle_demo.so"
-        cmd = [
-            "gcc",
-            "-O2",
-            "-shared",
-            "-fPIC",
-            "-Wall",
-            "-Wextra",
-            "-Werror",
-            f"-I{inc}",
-            str(src),
-            "-o",
-            str(tmp_so),
-        ]
-        subprocess.run(cmd, check=True)
-        os.replace(tmp_so, so_path)
+    Python loads and runs this file, so nobody else may be able to write to its directory. Without
+    `out_dir`, that is a new one that only this user can open, and that is deleted at exit.
+    """
+    guard = _repo_root() / "runtime" / "ffi_guard"
+    if out_dir is None:
+        out_dir = pathlib.Path(tempfile.mkdtemp(prefix="rattlex_ffi_guard_"))
+        atexit.register(shutil.rmtree, out_dir, ignore_errors=True)
+    so_path = out_dir / "lib_rattlex_guarded_rle_demo.so"
+    flags = ["-O2", "-shared", "-fPIC", "-Wall", "-Wextra", "-Werror", f"-I{guard}"]
+    subprocess.run(["gcc", *flags, str(guard / "guarded_rle_demo.c"), "-o", str(so_path)], check=True)
     return so_path
 
 
@@ -162,8 +151,11 @@ class RattleXGuardedRleDemo:
     """Zero-copy Python wrapper around the unverified C RLE prototype `lib_rattlex_guarded_rle_demo.so`."""
 
     def __init__(self, so_path: pathlib.Path | None = None) -> None:
+        # Python 3.13 and later can run without the lock, and only they have this function
+        if not getattr(sys, "_is_gil_enabled", lambda: True)():
+            raise RuntimeError("without Python's global lock, other threads could change a buffer during a call")
         self.so_path = so_path or build_guarded_so()
-        self.lib = ctypes.CDLL(str(self.so_path))
+        self.lib = ctypes.PyDLL(str(self.so_path))  # `CDLL` would let go of the lock during a call
 
         self.lib.rx_guarded_compress_bound.argtypes = [ctypes.c_uint64]
         self.lib.rx_guarded_compress_bound.restype = ctypes.c_uint64

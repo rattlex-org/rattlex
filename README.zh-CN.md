@@ -55,9 +55,10 @@ cd rattlex
 # 1. Gate 1（约 0.05s，隔离 Python 3）：校验冻结契约 SPEC_LOCK.sha256、零 .cargo/config* 与严格 Tier-2 假设扫描
 python3 -I scripts/check_assumptions.py --ledger TRUST_LEDGER.md --spec-lock SPEC_LOCK.sha256 --root . --strict-tier2
 
-# 2. Gate 3（约 3s，Linux x86-64 + gcc + 隔离 Python 3）：实跑 bitmap64、VMA 模拟、mmap F_SEAL_WRITE、NUMA、守卫 FFI 与 AVX2/VNNI 测试
+# 2. Gate 3（约 20s，Linux x86-64 + gcc + 隔离 Python 3）：实跑 bitmap64、VMA 模拟、mmap F_SEAL_WRITE、NUMA、守卫 FFI 与 AVX2/VNNI 测试
 python3 -I scripts/run_c_suites.py
-python3 -I scripts/run_unittest_guarded.py --root-dir prototypes/ffi_guard_python_demo --min-tests 6 test_adversarial_ffi.py
+python3 -I scripts/run_unittest_guarded.py --root-dir prototypes/ffi_guard_python_demo --min-tests 13 test_adversarial_ffi.py
+python3 -I scripts/run_unittest_guarded.py --root-dir verified_libs/safetensors --min-tests 5 test_safetensors_parser.py
 
 # 3. Gate 2（Linux 或 macOS + Rust/Cargo）：用两个内核检查全部 AnTT 证明，并核对已锁定的定理和待证目标
 #    4 核机器上构建约 5 分钟，检查约 4 秒
@@ -80,13 +81,13 @@ python3 -I scripts/check_proofs.py
 
 | 核心支柱 | 治理与 AnTT 双核证明（Gate 1–2） | 真机内核与硬件差分（Gate 3） | `.rt` 机器码 `verdict` |
 | :--- | :---: | :---: | :---: |
-| **冻结契约与签名锁**（`SPEC_LOCK.sha256`、`THEOREM_SIGNATURES.lock`、默认全审 `CODEOWNERS`） | 🟢 83 份锁定文件 + 默认全审 + 全部公开名称及其含义锁定（`163` 个） | 🟢 72/72 受保护扫描器、`.cargo` 软链、防 RCE 与防掏空单测 | — |
+| **冻结契约与签名锁**（`SPEC_LOCK.sha256`、`THEOREM_SIGNATURES.lock`、默认全审 `CODEOWNERS`） | 🟢 84 份锁定文件 + 默认全审 + 全部公开名称及其含义锁定（`163` 个） | 🟢 72/72 受保护扫描器、`.cargo` 软链、防 RCE 与防掏空单测 | — |
 | **AnTT 双核交叉验签**（`judge` + Aeneas `proved`） | 🟢 **40 条实质零公理定理** + 2 条边界定义桩（Tier 0.5 模型） | 🟢 精确哈希缓存 + `antt/` 变更强制 `cargo test`（含 `books.rs`/`rows.rs` 修复） | 🔵 第三独立校验内核（`P4-01`） |
 | **编译器自举与证明**（`rattle/`，`a88499978`） | 🟢 冷自举（`6d4bbcbae`）+ 增量自举（`a88499978`）`Stage 4 === Stage 5`（[审计记录](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md)） | 🟢 `//tests/programs/cat` + `6/6` `library/heap` 测试 + 17 组真实 `.rt` 堆 VMA 实测 | 🟢 **307/307** `//compiler:proved` 测试 + 20/20 `//compiler:verdicts` 通过（`51m 17s`，`18.67 GiB`）。编译器本体的判定是有条件的：只覆盖到 MIR，不覆盖可执行文件，并[假设 141 条公理](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md#what-these-results-cover)（关于 AnTT 接口） |
 | **>128 GiB Arena 堆**（`Bitmap64`、`SegmentAddr`、`vma_128gib_stress`） | 🟢 15 条定理（`P1-01b/c`，Tier 0.5） | 🟢 真实 `.rt` `library/heap` VMA 实测（`>= 1.50 MiB` 交替块每块占一个映射，`max_map_count=65,530` 下[约 65,520 块后分配可能失败](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md#whether-an-allocation-fails-varies-from-run-to-run-added-2026-12-23)）+ C `test_bitmap64.c` | 🔵 尚未开始（Issue `#3`） |
 | **受守卫 Python / C `.so` FFI**（`SliceGuard`、`Tainted<T>`） | 🟢 10 条定理（`P1-02a`，Tier 0.5） | 🟡 C `slice_guard.h` + Python RLE (`RXZ1`) 原型 | 🟢 **首个 verdict：[`slice_guard`](./verified_libs/slice_guard/)**，对任意输入都有证明的程序，同时用来测试 C 版守卫（Gate 4）。下一步是 `.so` 包装器 |
-| **NUMA `SYS_mbind` 白名单**（`NumaModel`、`ASM-003`） | 🟢 4 条定理（`P1-03a`，严格 `< 2^64`）+ 1 条 `ASM-003` 定义桩 | 🟡 265 组真机 `SYS_mbind` 差分，32 MiB 零变更 | 🔵 接入运行时系统调用白名单 |
-| **零拷贝只读 `mmap` SafeTensors**（`SafeTensors`、`ASM-002`） | 🟢 5 条定理（`P2-01/03`）+ 1 条 `ASM-002` 定义桩 | 🟡 C 参比：`F_SEAL_WRITE` EPERM + 8 大畸形攻击拦截 | 🔵 原生 `.rt` 加载器 |
+| **NUMA `SYS_mbind` 白名单**（`NumaModel`、`ASM-003`） | 🟢 4 条定理（`P1-03a`，严格 `< 2^64`）+ 1 条 `ASM-003` 定义桩 | 🟡 278 组真机用例，逐条读回内核策略，32 MiB 零变更 | 🔵 接入运行时系统调用白名单 |
+| **零拷贝只读 `mmap` SafeTensors**（`SafeTensors`、`ASM-002`） | 🟢 5 条定理（`P2-01/03`）+ 1 条 `ASM-002` 定义桩 | 🟡 C 解析器与另一套读取器在近 18 万个文件上结论一致；`F_SEAL_WRITE` EPERM | 🔵 原生 `.rt` 加载器 |
 | **低精度 `FP16/BF16/FP8` 与 AVX2/VNNI**（`QuantMath`） | 🟢 6 条定理（`P3-01/02`，全称符号误差界） | 🟡 C 参比：65,536 维 `i32` 零溢出 + 1,000 组 VNNI 差分 | 🔴 编译器内建指令下沉 |
 | **多架构目标机器抽象**（`RFC-0001`：ARM64 / GPU） | 🔵 契约草案见 `rfcs/0001` | 🔴 规划中（v2.0） | 🔴 规划中（v2.0） |
 
@@ -103,7 +104,7 @@ python3 -I scripts/check_proofs.py
 | **从地址反查槽位（`P1-01c`）** | **能。** 目标已上锁，只要写一个约 80 行的 AnTT 文件 | 否 | [任务卡](./tasks/P1-01-arena-heap/P1-01c-segment-addr/CONTEXT.md) |
 | **给现有模型补定理** | 能，随时可以 | 否 | [`docs/DEVELOPING.md` 第 6 节](./docs/DEVELOPING.md#6-adding-a-theorem-or-a-public-definition) |
 | **复现自举** | 能，需要 32 GiB 内存（冷自举 `20.3 GiB`，种子增量 `8.8 GiB`、`41m`） | 自举就是在构建它 | [审计记录](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md) |
-| **补 Gate 3 缺的测试（`KD-002` 至 `KD-004`）** | 快了：请先到 [Discussions](https://github.com/rattlex-org/rattlex/discussions) 问一声 | 否 | [`TRUST_LEDGER.md`](./TRUST_LEDGER.md) |
+| **找出 Gate 3 抓不到的错误** | 随时可以：在受测的 C 头文件里改错一处，看有没有测试失败 | 否 | [`docs/DEVELOPING.md` 的 Gate 3 一节](./docs/DEVELOPING.md#gate-3--real-kernel-cpu-differential--guarded-ffi-suites-20s-on-linux-x86-64) |
 | **第二个证明到机器码的程序** | 可以，需 8 GiB 内存；请先到 [Discussions](https://github.com/rattlex-org/rattlex/discussions) 商量它该保证什么 | 会自动下载 | [`verified_libs/slice_guard/`](./verified_libs/slice_guard/) |
 | **堆、直接 I/O、8 位浮点、VNNI 内核** | 还不能：各议题写明了在等什么 | 大多需要 | [#3](https://github.com/rattlex-org/rattlex/issues/3) · [#6](https://github.com/rattlex-org/rattlex/issues/6) · [#7](https://github.com/rattlex-org/rattlex/issues/7) · [#8](https://github.com/rattlex-org/rattlex/issues/8) |
 

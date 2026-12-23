@@ -53,18 +53,23 @@ python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 10 gat
 
 > **Exact-hash CI note**: `.github/workflows/proof-gate.yml` runs `antt-core --kernel both` against `THEOREM_SIGNATURES.lock` (itself SHA-256 locked in `SPEC_LOCK.sha256`), rejecting any custom axiom, `?hole`, weakened theorem statement, or mutated referenced definition. When `antt/` files change, Gate 2 also runs AnTT's Rust unit test suite (`cargo test`).
 
-### Gate 3 — Real-Kernel, CPU Differential & Guarded FFI Suites (~3s on Linux x86-64)
+### Gate 3 — Real-Kernel, CPU Differential & Guarded FFI Suites (~20s on Linux x86-64)
 ```bash
 python3 -I scripts/run_c_suites.py             # all C suites, or name some: bitmap64 slice_guard numa ...
 python3 -I scripts/run_c_suites.py --sanitize  # as CI runs it, with gcc's sanitizers (needs libasan and libubsan)
-python3 -I scripts/run_unittest_guarded.py --root-dir prototypes/ffi_guard_python_demo --min-tests 6 test_adversarial_ffi.py
+python3 -I scripts/run_unittest_guarded.py --root-dir prototypes/ffi_guard_python_demo --min-tests 13 test_adversarial_ffi.py
+python3 -I scripts/run_unittest_guarded.py --root-dir verified_libs/safetensors --min-tests 5 test_safetensors_parser.py
 ```
 
-The tests are locked, but the headers that they test, `bitmap64.h` and `slice_guard.h`, are for you to change. Such a header:
+Some containers don't allow `mbind` or file seals. The `numa` and `safetensors` suites then skip what needs them, and say so. CI sets `RATTLEX_REQUIRE_KERNEL=1`, which makes them fail instead.
+
+The tests are locked, but the headers that they test, `bitmap64.h`, `slice_guard.h` and `safetensors_header.h`, are for you to change. Such a header:
 - includes only `<limits.h>`, `<stdbool.h>`, `<stddef.h>` and `<stdint.h>`, and calls nothing outside it;
 - defines only `static` functions and variables, whose names begin with `rx_`;
 - defines only macros that are constants, whose names begin with `RX_` or `RATTLEX_`;
 - uses no attributes, assembly or pragmas.
+
+To see whether the tests notice mistakes, make one: turn a `<` into `<=`, or leave out a check. If the header is then wrong and all tests still pass, please open an issue with that change.
 
 After a change to `run_c_suites.py` itself, also run its tests:
 ```bash

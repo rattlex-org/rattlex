@@ -31,7 +31,7 @@
 | `ASM-001` | `ACTIVE` | `models/x86_64/`, `verified_libs/quant_kernels/` | 宿主物理 x86-64 CPU 忠实实现 Intel/AMD SDM 架构规范（不考虑物理宇宙射线翻转或未公开硅片勘误） | 若芯片存在硬件 Bug，机器码证明可能偏离真实执行；通过真机差分测试缓解 | 永久外部边界 |
 | `ASM-002` | `ACTIVE` | `models/linux_syscalls/`, `verified_libs/safetensors/`, `verified_libs/rattlex_core/src/SafeTensors.antt` | 通过只读 `mmap`（`PROT_READ \| MAP_PRIVATE`）映射的底层权重文件，在映射生命周期内不被外部进程修改或截断（SIGBUS） | 外部恶意篡改文件将破坏不可变视图假设；推荐配合只读挂载、文件哈希校验或 `memfd`/`F_SEAL_WRITE` 文件封条 | 长期显式契约 |
 | `ASM-003` | `ACTIVE` | `models/linux_syscalls/`, `models/diff_fuzz/`, `verified_libs/rattlex_core/src/NumaModel.antt`, `tasks/P1-03-numa-hints/` | NUMA 内存策略系统调用（`mbind`/`set_mempolicy`）仅影响物理页分布与访存延迟，不改变进程虚拟内存的功能语义 | 依赖 Linux 内核遵循 POSIX/Linux 语义承诺；通过真机内核差分测试检验 | 永久外部边界 |
-| `ASM-004` | `ACTIVE` | `runtime/ffi_guard/`, `prototypes/ffi_guard_python_demo/`, `verified_libs/rattlex_core/src/SliceGuard.antt`, `tasks/P1-02-ffi-guard/` | 通过守卫边界传入的外部指针，在本次 RattleX 函数执行期间不被外部其他线程并发释放或发生数据竞争 | 外部不可信宿主若并发破坏内存，将破坏内存隔离；Python 绑定须保持 GIL 或强制不可变拷贝（见下方已知缺陷） | 长期边界契约 |
+| `ASM-004` | `ACTIVE` | `runtime/ffi_guard/`, `prototypes/ffi_guard_python_demo/`, `verified_libs/rattlex_core/src/SliceGuard.antt`, `tasks/P1-02-ffi-guard/` | 通过守卫边界传入的外部指针，在本次 RattleX 函数执行期间不被外部其他线程并发释放或发生数据竞争 | 外部不可信宿主若并发破坏内存，将破坏内存隔离；Python 绑定须保持 GIL 或强制不可变拷贝（现有原型保持 GIL，剩余边界见 `KD-002`） | 长期边界契约 |
 | `ASM-005` | `ACTIVE` | `verified_libs/`, `runtime/` (Tier 0 过渡) | 仅允许 Phase 1–3 在 **Tier 0** 开发阶段临时使用的显式验证占位符，必须在升级至 Tier 2 前全部消除（`--strict-tier2` CI 禁止出现） | 标记为 `ASM-005` 的模块不得宣称已达 Tier 2，且禁止进入 `v1.0` 正式发行核心库 | **临时债务（v1.0 前必须归零）** |
 
 ---
@@ -48,8 +48,8 @@
 | `P1-02a` | `verified_libs/rattlex_core/src/SliceGuard.antt` + `verified_libs/slice_guard/` + `runtime/ffi_guard/` | `Tier 0.5（独立 AnTT 双核模型 · 10 实质定理；slice_guard 程序另有机器码 verdict，但只经单核检查，未达 Tier 1/2 的双核要求）+ Tier 0（C/Python 原型）` | `0` | Gate 2 + Gate 3 + Gate 4（对任意命令行参数，退出码等于模型给出的判定） |
 | `P1-03a` | `verified_libs/rattlex_core/src/NumaModel.antt` | `Tier 0.5（独立 AnTT 双核模型 · 4 实质定理 + 1 条 ASM-003 定义桩）` | `0` | Gate 2 CI（严格 `< 2^64` 边界；下游将直接复用上游 `X86User.Linux.Mm.Mlock.mbind`） |
 | `P1-01d` | `runtime/arena_heap/bench/vma_128gib_stress.c` + 真实 `.rt` 堆 VMA 探针 | `Tier 0（C 原型模拟 + 真实 .rt 实测完成，alloc.rt 未改造）` | `0` | 已于 `a88499978` 完成 17 组真实 `.rt` `library/heap` VMA 实测（`max_map_count=1,048,576` 与 `65,530`，见 [审计记录](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md)） |
-| `P1-03b` | `models/diff_fuzz/test_numa_kernel_diff.c`（真机内核差分） | `Tier 0（Gate 3 真机 C 差分原型，.rt 未接线）` | `0` | 265 组真实 `SYS_mbind` 差分用例（见已知缺陷：需收紧 `EFAULT`/`EINVAL` 判定） |
-| `P2-01/P2-03` | `verified_libs/rattlex_core/src/SafeTensors.antt` + `test_safetensors_mmap.c` | `Tier 0.5（独立 AnTT 模型 · 5 定理 + 1 定义桩）+ Tier 0（C 参比原型）` | `0` | Gate 2 + Gate 3（`F_SEAL_WRITE` 实测；见已知缺陷：`__metadata__`/对齐/重复键待修） |
+| `P1-03b` | `models/diff_fuzz/test_numa_kernel_diff.c`（真机内核差分） | `Tier 0（Gate 3 真机 C 差分原型，.rt 未接线）` | `0` | 278 组用例：核对传给 `mbind` 的参数，并逐条读回内核实际采用的策略 |
+| `P2-01/P2-03` | `verified_libs/rattlex_core/src/SafeTensors.antt` + `runtime/safetensors/safetensors_header.h` | `Tier 0.5（独立 AnTT 模型 · 5 定理 + 1 定义桩）+ Tier 0（C 参比原型）` | `0` | Gate 2 + Gate 3（`F_SEAL_WRITE` 实测；C 解析器与另一套读取器对拍） |
 | `P3-01/P3-02` | `verified_libs/rattlex_core/src/QuantMath.antt` + `test_quant_vnni_diff.c` | `Tier 0.5（独立 AnTT 自然数模型 · 6 定理）+ Tier 0（C SIMD 参比）` | `0` | 65,536 维无溢出上界 + 真机 AVX2/AVX-512 VNNI（1,000 组逐位差分实测通过） |
 
 ---
@@ -63,10 +63,7 @@
 | 缺陷编号 | 影响模块 | 严重程度 | 复现事实与影响边界 | 计划修复阶段 |
 | :--- | :--- | :---: | :--- | :---: |
 | `KD-001` | `verified_libs/rattlex_core/`（RattleX 新增库） | High | 编译器自举与 307/307 编译器证明测试已完成（范围见 `P0-01`），RattleX *新增*模块中只有 `SliceGuard` 有 `.rt` 机器码 `verdict`（[`verified_libs/slice_guard/`](./verified_libs/slice_guard/)）；其余 `.antt` 模型与全部 C/Python 代码尚无机械精化连接 | P2/P3（逐个模块落地） |
-| `KD-002` | `prototypes/ffi_guard_python_demo/rattlex_bridge.py` | High | 使用 `ctypes.CDLL` 会释放 Python GIL，导致多线程并发改写 `bytearray` 违反 `ASM-004`；且默认把 `.so` 编译到可预测 `/tmp/rattlex_ffi_guard_build/` 路径（CWE-377/426） | P2（切换 `ctypes.PyDLL` 或不可变快照 + `mkdtemp` 隔离） |
-| `KD-003` | `models/diff_fuzz/test_numa_kernel_diff.c` | High | `EFAULT`/`EINVAL` 被折叠为 `RX_NUMA_ERR_UNSUPPORTED` 并放行，极端情况下会掩盖错误 syscall 参数 | P2（显式拒绝 `EFAULT`/`EINVAL` 并补强变异测试） |
-| `KD-004` | `verified_libs/safetensors/test_safetensors_mmap.c` | High | 原型拒绝 Hugging Face 标准 `__metadata__`，硬编码 64 张量/63 字符上限，静默接受重复 JSON 键/张量名，且未校验张量数据对齐（自带用例产出未对齐 F32/BF16 指针） | P2（拆分加载器与测试，补齐校验与对齐检查） |
-| `KD-005` | `verified_libs/rattlex_core/src/{SegmentAddr,SafeTensors,SliceGuard,NumaModel,QuantMath}.antt` | Medium | `SafeTensors` 仍用 `≤ 2^64`（规格要求 `< 2^64`）；`SegmentAddr` 缺 `ptr_to_slot`（目标见 [RFC-0002](./rfcs/0002-segment-layout.md)）；`SliceGuard`/`NumaModel` 缺 `is_power_of_two` 谓词（`SliceGuard` 的这项检查已写进 `slice_guard` 程序的规格与证明）；`SafeTensors` 无可执行解析器；`QuantMath` 缺 IEEE-754 浮点与有符号 `i32` 语义 | P2（Track-1 补齐规格义务 + Gate 3 接入 AnTT 求值对拍 C） |
+| `KD-005` | `verified_libs/rattlex_core/src/{SegmentAddr,SafeTensors,SliceGuard,NumaModel,QuantMath}.antt` | Medium | `SafeTensors` 仍用 `≤ 2^64`（规格要求 `< 2^64`）；`SegmentAddr` 缺 `ptr_to_slot`（目标见 [RFC-0002](./rfcs/0002-segment-layout.md)）；`SliceGuard`/`NumaModel` 缺 `is_power_of_two` 谓词（`SliceGuard` 的这项检查已写进 `slice_guard` 程序的规格与证明）；`SafeTensors` 无可执行的 AnTT 解析器（C 解析器只经测试）；`QuantMath` 缺 IEEE-754 浮点与有符号 `i32` 语义 | P2（Track-1 补齐规格义务 + Gate 3 接入 AnTT 求值对拍 C） |
 | `KD-006` | `antt/` 上游遗留健全性清单 | High | 上游文档已列出的其余 AnTT 待修健全性问题（见 Issue `#11`），尚未全部写入 `tests/soundness_regressions/known_fail/` | 持续按 `P0-04` / `U1-02` 分批登记并消债 |
 
 ### 4.2 已闭环缺陷（Channel B — Fixed & Verified）
@@ -78,3 +75,6 @@
 | `P0-04 / #1452` | `antt-formats` (`rows.rs` `Interface::of_json` / `Object::takes` / `Rows::from`, `parts/index.rs:marks_of`) + `antt-elab` (`artifact.rs`, `carried/shelf.rs`) | 消除所有 `as u32` 与 `levels << LEVELS_AT` 静默截断，实测拒绝 `2^24` / `2^32` 越界值；完整补丁已同步提交社区 [openrattleorg/rattle#1321](https://github.com/openrattleorg/rattle/pull/1321) 并编入自举编译器 `b60672d0...` |
 | `CI-SEC-01..05` | `.github/`, `scripts/`, `tasks/` | 改为默认全审 `.github/CODEOWNERS`；全量 `python3 -I` 阻断 `/unittest.py` 劫持；禁 `.cargo/config*` 阻断 Gate 2 伪造；开启 `--strict-tier2`、作用域校验与零未登记公开定理检查；接入 `test_bitmap64.c` |
 | `SEC-01..05` | `scripts/`, `.github/`, `runtime/`, `tasks/` | 独立审查列出的五处门禁绕过全部关闭。`SEC-03`（空洞声明）由公开名称锁修复（[审计记录](./docs/audit_logs/2026-12-23-public-surface-lock.md)）；`SEC-01`（注释隐藏公理）、`SEC-02`（同名模块使 Python 测试空跑）、`SEC-04`（头文件使 C 测试空跑）与 `SEC-05`（漏锁的治理、技能与工作流文件）的修复与剩余边界见 [审计记录](./docs/audit_logs/2026-12-23-gate-bypasses.md)，攻击均已写成回归测试 |
+| `KD-002` | `prototypes/ffi_guard_python_demo/rattlex_bridge.py` | 改用 `ctypes.PyDLL`，调用期间一直持有 GIL，并拒绝无 GIL 的 Python；`.so` 改在 `mkdtemp` 私有目录里编译。测试确认调用期间没有别的线程运行。剩余边界仍由 `ASM-004` 承担：另一线程用 `readinto` 等不持锁的方式写同一缓冲区，或其他进程共享这块内存 |
+| `KD-003` | `models/diff_fuzz/test_numa_kernel_diff.c` | `EFAULT`、`EINVAL` 等错误单列为 `RX_NUMA_ERR_FAILED`，合法参数遇到即失败；逐项核对传给内核的参数，并用 `get_mempolicy` 读回内核实际采用的策略。修复中另发现并改正：`maxnode` 传 64 会丢掉第 63 号节点，应传 65 |
+| `KD-004` | `runtime/safetensors/safetensors_header.h`（原在 `test_safetensors_mmap.c` 内） | 解析器独立成头文件：接受 `__metadata__`，不限张量数与名称长度，拒绝重复名称与字段、无主字节和未对齐张量。与另一套读取器在近 18 万个文件上结论一致；三项的植入错误实验见 [审计记录](./docs/audit_logs/2026-12-23-planted-mistakes.md) |

@@ -8,6 +8,12 @@ All notable changes to **RattleX** (forked from `anthropics/rattle` at commit `3
 
 Addresses every gate, TCB-protection, spec-conformance, and scope-honesty finding surfaced by an independent external audit of `v0.1-alpha` + PRs `#15`–`#16`:
 
+### Tests That Notice Mistakes (2026-12-23)
+- **Of 50 mistakes planted in the code that Gate 3 tests, the old tests caught 31. The new ones catch all 50**, and all but the harmless ones of 1,229 more that a script made. See the [audit log](./docs/audit_logs/2026-12-23-planted-mistakes.md).
+- **`safetensors` files now have a parser of their own (`KD-004`)**, [`safetensors_header.h`](./runtime/safetensors/safetensors_header.h), with no limit on tensors or names. It takes `__metadata__`, and refuses duplicate names and fields, bytes that belong to no tensor, and tensors that aren't aligned. It agrees with a second reader on 179,000 files, and reads the same tensors as the official library.
+- **A wrong `mbind` call no longer passes for a missing feature (`KD-003`)**: the test looks at what is passed to the kernel, and reads back the policy that the kernel took. That showed that the wrapper dropped the last of the 64 nodes, which is fixed.
+- **The Python bridge keeps Python's lock during a call (`KD-002`)**, so no other Python code can change a buffer, and builds its library in a private directory. Code that writes to a buffer without the lock, such as `readinto` in another thread, is still the caller's concern.
+
 ### First Machine-Code Proof (2026-12-23)
 - **[`slice_guard`](./verified_libs/slice_guard/) is RattleX's first program that is proved down to machine code**: for every list of arguments, it ends and its exit status is what the model in `SliceGuard.antt` decides. Status 0 is only for two slices that are aligned, in range and share no byte. One proof kernel has checked it so far, and `Tier 1` and `Tier 2` ask for two, so its tier is still 0.5.
 - **Gate 4** proves the standard library and all programs in `verified_libs/` with the bootstrapped compiler, and refuses wrong code, weaker claims, holes and axioms. So `.rt` code may be committed there now. See [RFC-0005](./rfcs/0005-machine-code-gate.md).

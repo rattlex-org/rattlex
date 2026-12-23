@@ -18,7 +18,7 @@ from pathlib import Path
 
 from run_c_suites import ROOT, SANITIZERS, SUITES, Refused, Suite, check_expanded, is_one_value, run_suite
 
-BITMAP, SLICES = SUITES["bitmap64"], SUITES["slice_guard"]
+BITMAP, SLICES, PARSER = SUITES["bitmap64"], SUITES["slice_guard"], SUITES["safetensors"]
 EMPTY = "static inline RxSlabBitmap64 rx_bitmap64_empty(void) {\n"
 RX_OK = "#define RX_OK                ((int32_t)0)\n"
 STDBOOL = "#include <stdbool.h>\n"
@@ -46,7 +46,7 @@ class TestGate3EndToEnd(unittest.TestCase):
             self.run_with(suite, old, new, flags)
 
     def test_honest_headers_pass(self) -> None:
-        for suite in (BITMAP, SLICES):
+        for suite in (BITMAP, SLICES, PARSER):
             for flags in ([], SANITIZERS):
                 self.run_with(suite, STDBOOL, STDBOOL, flags)
         helper = "static inline uint64_t rx_mask(uint8_t n) { return n >= 64U ? 0ULL : 1ULL << n; }\n"
@@ -89,6 +89,7 @@ class TestGate3EndToEnd(unittest.TestCase):
         self.assert_refused("isn't a constant", SLICES, RX_OK, "extern void exit(int);\n#define RX_OK (exit(0), 0)\n")
         self.assert_refused("status codes", SLICES, "((int32_t)-5)", "((int32_t)0)")
         self.assert_refused("result codes", BITMAP, "RX_FREE_ERR_DOUBLE_FREE = 2", "RX_FREE_ERR_DOUBLE_FREE = 0")
+        self.assert_refused("error codes", PARSER, "RX_ST_ERR_OVERLAP = 10", "RX_ST_ERR_OVERLAP = 0")
         for body, expected in {"64U": True, "(1 + 2)": True, "((1))": True, "(1) + (2)": False, "-1": False, ")(": False, "(": False}.items():
             self.assertEqual(is_one_value(body), expected, body)
 

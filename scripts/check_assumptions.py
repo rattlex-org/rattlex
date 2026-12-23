@@ -159,6 +159,7 @@ CORE_LOCKED_FILES = (
     "verified_libs/quant_kernels/test_quant_vnni_diff.c",
     "verified_libs/rattlex_core/antt-project.json",
     "verified_libs/safetensors/test_safetensors_mmap.c",
+    "verified_libs/safetensors/test_safetensors_parser.py",
 )
 
 # High-sensitivity Track-1 RFC prefixes (informational classification on top of Default-Deny).
@@ -193,6 +194,7 @@ CORE_TCB_PREFIXES = (
     "runtime/ffi_guard/test_slice_guard.c",
     "prototypes/ffi_guard_python_demo/test_adversarial_ffi.py",
     "verified_libs/safetensors/test_safetensors_mmap.c",
+    "verified_libs/safetensors/test_safetensors_parser.py",
     "verified_libs/quant_kernels/test_quant_vnni_diff.c",
 )
 

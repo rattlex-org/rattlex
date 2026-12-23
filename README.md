@@ -55,9 +55,10 @@ cd rattlex
 # 1. Gate 1 (~0.05s, isolated Python 3): verify frozen SPEC_LOCK.sha256, zero .cargo/config* & strict Tier-2 assumptions
 python3 -I scripts/check_assumptions.py --ledger TRUST_LEDGER.md --spec-lock SPEC_LOCK.sha256 --root . --strict-tier2
 
-# 2. Gate 3 (~3s, gcc + isolated Python 3 on Linux x86-64): real-kernel bitmap64, VMA stress, mmap F_SEAL_WRITE, NUMA, Guarded FFI & AVX2/VNNI suites
+# 2. Gate 3 (~20s, gcc + isolated Python 3 on Linux x86-64): real-kernel bitmap64, VMA stress, mmap F_SEAL_WRITE, NUMA, Guarded FFI & AVX2/VNNI suites
 python3 -I scripts/run_c_suites.py
-python3 -I scripts/run_unittest_guarded.py --root-dir prototypes/ffi_guard_python_demo --min-tests 6 test_adversarial_ffi.py
+python3 -I scripts/run_unittest_guarded.py --root-dir prototypes/ffi_guard_python_demo --min-tests 13 test_adversarial_ffi.py
+python3 -I scripts/run_unittest_guarded.py --root-dir verified_libs/safetensors --min-tests 5 test_safetensors_parser.py
 
 # 3. Gate 2 (Linux or macOS + Rust/Cargo): check all AnTT proofs with both kernels, against the locked theorems and pending goals
 #    The build takes about 5 minutes on 4 cores, and the check about 4 seconds
@@ -80,13 +81,13 @@ We keep our verified claims 100% honest and machine-checkable:
 
 | Pillar | Governance / AnTT Proof (Gate 1–2) | Real-Kernel / Hardware Suite (Gate 3) | `.rt` Machine-Code `verdict` |
 | :--- | :---: | :---: | :---: |
-| **Frozen Spec & Signature Lock** (`SPEC_LOCK.sha256`, `THEOREM_SIGNATURES.lock`, Default-Deny `CODEOWNERS`) | 🟢 83 locked files + Default-Deny + every public name locked with its meaning (`163`) | 🟢 72/72 guarded scanner, symlink `.cargo`, RCE & anti-hollowing tests | — |
+| **Frozen Spec & Signature Lock** (`SPEC_LOCK.sha256`, `THEOREM_SIGNATURES.lock`, Default-Deny `CODEOWNERS`) | 🟢 84 locked files + Default-Deny + every public name locked with its meaning (`163`) | 🟢 72/72 guarded scanner, symlink `.cargo`, RCE & anti-hollowing tests | — |
 | **Dual-Kernel AnTT Checking** (`judge` + Aeneas `proved`) | 🟢 **40 substantive theorems** + 2 boundary stubs (0 axioms; Tier 0.5 models) | 🟢 Exact-hash CI cache + `cargo test` on `antt/` diffs (incl. `books.rs`/`rows.rs` fixes) | 🔵 Independent 3rd checker (`P4-01`) |
 | **Compiler Bootstrap & Proofs** (`rattle/`, `a88499978`) | 🟢 Cold (`6d4bbcbae`) + Incremental (`a88499978`) `Stage 4 === Stage 5` ([audit log](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md)) | 🟢 `//tests/programs/cat` + `6/6` `library/heap` tests + 17-case real `.rt` VMA probe | 🟢 **307/307** `//compiler:proved` tests + 20/20 `//compiler:verdicts` PASS (`51m 17s`, `18.67 GiB`). The compiler's own verdict is conditional: it covers its MIR, not its executable, and [assumes 141 axioms](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md#what-these-results-cover) about AnTT |
 | **>128 GiB Arena Heap** (`Bitmap64`, `SegmentAddr`, `vma_128gib_stress`) | 🟢 15 theorems (`P1-01b/c`, Tier 0.5) | 🟢 Real `.rt` `library/heap` VMA probe (one mapping per alternating `>= 1.50 MiB` block, so allocation [can fail after ~65,520 blocks](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md#whether-an-allocation-fails-varies-from-run-to-run-added-2026-12-23) at `max_map_count=65,530`) + C `test_bitmap64.c` | 🔵 Not started (Issue `#3`) |
 | **Guarded Python / C `.so` FFI** (`SliceGuard`, `Tainted<T>`) | 🟢 10 theorems (`P1-02a`, Tier 0.5) | 🟡 C `slice_guard.h` + Python RLE (`RXZ1`) prototype | 🟢 **First verdict: [`slice_guard`](./verified_libs/slice_guard/)**, a program that is proved for every input and also tests the C guard (Gate 4). Next: the `.so` wrapper |
-| **NUMA `SYS_mbind` Whitelist** (`NumaModel`, `ASM-003`) | 🟢 4 theorems (`P1-03a`, strict `< 2^64`) + 1 `ASM-003` stub | 🟡 265 real `SYS_mbind` cases, 32 MiB zero-mutation | 🔵 Wire syscall whitelist into runtime |
-| **Zero-Copy Read-Only `mmap` SafeTensors** (`SafeTensors`, `ASM-002`) | 🟢 5 theorems (`P2-01/03`) + 1 `ASM-002` stub | 🟡 C harness: `F_SEAL_WRITE` EPERM + 8 adversarial blocks | 🔵 Native `.rt` SafeTensors loader |
+| **NUMA `SYS_mbind` Whitelist** (`NumaModel`, `ASM-003`) | 🟢 4 theorems (`P1-03a`, strict `< 2^64`) + 1 `ASM-003` stub | 🟡 278 cases on a real kernel, each policy read back, 32 MiB zero-mutation | 🔵 Wire syscall whitelist into runtime |
+| **Zero-Copy Read-Only `mmap` SafeTensors** (`SafeTensors`, `ASM-002`) | 🟢 5 theorems (`P2-01/03`) + 1 `ASM-002` stub | 🟡 C parser agrees with a second reader on 179,000 files; `F_SEAL_WRITE` EPERM | 🔵 Native `.rt` SafeTensors loader |
 | **Low-Precision `FP16/BF16/FP8` & AVX2/VNNI** (`QuantMath`) | 🟢 6 theorems (`P3-01/02`, symbolic bounds) | 🟡 C harness: 65,536-dim `i32` overflow-free + 1k AVX2/VNNI diff | 🔴 Compiler intrinsic lowering |
 | **Multi-Architecture Target Interface** (`RFC-0001`: ARM64 / GPU) | 🔵 Contract drafted in `rfcs/0001` | 🔴 Planned (v2.0) | 🔴 Planned (v2.0) |
 
@@ -103,7 +104,7 @@ Tasks under [`tasks/`](./tasks/) are cut to fit one 5-hour session of a \$20 AI 
 | **Look up a slot by its address (`P1-01c`)** | **Yes.** The goal is locked, and the answer is one AnTT file of about 80 lines | No | [Task card](./tasks/P1-01-arena-heap/P1-01c-segment-addr/CONTEXT.md) |
 | **New theorems about the models** | Yes, any time | No | [`docs/DEVELOPING.md`, section 6](./docs/DEVELOPING.md#6-adding-a-theorem-or-a-public-definition) |
 | **Reproducing the bootstrap** | Yes, with 32 GiB of memory (cold `20.3 GiB`, seeded `8.8 GiB` in `41m`) | It builds it | [Audit log](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md) |
-| **Tests that Gate 3 lacks (`KD-002` to `KD-004`)** | Soon: ask in [Discussions](https://github.com/rattlex-org/rattlex/discussions) first | No | [`TRUST_LEDGER.md`](./TRUST_LEDGER.md) |
+| **A mistake that Gate 3 misses** | Yes, any time: make one in a tested C header, and see whether a test fails | No | [`docs/DEVELOPING.md`, Gate 3](./docs/DEVELOPING.md#gate-3--real-kernel-cpu-differential--guarded-ffi-suites-20s-on-linux-x86-64) |
 | **A second program that is proved down to machine code** | Yes, with 8 GiB of memory: ask in [Discussions](https://github.com/rattlex-org/rattlex/discussions) first what it should claim | It downloads it | [`verified_libs/slice_guard/`](./verified_libs/slice_guard/) |
 | **Heap, direct I/O, 8-bit floats, VNNI kernels** | Not yet: each issue says what it waits for | Mostly | [#3](https://github.com/rattlex-org/rattlex/issues/3) · [#6](https://github.com/rattlex-org/rattlex/issues/6) · [#7](https://github.com/rattlex-org/rattlex/issues/7) · [#8](https://github.com/rattlex-org/rattlex/issues/8) |
 
