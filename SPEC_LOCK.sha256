@@ -5,9 +5,9 @@
 eed8fd08bb4e2265c786763c8832ec4ebc8d1235014c7023218cb4ebc99ca516  .github/CODEOWNERS
 e7b0f6129a4d8921e27d488ed51fdb10bf618c3cb570169236a83dccf0f375a2  .github/ISSUE_TEMPLATE/audit-mre.yml
 8eeb3a8bdf0c7bfff4c3aec76f69d8fe3a73df39283307054a036a997bcc7c71  .github/ISSUE_TEMPLATE/config.yml
-d0aca5bdf09536664a0729de5feb49074b1466cc01dd96cf1376f945b35ac934  .github/ISSUE_TEMPLATE/micro-task.yml
-091e7299af99ede054477769b0db729c3fc6310e1f27606487324091769219e7  .github/ISSUE_TEMPLATE/spec-rfc.yml
-a8b53122b1b424206d167342950f9aeb44ef794e6a0c3a2bdb7aa30b76402c46  .github/PULL_REQUEST_TEMPLATE.md
+d2421cfec26c67cdfca1e676430a727396a4c512cbd6e4431a19f0b7feb9e1bc  .github/ISSUE_TEMPLATE/micro-task.yml
+04ab96beae99426a4fb77ca4412d3f16056b47e90901d9bfe870e8e0ed9c0526  .github/ISSUE_TEMPLATE/spec-rfc.yml
+6e3726ecd938d8669a4da464c99e9de957845f672314d93ade3d1ab80cc122b5  .github/PULL_REQUEST_TEMPLATE.md
 3d4a7df6a82192eddf37f6fa9411bc9c445a6e4ffbbe7f6913bf169446a84abb  .github/workflows/proof-gate.yml
 5f418ef5f2acffff408c3cc3436e82f6e2dc055bbbc99e57dc313249c30f918a  AGENTS.md
 336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49  CLAUDE.md
@@ -57,7 +57,7 @@ cfe8bfaaca6596a464042d691f0c3808284dd06367b84a2e82a56073e31ccd7e  tasks/P1-01-ar
 3eb730185915edf73c4e05acd35c89ef1950d09aa58f6a6457685942d3257251  tasks/P1-01-arena-heap/P1-01c-segment-addr/goal/src/Goal.antt
 640ac3772e2fc883ad1d0cc1ec8893b0915dad02ac91e63a14caf115f1d6d0f7  tasks/P1-01-arena-heap/P1-01c-segment-addr/goal/src/Lib.antt
 47853a8e1ee927107b472efb2b5d933b05d94d3bba1eda1bcf9ee898fb1e0c9b  tasks/P1-01-arena-heap/P1-01c-segment-addr/verify_task.sh
-a12ddc5c2005aaa8f0a9bf7f4c5391234fc50f614fbc652bbf91fc91e19b0263  tasks/P1-01-arena-heap/P1-01d-os-vma-stress/CONTEXT.md
+848234c77eec9639bfd345c2a4d4274884f03737e7cebf0e84f9af65676d91f5  tasks/P1-01-arena-heap/P1-01d-os-vma-stress/CONTEXT.md
 33894408f67fa9376ea5b0d54f6b47530081ccb3baa7499d0777c229e866c83b  tasks/P1-01-arena-heap/P1-01d-os-vma-stress/SPEC.spec
 6cb3f5a6aeaab5de57217234160e8e5687e6e1fb31e3976d86177ebc648a7849  tasks/P1-01-arena-heap/P1-01d-os-vma-stress/verify_task.sh
 6b030105ef7bc7fea206572369e27b59d10fc3b6a778de6b33f46154ca5864c1  tasks/P1-02-ffi-guard/NorthStar.spec

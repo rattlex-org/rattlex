@@ -4,33 +4,37 @@
 >
 > *简体中文版：[CONTRIBUTING.zh-CN.md](./CONTRIBUTING.zh-CN.md) · Local Dev Handbook: [docs/DEVELOPING.md](./docs/DEVELOPING.md) · Governance: [GOVERNANCE.md](./GOVERNANCE.md) · Maintainers: [MAINTAINERS.md](./MAINTAINERS.md)*
 
-Humans and AI coding agents are equally welcome to contribute to **RattleX**. To eliminate both **maintainer review bottlenecks** and **spec-drifting / vacuous AI proofs**, RattleX enforces a **Dual-Track Proof-Gated workflow**: strict human review for specifications, fast machine-checked merges for implementations and proofs.
+Humans and AI coding agents are equally welcome to contribute to **RattleX**. The gates check every proof, so the people who review a pull request can spend their time on what it claims.
 
 ---
 
-## 1. Dual-Track Review Rules
+## 1. Which Rules Apply to Your Pull Request
 
-Every pull request falls into one of two tracks:
+**During `v0.x`, a maintainer approves every pull request, and nothing merges on its own** ([`GOVERNANCE.md`](./GOVERNANCE.md#principle-4-progressive-decentralization--post-v20-community-governance-no-dictatorship), Principle 4). What differs is what you do first, and what the maintainer has to judge:
 
-### Track 1 — Frozen Contracts, Assumptions, Hardware Models & Gates *(Strict Human Review)*
-Changes touching any file listed in [`.github/CODEOWNERS`](./.github/CODEOWNERS) or [`SPEC_LOCK.sha256`](./SPEC_LOCK.sha256) **must** begin with an RFC under [`rfcs/`](./rfcs/) (use [`rfcs/0000-template.md`](./rfcs/0000-template.md)) and receive `@rattlex-org/core-maintainers` sign-off:
-- Modifying frozen `.spec` contracts or `NORTH_STAR.md`;
-- Adding, loosening, or removing assumptions/defects in [`TRUST_LEDGER.md`](./TRUST_LEDGER.md);
-- Updating `SPEC_LOCK.sha256`, `scripts/check_assumptions.py`, or `.github/workflows/proof-gate.yml`;
-- Changing AI agent instructions (`AGENTS.md`, `CLAUDE.md`, `skills/`), CI/governance scripts (`.github/`, `scripts/`, `**/verify_task.sh`), Gate-3 test suites, hardware/OS models (`models/`), proof-checker kernels/crates/stdlib (`antt/{kernels,crates,lib}/`), compiler/bootstrap TCB (`rattle/{compiler,logic,bootstrap,reference,bazel}/`, `rattle/bootstrap.sh`, `x86-model/`), or frozen theorem signatures (`THEOREM_SIGNATURES.lock`).
+| Your change | Track | RFC first? | Lock files | What the maintainer judges |
+| :--- | :---: | :---: | :--- | :--- |
+| Code, proofs, private lemmas, docs, or the `Proof.antt` of a [pending goal](./docs/DEVELOPING.md#7-where-proofs-go-and-how-to-prove-a-pending-goal) | 2 | No | Leave them alone | That it does its job. For a proof, the gates have settled that |
+| A new public theorem or definition | 1 | No | [You update them](./docs/DEVELOPING.md#6-adding-a-theorem-or-a-public-definition) | Whether the new statement says something useful |
+| A repair to a locked file: a test, a task card, a gate script or a record in `TRUST_LEDGER.md` | 1 | No, if the gates accept nothing that they refused before | You update `SPEC_LOCK.sha256` | That it only repairs. Closing a hole in a gate adds a record to [`docs/audit_logs/`](./docs/audit_logs/) |
+| A bug fix in `antt/`, `rattle/` or `x86-model/` | 1 | No, with a reproducer | As needed | The three conditions of [Channel B](./GOVERNANCE.md#principle-3-independent-audits--fast-disclose-strict-merge-dual-channel) |
+| A change to the rules: `GOVERNANCE.md`, `NORTH_STAR.md`, a `.spec`, a locked statement or goal, an assumption, what the gates accept, or any other change to those three upstream folders | 1 | [Yes](./rfcs/0000-template.md) | Updated once the RFC is accepted | The RFC |
 
-**New theorems need no RFC.** A PR that only adds entries to `THEOREM_SIGNATURES.lock` needs a maintainer's review of the new statements, and nothing before that. You update the lock yourself, as [`docs/DEVELOPING.md`](./docs/DEVELOPING.md#6-adding-a-theorem-or-a-public-definition) describes. Changing or removing an entry still needs an RFC.
+- **How it merges**: once DCO and Gates 1–3 pass, a maintainer reviews the pull request, approves it and adds it to the merge queue. GitHub may hold back the checks on your first pull request until a maintainer lets them run.
+- **The maintainer's own changes**: there is [one maintainer](./MAINTAINERS.md) so far, and GitHub lets nobody approve their own pull request. Those merge by an administrator's bypass after the same gates, and leave a public record. From `v1.0` on, that bypass goes away and Track 1 needs two maintainers.
+- **Not sure which row?** Open the pull request and ask. If it needs an RFC, a maintainer will say so.
 
-### Track 2 — Implementations, Proofs & Tests *(Zero-Human Merge Queue)*
-Any PR targeting a blueprint node in [`BLUEPRINT.md`](./BLUEPRINT.md) or [`tasks/`](./tasks/) that **does not touch Track-1 protected files** requires **zero manual Code Owner approval**. Once DCO and all 3 automated CI gates pass, GitHub's **Merge Queue** merges it automatically (see live sample [PR #1](https://github.com/rattlex-org/rattlex/pull/1)):
+The gates are:
 
-1. **Gate 1 — Frozen `SPEC_LOCK.sha256` & Assumption/Hole Scanner (~15s)**:
-   `python3 scripts/check_assumptions.py --ledger TRUST_LEDGER.md --spec-lock SPEC_LOCK.sha256 --root . --strict-tier2`
-   Ensures zero tampering with frozen specs and zero unregistered axioms, AnTT `?holes`/`{! !}`, `sorry`/`admit`, `--unproved`, or Bazel `proved = False`.
-2. **Gate 2 — Dual-Kernel AnTT Formal Verification (~21s CI; ~2s verification)**:
-   Checks `verified_libs/rattlex_core/` with `antt check` and **`antt-core --kernel both --allow-native-ext nat`** (both fast `judge` and Aeneas-verified `proved` kernels, zero custom axioms).
-3. **Gate 3 — Real-Kernel & Hardware Differential Suites (~17s)**:
-   Zero-warning (`gcc -O2 -Wall -Wextra -Werror`) Linux x86-64 suites covering NUMA `SYS_mbind`, >128 GiB Arena VMA bounds, read-only `mmap` `F_SEAL_WRITE` SafeTensors, and AVX2/VNNI quantization bit-exactness.
+1. **Gate 1: locked files, and no unfinished proofs** (about 15 s in CI):
+   `python3 -I scripts/check_assumptions.py --ledger TRUST_LEDGER.md --spec-lock SPEC_LOCK.sha256 --root . --strict-tier2`
+   No locked file changes unnoticed, and there is no unregistered axiom, AnTT `?hole`, `sorry`, `--unproved`, Bazel `proved = False`, or proof where no gate would check it.
+2. **Gate 2: all AnTT proofs** (about 1 min in CI, 4 s on your machine once `antt` is built):
+   `python3 -I scripts/check_proofs.py`
+   Both kernels, the fast `judge` and the Aeneas-verified `proved`, accept every proof with no axioms, and every locked statement still says the same.
+3. **Gate 3: tests on a real kernel and CPU** (about 25 s in CI):
+   `python3 -I scripts/run_c_suites.py`
+   C suites on Linux x86-64 for the bitmap, the FFI guard, `mbind`, >128 GiB of mappings, `safetensors` files and AVX2/VNNI, with no compiler warnings, and the Python bridge.
 
 ---
 
@@ -68,5 +72,4 @@ Before opening your PR:
 - [ ] Read [`docs/DEVELOPING.md`](./docs/DEVELOPING.md) for local setup & AnTT debugging tips.
 - [ ] PR title includes the task or RFC ID (e.g., `[P1-02a-impl] ...`).
 - [ ] Every commit has a DCO `Signed-off-by` line (`git commit -s`).
-- [ ] Local Gate 1 passes with exit code `0`: `python3 scripts/check_assumptions.py --ledger TRUST_LEDGER.md --spec-lock SPEC_LOCK.sha256 --root . --strict-tier2`.
-- [ ] Relevant Gate 2 / Gate 3 / `verify_task.sh` checks pass cleanly.
+- [ ] Gate 1 passes on your machine, and so do Gate 2, Gate 3 and the task's `verify_task.sh` where they concern your change.

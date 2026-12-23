@@ -6,8 +6,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Track-1 changes require an RFC file under `rfcs/` and sign-off from at least 2 core maintainers
-        before updating `SPEC_LOCK.sha256`. Follow `rfcs/0000-template.md`.
+        Changes to the rules need an RFC file under `rfcs/`, after `rfcs/0000-template.md`, and a maintainer's
+        sign-off before `SPEC_LOCK.sha256` changes. From `v1.0` on, that takes two maintainers.
+        `CONTRIBUTING.md`, section 1, lists the changes that need no RFC, such as a new theorem.
   - type: input
     id: blueprint_ref
     attributes:
