@@ -114,6 +114,7 @@ CORE_LOCKED_FILES = (
     "runtime/ffi_guard/test_slice_guard.c",
     "scripts/check_assumptions.py",
     "scripts/check_theorem_signatures.py",
+    "scripts/gate2_end_to_end.py",
     "scripts/run_unittest_guarded.py",
     "scripts/test_check_assumptions.py",
     "scripts/test_check_theorem_signatures.py",

@@ -3,16 +3,14 @@
 # Locks BOTH each theorem's verbatim type statement AND the SHA-256 of every definition,
 # record, and datatype transitively referenced by that statement (`antt-core --show`).
 #
-# Regenerate only after Track-1 RFC approval:
-#   python3 scripts/check_theorem_signatures.py --cache-dir <ANTT_CACHE_DIR> --update
+# Write it with a command, and have a maintainer review the diff (docs/DEVELOPING.md, section 6):
+#   python3 scripts/check_theorem_signatures.py --cache-dir <ANTT_CACHE_DIR> --update [--add <theorem>]...
 
 kernel: both
 allow_native_ext: nat
 axioms: none
 substantive_count: 39
 boundary_stub_count: 2
-module_declarations: Bitmap64.antt=25, Lib.antt=0, NumaModel.antt=14, QuantMath.antt=16, SafeTensors.antt=18, SegmentAddr.antt=6, SliceGuard.antt=24
-total_admitted_declarations: 103
 
 [substantive rattlex_core.Bitmap64.set_slot_marks_live]
 block_sha256: 2230311f4b57f65464b49d9d2b3617059aae087e12acd2f36bb7379fb1aa1dd3
@@ -177,3 +175,174 @@ statement: "rattlex_core.NumaModel.numa_hint_preserves_memory" {ℓ} : (Mem : Ty
 [boundary_stub rattlex_core.SafeTensors.readonly_mmap_preserves_view]
 block_sha256: f85a9bfed533519fe7fce43cf8523d90c4771a13ce565d905610ab6345e4ef41
 statement: "rattlex_core.SafeTensors.readonly_mmap_preserves_view" {ℓ} : (View : Type ℓ) → (v : View) → (off : "Prim.Native.Nat.ℕ") → "std.Path.◌≡◌" {ℓ} View ("rattlex_core.SafeTensors.ro_mmap_read_view" {ℓ} View v off) v
+
+[public_surface rattlex_core.Bitmap64]
+| def U64_BOUND
+| def alloc_slot
+| def bit_val
+| def clear_slot
+| def find_free_below
+| def is_live
+| def live_count
+| def live_count_below
+| def set_slot
+| sealed alloc_free_roundtrip
+| sealed alloc_fresh_disjoint
+| sealed alloc_none_iff_full
+| sealed alloc_slot_sound
+| sealed clear_slot_marks_free
+| sealed clear_slot_preserves_other
+| sealed free_decreases_live_count
+| sealed free_preserves_other_slots
+| sealed set_slot_in_u64_bound
+| sealed set_slot_marks_live
+| sealed set_slot_preserves_other
+
+[public_surface rattlex_core.NumaModel]
+| constructor Bind
+| constructor Default
+| constructor Interleave
+| constructor InvalidMask
+| constructor InvalidRange
+| constructor PermissionDenied
+| constructor Preferred
+| constructor Unsupported
+| constructor err
+| constructor ok
+| data NumaError
+| data NumaMode
+| data NumaResult
+| def U64_LIMIT
+| def apply_numa_hint
+| def check_numa_args
+| def is_default_mode
+| def valid_range_bool
+| field NumaRange.addr
+| field NumaRange.len
+| record NumaRange
+| sealed invalid_range_rejected
+| sealed numa_hint_preserves_memory
+| sealed u64_limit_range_rejected
+| sealed valid_hint_forwards_host
+| sealed zero_mask_rejected
+
+[public_surface rattlex_core.QuantMath]
+| def BF16
+| def FP16
+| def FP32
+| def FP8_E4M3
+| def FP8_E5M2
+| def bf16_trunc
+| def exp_bias
+| def quant_round
+| def total_bits
+| field FloatFormat.exp_bits
+| field FloatFormat.exp_pos
+| field FloatFormat.sig_bits
+| field FloatFormat.sig_pos
+| record FloatFormat
+| sealed bf16_trunc_preserves_sign_and_exp
+| sealed dequant_roundtrip_error_half_step
+| sealed quant_dot_error_step
+| sealed standard_ml_formats_exact
+| sealed vnni_i32_no_overflow
+| sealed vnni_quad_mac_bound
+
+[public_surface rattlex_core.SafeTensors]
+| def MAX_HEADER_LEN
+| def U64_LIMIT
+| def abs_end
+| def abs_start
+| def data_base
+| def data_size
+| def ro_mmap_read_view
+| def tensor_vaddr_end
+| def tensor_vaddr_start
+| field ReadOnlyMmap.base_nz
+| field ReadOnlyMmap.map_base
+| field ReadOnlyMmap.map_no_wrap
+| field SafeTensorsFile.file_fits_u64
+| field SafeTensorsFile.file_size
+| field SafeTensorsFile.header_cap
+| field SafeTensorsFile.header_fits
+| field SafeTensorsFile.header_len
+| field TensorEntry.dtype_bytes
+| field TensorEntry.dtype_pos
+| field TensorEntry.elem_count
+| field TensorEntry.exact_len
+| field TensorEntry.in_data
+| field TensorEntry.ordered
+| field TensorEntry.rel_end
+| field TensorEntry.rel_start
+| record ReadOnlyMmap
+| record SafeTensorsFile
+| record TensorEntry
+| sealed disjoint_rel_implies_disjoint_mmap
+| sealed header_in_bounds
+| sealed readonly_mmap_preserves_view
+| sealed tensor_abs_bounds
+| sealed tensor_elem_in_bounds
+| sealed tensor_mmap_ptr_in_bounds
+
+[public_surface rattlex_core.SegmentAddr]
+| def U64_LIMIT
+| def slot_ptr
+| field SegmentLayout.base_addr
+| field SegmentLayout.base_nz
+| field SegmentLayout.block_ge_16
+| field SegmentLayout.block_size
+| field SegmentLayout.no_wrap
+| field SegmentLayout.seg_eq
+| field SegmentLayout.seg_size
+| record SegmentLayout
+| sealed distinct_slots_disjoint
+| sealed slot_ptr_in_bounds
+| sealed slot_ptr_no_overflow
+
+[public_surface rattlex_core.SliceGuard]
+| constructor AddressWraparound
+| constructor ByteLengthOverflow
+| constructor MisalignedPointer
+| constructor NullPointer
+| constructor OverlappingBuffers
+| constructor err
+| constructor ok
+| data GuardError
+| data GuardResult
+| def DisjointDescsProp
+| def DisjointSlices
+| def U64_LIMIT
+| def ValidSliceDescProp
+| def disjoint_descs_bool
+| def guard_bind
+| def validate_disjoint_pair
+| def validate_slice
+| field RawTaintedSlice.align
+| field RawTaintedSlice.elem_count
+| field RawTaintedSlice.elem_size
+| field RawTaintedSlice.ptr
+| field VerifiedSlice.align
+| field VerifiedSlice.align_pos
+| field VerifiedSlice.byte_len
+| field VerifiedSlice.byte_len_eq
+| field VerifiedSlice.elem_count
+| field VerifiedSlice.elem_size
+| field VerifiedSlice.elem_size_pos
+| field VerifiedSlice.non_empty_valid
+| field VerifiedSlice.ptr
+| field VerifiedSliceDesc.byte_len
+| field VerifiedSliceDesc.elem_count
+| field VerifiedSliceDesc.ptr
+| record RawTaintedSlice
+| record VerifiedSlice
+| record VerifiedSliceDesc
+| sealed disjoint_sym
+| sealed slice_elem_in_bounds
+| sealed slice_no_wrap
+| sealed validate_disjoint_pair_ok_sound
+| sealed validate_slice_err_addr_wrap
+| sealed validate_slice_err_len_overflow
+| sealed validate_slice_err_misaligned
+| sealed validate_slice_err_null
+| sealed validate_slice_never_overlap
+| sealed validate_slice_ok_sound

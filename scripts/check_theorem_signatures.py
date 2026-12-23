@@ -19,6 +19,12 @@ Closes BOTH specification-weakening and unlisted-trivial-theorem bypasses:
    that library and REJECTS any unlisted top-level public theorem (including `pub <name>`,
    `sealed pub <name>`, `opaque pub <name>`, or proposition-typed `abbrev pub <name>` such as
    `x ≤ x`) that is not explicitly registered in `THEOREM_SIGNATURES.lock`.
+5. Checks every public name of the library. Step 4 reads source text and has to judge whether a
+   declaration looks like a theorem, so a reworded one can slip through. This step doesn't read the
+   source. It takes the names from the interfaces that `antt check` wrote to the cache, and requires:
+   - The names are exactly those in the lock's `[public_surface <module>]` sections.
+   - Each name's meaning is locked too: it is a locked theorem, or `antt-core --show` prints its
+     definition below one, so that theorem's `block_sha256` covers it.
 """
 
 from __future__ import annotations
@@ -26,12 +32,14 @@ from __future__ import annotations
 import argparse
 import difflib
 import hashlib
+import json
 import re
 import subprocess
 import sys
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Set, Tuple
+from typing import Any, Dict, List, Set, Tuple
 
 RESTS_RE = re.compile(
     r"^-- it rests on (?P<rests>\d+)(?: other items?)?; "
@@ -57,15 +65,12 @@ ANTT_TYPE_DECL_KEYWORDS = {"record", "data", "mod"}
 ANTT_PROP_SYMBOLS = ("≡", "≤", "<", "≢", "↔", "⊎")
 BUILTIN_DATA_RETURN_HEADS = {"ℕ", "Bool", "Option", "Type"}
 IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_'-]*$")
-FILE_ADMITTED_RE = re.compile(
-    r"^(?P<file>[^\s:]+\.antt):\s+(?P<admitted>\d+)\s+declaration\(s\)\s+admitted"
-    r"(?:,\s+(?P<rejected>\d+)\s+rejected)?"
-    r"(?:,\s+(?P<holes>\d+)\s+with\s+holes)?"
-)
-LIB_ADMITTED_RE = re.compile(
-    r":\s+library\s+`(?P<lib>[^`]+)`[^:]*:\s+(?P<modules>\d+)\s+module\(s\)"
-    r"[^,]*,\s+(?P<admitted>\d+)\s+declaration\(s\)\s+admitted,\s+(?P<not_admitted>\d+)\s+not\b"
-)
+# An item that `antt-core --show` prints in full. A line `"name" : type` alone gives no definition.
+PRINTED_ITEM_RE = re.compile(r'^(?:(?:data|record|sealed) "([^"]*)"|"([^"]*)" = )')
+SURFACE_PREFIX = "| "
+# The lines of `antt check src` for a file and for a library, up to where they report a problem
+CHECKED_FILE_RE = re.compile(r"^\S+\.antt: \d+ declaration\(s\) admitted\b")
+CLEAN_FILE_RE = re.compile(r"^\S+\.antt: \d+ declaration\(s\) admitted, 0 rejected, 0 with holes$")
 
 
 @dataclass
@@ -82,8 +87,18 @@ class LockFile:
     allow_native_ext: str
     axioms: str
     entries: List[TheoremEntry]
-    module_declarations: Dict[str, int]
-    total_admitted_declarations: int | None = None
+    # Module -> a line for each of its public names, sorted
+    public_surface: Dict[str, List[str]] = field(default_factory=dict)
+
+
+@dataclass
+class PublicSurface:
+    # As `LockFile.public_surface`
+    names: Dict[str, List[str]]
+    # Kernel item that gives public names their meaning -> the first such name, for messages
+    items: Dict[str, str]
+    # The items among them whose value other modules can see, not only their type
+    unfoldable: Set[str]
 
 
 def sha256_text(text: str) -> str:
@@ -333,104 +348,24 @@ def find_public_theorems_in_src(
     return found, errors
 
 
-def parse_antt_check_log(
-    log_text: str, library_name: str = "rattlex_core"
-) -> Tuple[Dict[str, int], Tuple[int, int] | None, List[str]]:
+def verify_check_log(log_text: str, library_name: str = "rattlex_core") -> List[str]:
     """
-    Parse `antt check src` output for per-file admitted declaration counts and library summary.
+    Fail unless the output of `antt check src` says that all of the library was accepted.
 
-    Returns `(per_file_admitted_by_basename, (modules, total_admitted) | None, errors)`.
+    A private declaration that is broken shows here and in the exit status of `antt check`, and in
+    no other check of this script.
     """
-    per_file: Dict[str, int] = {}
-    lib_summary: Tuple[int, int] | None = None
-    errors: List[str] = []
-
-    for raw in log_text.replace("\r\n", "\n").splitlines():
-        line = raw.strip()
-        if not line:
-            continue
-        fm = FILE_ADMITTED_RE.match(line)
-        if fm:
-            fname = Path(fm.group("file")).name
-            admitted = int(fm.group("admitted"))
-            rejected = int(fm.group("rejected") or "0")
-            holes = int(fm.group("holes") or "0")
-            if rejected != 0 or holes != 0:
-                errors.append(
-                    f"antt check reported rejected/holes in {fname}: rejected={rejected}, holes={holes}"
-                )
-            per_file[fname] = admitted
-            continue
-        lm = LIB_ADMITTED_RE.search(line)
-        if lm and lm.group("lib") == library_name:
-            modules = int(lm.group("modules"))
-            admitted = int(lm.group("admitted"))
-            not_admitted = int(lm.group("not_admitted"))
-            if not_admitted != 0:
-                errors.append(
-                    f"antt check library `{library_name}` reported {not_admitted} declaration(s) not admitted"
-                )
-            lib_summary = (modules, admitted)
-
-    return per_file, lib_summary, errors
-
-
-def verify_declaration_counts(
-    lock: LockFile, check_log_text: str, library_name: str = "rattlex_core"
-) -> List[str]:
-    """
-    Enforce compiler-reported per-file and total admitted declaration counts from `antt check src`.
-
-    Catches EVERY unlisted declaration variant (`unfoldable pub`, alias-hidden `abbrev pub`,
-    `mod ... where` nested `pub`, or hidden shadow files) regardless of surface syntax.
-    """
-    if not lock.module_declarations and lock.total_admitted_declarations is None:
-        return []
-
-    per_file, lib_summary, errors = parse_antt_check_log(check_log_text, library_name)
-    if lib_summary is None:
-        errors.append(
-            f"could not find `library `{library_name}`: ... declaration(s) admitted` summary in antt check log"
-        )
-    else:
-        actual_mods, actual_total = lib_summary
-        if lock.module_declarations and actual_mods != len(lock.module_declarations):
-            errors.append(
-                f"ADMITTED MODULE COUNT MISMATCH: locked {len(lock.module_declarations)} module(s), "
-                f"antt check reported {actual_mods}"
-            )
-        if (
-            lock.total_admitted_declarations is not None
-            and actual_total != lock.total_admitted_declarations
-        ):
-            errors.append(
-                f"TOTAL ADMITTED DECLARATION COUNT MISMATCH: locked {lock.total_admitted_declarations}, "
-                f"antt check reported {actual_total} (an unlisted declaration was added or removed)"
-            )
-
-    if lock.module_declarations:
-        if not per_file:
-            errors.append("no per-file `*.antt: N declaration(s) admitted` lines found in antt check log")
-        else:
-            locked_files = set(lock.module_declarations.keys())
-            actual_files = set(per_file.keys())
-            for extra in sorted(actual_files - locked_files):
-                errors.append(
-                    f"UNLISTED ANTT MODULE CHECKED: {extra} ({per_file[extra]} declarations) is not in THEOREM_SIGNATURES.lock"
-                )
-            for missing in sorted(locked_files - actual_files):
-                errors.append(
-                    f"LOCKED ANTT MODULE MISSING FROM CHECK LOG: {missing}"
-                )
-            for fname in sorted(locked_files & actual_files):
-                exp = lock.module_declarations[fname]
-                got = per_file[fname]
-                if got != exp:
-                    errors.append(
-                        f"DECLARATION COUNT CHANGED in {fname}: locked {exp}, antt check reported {got} "
-                        "(catches unlisted `unfoldable pub`, alias-hidden `abbrev pub`, or `mod ... where` declarations)"
-                    )
-
+    lines = [line.strip() for line in log_text.replace("\r\n", "\n").split("\n")]
+    errors = [
+        f"antt check did not accept all of a file: {line}"
+        for line in lines
+        if CHECKED_FILE_RE.match(line) and not CLEAN_FILE_RE.match(line)
+    ]
+    clean_library = re.compile(
+        rf"library `{re.escape(library_name)}`: \d+ module\(s\), \d+ declaration\(s\) admitted, 0 not\b"
+    )
+    if not any(clean_library.search(line) for line in lines):
+        errors.append(f"antt check did not report that it accepted all of library `{library_name}`")
     return errors
 
 
@@ -447,6 +382,156 @@ def verify_no_unlisted_public_theorems(
         errors.append(
             f"UNLISTED PUBLIC THEOREM: {name} is declared `pub` in {src_dir} "
             "but is NOT registered in THEOREM_SIGNATURES.lock (blocks trivial/unreviewed `x ≤ x` theorems)."
+        )
+    return errors
+
+
+def read_checked_header(path: Path) -> Dict[str, str]:
+    """Return the `--@ key value` lines at the top of a checked file (`*.oantt`)."""
+    header: Dict[str, str] = {}
+    with path.open("rb") as f:
+        for raw in f:
+            if not raw.startswith(b"--@ "):
+                break
+            key, _, value = raw[len(b"--@ ") :].decode("utf-8").rstrip("\n").partition(" ")
+            if key in ("module", "library", "interface") and key in header:
+                raise ValueError(f"{path.name} has two {key} lines")
+            header[key] = value
+            if key == "body":
+                break
+    for key in ("module", "library", "interface"):
+        if key not in header:
+            raise ValueError(f"{path.name} has no {key} line")
+    return header
+
+
+def kernel_item(row: Dict[str, Any]) -> Tuple[str, str]:
+    """Return what a row of an interface is, and the kernel item that holds its definition."""
+    kernel = row["kernel"]
+    if "con" in kernel:
+        return "constructor", kernel["data"]
+    if "sort" in kernel:
+        return "data", kernel["data"]
+    for kind in ("def", "sealed", "record"):
+        if kind in kernel:
+            return kind, kernel[kind]
+    raise ValueError(f"public name {row['name']!r} stands for no kernel item: {kernel}")
+
+
+def read_public_surface(cache_dir: Path, library_name: str = "rattlex_core") -> PublicSurface:
+    """
+    Return every public name of the library, from the interfaces that `antt check` wrote.
+
+    `antt` itself decides here what is public, so blank lines, `mod` blocks, comments and re-exports
+    need no parsing. Anything unexpected raises an error.
+    """
+    surface = PublicSurface({}, {}, set())
+    seen: Set[str] = set()
+    for path in sorted(cache_dir.glob("*.oantt")):
+        header = read_checked_header(path)
+        if header["library"] != library_name:
+            continue
+        module = header["module"]
+        if module in seen:
+            raise ValueError(f"two checked files for module {module}")
+        seen.add(module)
+
+        interface = json.loads(header["interface"])
+        rows = interface["globals"]
+        lines: List[str] = []
+
+        def add(words: List[str], fixity: List[Any] | None, item: str | None) -> None:
+            line = " ".join(words)
+            if fixity is not None:
+                line += f" (infix {fixity[0]} {fixity[1]})"
+            lines.append(line)
+            if item is not None:
+                surface.items.setdefault(item, f"`{line}` in {module}")
+
+        public_rows: Set[int] = set()
+        for export in interface["exports"]:
+            if export["pub"] is False:
+                continue
+            public_rows.add(export["global"])
+            row = rows[export["global"]]
+            kind, item = kernel_item(row)
+            if export["unfoldable"]:
+                surface.unfoldable.add(item)
+            # An `abbrev` can always be unfolded, and other names only if they say so
+            words = [kind] if export["unfoldable"] is (kind == "def") else ["unfoldable", kind]
+            words.append(export["spelling"].replace(" ", "."))
+            if words[-1] != row["name"]:
+                words += ["=", row["name"]]
+            add(words, export["fixity"], item)
+        for row in rows:
+            kind = row["kind"]
+            if isinstance(kind, dict) and "field" in kind:
+                if kind["pub"] is False or kind["field"] not in public_rows:
+                    continue
+                words = ["field", row["name"]] + (["opened"] if kind.get("opened") else [])
+                add(words, kind["fixity"], kernel_item(rows[kind["field"]])[1])
+        for use in interface["uses"]:
+            if use["pub"] is False:
+                continue
+            target = use["of"]
+            item = target.split(" ")[0]
+            own = item.startswith(library_name + ".")
+            words = ["unfoldable", "use"] if use["unfoldable"] else ["use"]
+            add(words + [use["spelling"], "=", target], use["fixity"], item if own else None)
+        for name, target, public in interface["modules"]:
+            if public is not False:
+                add(["module", name, "=", target], None, None)
+        if lines:
+            surface.names[module] = sorted(lines)
+    if not seen:
+        raise ValueError(f"no checked file of library {library_name!r} in {cache_dir}")
+    return surface
+
+
+def verify_public_surface(lock: LockFile, surface: PublicSurface) -> List[str]:
+    """Fail unless the library's public names are exactly the locked ones."""
+    if not lock.public_surface:
+        return ["the lock has no [public_surface <module>] section, so public names are unchecked"]
+
+    errors: List[str] = []
+    for module in sorted(set(surface.names) | set(lock.public_surface)):
+        got = Counter(surface.names.get(module, []))
+        locked = Counter(lock.public_surface.get(module, []))
+        for line in (got - locked).elements():
+            errors.append(f"UNLISTED PUBLIC NAME in {module}: `{line}`")
+        for line in (locked - got).elements():
+            errors.append(f"LOCKED PUBLIC NAME REMOVED OR CHANGED in {module}: `{line}`")
+    return errors
+
+
+def verify_public_meanings(lock: LockFile, surface: PublicSurface, raw_stdout: str) -> List[str]:
+    """
+    Fail unless a locked hash covers the meaning of every public name.
+
+    Its name alone says little: `antt` can give `f` another type or value with the same source line,
+    through a `mod` block's parameters or a private helper.
+    """
+    printed: Set[str] = set()
+    for line in raw_stdout.replace("\r\n", "\n").split("\n"):
+        match = PRINTED_ITEM_RE.match(line)
+        if match:
+            printed.add(match.group(1) or match.group(2))
+    theorems = {entry.name for entry in lock.entries}
+
+    errors: List[str] = []
+    for item, name in sorted(surface.items.items()):
+        if item in printed:
+            continue
+        # The lock holds a theorem's statement, which is all that other modules see of it. Of a value
+        # that they can unfold, it would hold the type alone.
+        if item in theorems and item not in surface.unfoldable:
+            continue
+        need = "Lock a theorem whose statement uses it"
+        if item not in surface.unfoldable:
+            need = "If it is a theorem, lock it. If not, lock a theorem whose statement uses it"
+        errors.append(
+            f"PUBLIC NAME WITH NO LOCKED MEANING: {name}. {need}, or make it private "
+            "(docs/DEVELOPING.md, section 6)."
         )
     return errors
 
@@ -564,6 +649,8 @@ def parse_lock_file(lock_path: Path) -> LockFile:
     cur_name: str | None = None
     cur_sha: str | None = None
     cur_stmt_lines: List[str] = []
+    public_surface: Dict[str, List[str]] = {}
+    cur_surface: List[str] | None = None
 
     def flush() -> None:
         nonlocal cur_kind, cur_name, cur_sha, cur_stmt_lines
@@ -588,11 +675,23 @@ def parse_lock_file(lock_path: Path) -> LockFile:
             continue
         if stripped.startswith("[") and stripped.endswith("]"):
             flush()
+            cur_surface = None
             header = stripped[1:-1].strip()
             parts = header.split(None, 1)
+            if len(parts) == 2 and parts[0] == "public_surface":
+                if parts[1] in public_surface:
+                    raise ValueError(f"repeated section in {lock_path}: {stripped!r}")
+                cur_surface = public_surface[parts[1]] = []
+                continue
             if len(parts) != 2 or parts[0] not in ("substantive", "boundary_stub"):
                 raise ValueError(f"invalid section header in {lock_path}: {stripped!r}")
             cur_kind, cur_name = parts[0], parts[1].strip()
+            continue
+
+        if cur_surface is not None:
+            if not raw.startswith(SURFACE_PREFIX):
+                raise ValueError(f"malformed public_surface line in {lock_path}: {raw!r}")
+            cur_surface.append(raw[len(SURFACE_PREFIX) :].strip())
             continue
 
         if cur_name is None:
@@ -613,28 +712,12 @@ def parse_lock_file(lock_path: Path) -> LockFile:
     if not entries:
         raise ValueError(f"no theorem entries found in {lock_path}")
 
-    mod_decls: Dict[str, int] = {}
-    if "module_declarations" in meta and meta["module_declarations"]:
-        for pair in meta["module_declarations"].split(","):
-            pair = pair.strip()
-            if not pair:
-                continue
-            if "=" not in pair:
-                raise ValueError(f"invalid module_declarations entry in {lock_path}: {pair!r}")
-            fname, cnt_s = pair.split("=", 1)
-            mod_decls[fname.strip()] = int(cnt_s.strip())
-
-    total_decl: int | None = None
-    if "total_admitted_declarations" in meta and meta["total_admitted_declarations"]:
-        total_decl = int(meta["total_admitted_declarations"])
-
     return LockFile(
         kernel=meta.get("kernel", "both"),
         allow_native_ext=meta.get("allow_native_ext", "nat"),
         axioms=meta.get("axioms", "none"),
         entries=entries,
-        module_declarations=mod_decls,
-        total_admitted_declarations=total_decl,
+        public_surface=public_surface,
     )
 
 
@@ -647,8 +730,8 @@ def format_lock_file(lock: LockFile, parsed: Dict[str, Tuple[str, str]]) -> str:
         "# Locks BOTH each theorem's verbatim type statement AND the SHA-256 of every definition,",
         "# record, and datatype transitively referenced by that statement (`antt-core --show`).",
         "#",
-        "# Regenerate only after Track-1 RFC approval:",
-        "#   python3 scripts/check_theorem_signatures.py --cache-dir <ANTT_CACHE_DIR> --update",
+        "# Write it with a command, and have a maintainer review the diff (docs/DEVELOPING.md, section 6):",
+        "#   python3 scripts/check_theorem_signatures.py --cache-dir <ANTT_CACHE_DIR> --update [--add <theorem>]...",
         "",
         f"kernel: {lock.kernel}",
         f"allow_native_ext: {lock.allow_native_ext}",
@@ -656,20 +739,16 @@ def format_lock_file(lock: LockFile, parsed: Dict[str, Tuple[str, str]]) -> str:
         f"substantive_count: {n_sub}",
         f"boundary_stub_count: {n_stub}",
     ]
-    if lock.module_declarations:
-        pairs = ", ".join(
-            f"{k}={lock.module_declarations[k]}"
-            for k in sorted(lock.module_declarations.keys())
-        )
-        lines.append(f"module_declarations: {pairs}")
-    if lock.total_admitted_declarations is not None:
-        lines.append(f"total_admitted_declarations: {lock.total_admitted_declarations}")
     lines.append("")
     for entry in lock.entries:
         block_sha, stmt = parsed[entry.name]
         lines.append(f"[{entry.kind} {entry.name}]")
         lines.append(f"block_sha256: {block_sha}")
         lines.append(f"statement: {stmt}")
+        lines.append("")
+    for module in sorted(lock.public_surface):
+        lines.append(f"[public_surface {module}]")
+        lines.extend(SURFACE_PREFIX + line for line in lock.public_surface[module])
         lines.append("")
     return "\n".join(lines)
 
@@ -680,6 +759,10 @@ def verify_entries(
     errors: List[str] = []
     if lock.axioms != "none":
         errors.append(f"lock file must require axioms: none (got {lock.axioms!r})")
+    if lock.kernel != "both":
+        errors.append(f"lock file must require kernel: both (got {lock.kernel!r})")
+    if lock.allow_native_ext != "nat":
+        errors.append(f"lock file must require allow_native_ext: nat (got {lock.allow_native_ext!r})")
 
     for entry in lock.entries:
         if entry.name not in actual:
@@ -759,7 +842,7 @@ def main(argv: List[str] | None = None) -> int:
         "--antt-check-log",
         type=Path,
         default=None,
-        help="Optional captured stdout+stderr log from `antt check src` to lock per-file & total declaration counts",
+        help="Optional captured stdout+stderr log from `antt check src`, which must report no problem",
     )
     parser.add_argument(
         "--library-name",
@@ -776,12 +859,25 @@ def main(argv: List[str] | None = None) -> int:
     parser.add_argument(
         "--update",
         action="store_true",
-        help="Regenerate THEOREM_SIGNATURES.lock from current cache (Track-1 RFC maintainers only)",
+        help="Regenerate THEOREM_SIGNATURES.lock from the current cache, for a maintainer to review",
+    )
+    parser.add_argument(
+        "--add",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="With --update, also lock this theorem, given by its whole name. Can be repeated",
     )
     args = parser.parse_args(argv)
+    if args.add and not args.update:
+        parser.error("--add needs --update")
 
     lock = parse_lock_file(args.lock)
     names = [e.name for e in lock.entries]
+    for name in args.add:
+        if name in names:
+            parser.error(f"--add: {name} is already locked")
+        names.append(name)
 
     try:
         raw_stdout = run_antt_core(
@@ -792,11 +888,21 @@ def main(argv: List[str] | None = None) -> int:
             names,
         )
         actual = parse_antt_core_stdout(raw_stdout, names, lock.kernel)
-    except (RuntimeError, ValueError) as exc:
-        print(f"[FAIL] {exc}", file=sys.stderr)
+        surface = read_public_surface(args.cache_dir, args.library_name)
+    except (RuntimeError, ValueError, LookupError, TypeError) as exc:
+        print(f"[FAIL] {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
 
-    if args.update:
+    errors = verify_entries(lock, actual)
+    for name in args.add:
+        lock.entries.append(TheoremEntry(name, "substantive", *actual[name]))
+        errors.append(f"NEW LOCKED THEOREM: {actual[name][1]}")
+    errors.extend(verify_public_surface(lock, surface))
+    unlocked = verify_public_meanings(lock, surface, raw_stdout)
+    if args.update and not unlocked:
+        for error in errors:
+            print(f"[REVIEW] {error}")
+        lock.public_surface = surface.names
         rendered = format_lock_file(lock, actual)
         args.lock.write_text(rendered, encoding="utf-8")
         n_sub = sum(1 for e in lock.entries if e.kind == "substantive")
@@ -807,7 +913,9 @@ def main(argv: List[str] | None = None) -> int:
         )
         return 0
 
-    errors = verify_entries(lock, actual)
+    errors.extend(unlocked)
+    if args.update:
+        errors.append(f"{args.lock} was not updated, since Gate 2 would refuse the result")
     if args.src_dir is not None:
         errors.extend(
             verify_no_unlisted_public_theorems(lock, args.src_dir, args.library_name)
@@ -817,11 +925,7 @@ def main(argv: List[str] | None = None) -> int:
             errors.append(f"antt check log file not found: {args.antt_check_log}")
         else:
             errors.extend(
-                verify_declaration_counts(
-                    lock,
-                    args.antt_check_log.read_text(encoding="utf-8"),
-                    args.library_name,
-                )
+                verify_check_log(args.antt_check_log.read_text(encoding="utf-8"), args.library_name)
             )
 
     if errors:
@@ -831,10 +935,14 @@ def main(argv: List[str] | None = None) -> int:
 
     n_sub = sum(1 for e in lock.entries if e.kind == "substantive")
     n_stub = sum(1 for e in lock.entries if e.kind == "boundary_stub")
-    src_note = f", 0 unlisted public theorems in {args.src_dir}" if args.src_dir else ""
+    n_public = sum(len(entries) for entries in lock.public_surface.values())
+    src_note = (
+        f", 0 unlisted public theorems in {args.src_dir}" if args.src_dir else ""
+    )
     print(
         f"[PASS] Gate 2 Theorem Signature Lock verified ({lock.kernel} kernels, axioms: none{src_note}): "
-        f"{n_sub} substantive theorems + {n_stub} definitional boundary stubs matched verbatim + transitive defs SHA-256."
+        f"{n_sub} substantive theorems + {n_stub} definitional boundary stubs matched verbatim + transitive defs SHA-256; "
+        f"{n_public} public names, all with a locked meaning."
     )
     return 0
 

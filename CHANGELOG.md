@@ -8,6 +8,13 @@ All notable changes to **RattleX** (forked from `anthropics/rattle` at commit `3
 
 Addresses every gate, TCB-protection, spec-conformance, and scope-honesty finding surfaced by an independent external audit of `v0.1-alpha` + PRs `#15`–`#16`:
 
+### Public Surface Lock (2026-12-23)
+- **Closed the reworded-claim bypass of Gate 2 (`SEC-03`)**: `THEOREM_SIGNATURES.lock` now lists all 159 public names of `rattlex_core`, as `antt` itself reports them, and Gate 2 fails if one is added, removed or changed. Each name must also have a locked meaning: it is a locked theorem, or a locked theorem's statement uses it. The older check read source text and had to judge whether a declaration looked like a theorem, so `abbrev pub safe : {P : Type 0} → P → P` passed it. See [`docs/audit_logs/2026-12-23-public-surface-lock.md`](./docs/audit_logs/2026-12-23-public-surface-lock.md).
+- **Private lemmas and modules no longer change the lock**: the lock on the number of declarations is gone, since the list of public names does its job. Instead, Gate 2 checks directly that `antt check` accepted everything, and its workflow step no longer hides a failure of `antt check` behind `| tee`.
+- **Contributors can lock their own new theorems**: `check_theorem_signatures.py --update --add <theorem>` writes the entry, and a maintainer reviews the statement. No RFC is needed for that. See [`docs/DEVELOPING.md`](./docs/DEVELOPING.md#6-adding-a-theorem-or-a-public-definition).
+- **Gate 2 no longer relies on `SPEC_LOCK.sha256` alone for its settings**: it refuses a lock that asks for one kernel or for more native extensions.
+- **New Gate 2 step**: `scripts/gate2_end_to_end.py` compiles attacks on the public surface with the real `antt` and checks that Gate 2 refuses them.
+
 ### Round-2 Red-Team Hardening (2026-12-22)
 - **Closed remaining Track-1 / CODEOWNERS gaps (prompt-injection & test-hollowing defense)**: Added `AGENTS.md`, `CLAUDE.md`, `skills/`, `.github/`, `scripts/`, `**/verify_task.sh`, all 6 Gate-3 test suites, `antt/lib/`, `rattle/compiler/`, `rattle/bootstrap.sh`, `rattle/reference/`, and `rattle/bazel/` to both `.github/CODEOWNERS` and `scripts/check_assumptions.py` `PROTECTED_PREFIXES`, and locked AI instructions + Gate-3 test suites in `SPEC_LOCK.sha256` (27 locked files).
 - **Eliminated CI filename argument injection (`proof-gate.yml`)**: Switched PR changed-file passing from unquoted `--changed-files $CHANGED` to NUL-delimited stdin (`git diff -z --name-only | check_assumptions.py --changed-files-nul`), made `--update-spec-lock` strictly mutually exclusive with verification flags, and added `--base-ref` `SPEC_LOCK.sha256` delta reporting.

@@ -87,7 +87,7 @@ We keep our verified claims 100% honest and machine-checkable:
 
 | Pillar | Governance / AnTT Proof (Gate 1–2) | Real-Kernel / Hardware Suite (Gate 3) | `.rt` Machine-Code `verdict` |
 | :--- | :---: | :---: | :---: |
-| **Frozen Spec & Signature Lock** (`SPEC_LOCK.sha256`, `THEOREM_SIGNATURES.lock`, Default-Deny `CODEOWNERS`) | 🟢 50 locked files + Default-Deny + per-file declaration count lock (`103` total) | 🟢 25/25 guarded scanner, symlink `.cargo`, RCE & anti-hollowing tests | — |
+| **Frozen Spec & Signature Lock** (`SPEC_LOCK.sha256`, `THEOREM_SIGNATURES.lock`, Default-Deny `CODEOWNERS`) | 🟢 51 locked files + Default-Deny + every public name locked with its meaning (`159`) | 🟢 37/37 guarded scanner, symlink `.cargo`, RCE & anti-hollowing tests | — |
 | **Dual-Kernel AnTT Checking** (`judge` + Aeneas `proved`) | 🟢 **39 substantive theorems** + 2 boundary stubs (0 axioms; Tier 0.5 models) | 🟢 Exact-hash CI cache + `cargo test` on `antt/` diffs (incl. `books.rs`/`rows.rs` fixes) | 🔵 Independent 3rd checker (`P4-01`) |
 | **Compiler Bootstrap & Self-Proofs** (`rattle/`, `a88499978`) | 🟢 Cold (`6d4bbcbae`) + Incremental (`a88499978`) `Stage 4 === Stage 5` ([audit log](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md)) | 🟢 `//tests/programs/cat` + `6/6` `library/heap` tests + 17-case real `.rt` VMA probe | 🟢 **307/307** `//compiler:proved //compiler:verdicts` PASS (`51m 17s`, `18.67 GiB`) |
 | **>128 GiB Arena Heap** (`Bitmap64`, `SegmentAddr`, `vma_128gib_stress`) | 🟢 14 theorems (`P1-01b/c`, Tier 0.5) | 🟢 Real `.rt` `library/heap` VMA probe (`62.89 GiB` parity OOM at `max_map_count=65,530`; zero leak on free) + C `test_bitmap64.c` | 🔵 Scoped after `SliceGuard.rt` (Issue `#3`) |
@@ -119,7 +119,7 @@ During the `v0.x` Bootstrap Phase, `.github/CODEOWNERS` enforces **Default-Deny 
 > **Fork PR Checklist**:
 > 1. Sign commits with DCO (`git commit -s`).
 > 2. When opening a PR from your fork on GitHub, ensure the **base repository** is **`rattlex-org/rattlex` (`main`)**—not upstream `anthropics/rattle`.
-> 3. Track-1 edits (`AGENTS.md`, `CLAUDE.md`, `skills/`, `.spec`, `TRUST_LEDGER.md`, `SPEC_LOCK.sha256`, `THEOREM_SIGNATURES.lock`, `.github/`, `scripts/`, Gate-3 test suites, `models/`, `antt/{kernels,crates,lib}/`, `rattle/{compiler,logic,bootstrap,reference,bazel}/`, `x86-model/`) require an RFC under [`rfcs/`](./rfcs/) and core maintainer sign-off.
+> 3. Track-1 edits (`AGENTS.md`, `CLAUDE.md`, `skills/`, `.spec`, `TRUST_LEDGER.md`, `SPEC_LOCK.sha256`, `THEOREM_SIGNATURES.lock`, `.github/`, `scripts/`, Gate-3 test suites, `models/`, `antt/{kernels,crates,lib}/`, `rattle/{compiler,logic,bootstrap,reference,bazel}/`, `x86-model/`) require an RFC under [`rfcs/`](./rfcs/) and core maintainer sign-off. A PR that only adds theorems needs [a review, but no RFC](./docs/DEVELOPING.md#6-adding-a-theorem-or-a-public-definition).
 
 ---
 

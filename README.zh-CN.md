@@ -87,7 +87,7 @@ python3 -I scripts/check_theorem_signatures.py --cache-dir "${CACHE_DIR}" --src-
 
 | 核心支柱 | 治理与 AnTT 双核证明（Gate 1–2） | 真机内核与硬件差分（Gate 3） | `.rt` 机器码 `verdict` |
 | :--- | :---: | :---: | :---: |
-| **冻结契约与签名锁**（`SPEC_LOCK.sha256`、`THEOREM_SIGNATURES.lock`、默认全审 `CODEOWNERS`） | 🟢 50 份锁定文件 + 默认全审 + 逐文件声明数锁定（共 `103` 条） | 🟢 25/25 受保护扫描器、`.cargo` 软链、防 RCE 与防掏空单测 | — |
+| **冻结契约与签名锁**（`SPEC_LOCK.sha256`、`THEOREM_SIGNATURES.lock`、默认全审 `CODEOWNERS`） | 🟢 51 份锁定文件 + 默认全审 + 全部公开名称及其含义锁定（`159` 个） | 🟢 37/37 受保护扫描器、`.cargo` 软链、防 RCE 与防掏空单测 | — |
 | **AnTT 双核交叉验签**（`judge` + Aeneas `proved`） | 🟢 **39 条实质零公理定理** + 2 条边界定义桩（Tier 0.5 模型） | 🟢 精确哈希缓存 + `antt/` 变更强制 `cargo test`（含 `books.rs`/`rows.rs` 修复） | 🔵 第三独立校验内核（`P4-01`） |
 | **编译器自举与自身证明**（`rattle/`，`a88499978`） | 🟢 冷自举（`6d4bbcbae`）+ 增量自举（`a88499978`）`Stage 4 === Stage 5`（[审计记录](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md)） | 🟢 `//tests/programs/cat` + `6/6` `library/heap` 测试 + 17 组真实 `.rt` 堆 VMA 实测 | 🟢 **307/307** `//compiler:proved //compiler:verdicts` 全绿（`51m 17s`，`18.67 GiB`） |
 | **>128 GiB Arena 堆**（`Bitmap64`、`SegmentAddr`、`vma_128gib_stress`） | 🟢 14 条定理（`P1-01b/c`，Tier 0.5） | 🟢 真实 `.rt` `library/heap` VMA 实测（`max_map_count=65,530` 下 `62.89 GiB` 奇偶撞墙；释放零泄漏）+ C `test_bitmap64.c` | 🔵 排在 `SliceGuard.rt` 之后推进（Issue `#3`） |
@@ -119,7 +119,7 @@ python3 -I scripts/check_theorem_signatures.py --cache-dir "${CACHE_DIR}" --src-
 > **Fork 提交 PR 提醒**：
 > 1. 所有提交需携带 DCO 签名（`git commit -s`）。
 > 2. 在 GitHub 上从你的 Fork 发起 PR 时，请确认 **base repository** 指向 **`rattlex-org/rattlex` 的 `main`**（而非上游 `anthropics/rattle`）。
-> 3. Track 1 修改（`AGENTS.md`、`CLAUDE.md`、`skills/`、`.spec`、`TRUST_LEDGER.md`、`SPEC_LOCK.sha256`、`THEOREM_SIGNATURES.lock`、`.github/`、`scripts/`、Gate 3 测试套件、`models/`、`antt/{kernels,crates,lib}/`、`rattle/{compiler,logic,bootstrap,reference,bazel}/`、`x86-model/`）需先在 [`rfcs/`](./rfcs/) 提交 Spec RFC 并经核心维护者审批。
+> 3. Track 1 修改（`AGENTS.md`、`CLAUDE.md`、`skills/`、`.spec`、`TRUST_LEDGER.md`、`SPEC_LOCK.sha256`、`THEOREM_SIGNATURES.lock`、`.github/`、`scripts/`、Gate 3 测试套件、`models/`、`antt/{kernels,crates,lib}/`、`rattle/{compiler,logic,bootstrap,reference,bazel}/`、`x86-model/`）需先在 [`rfcs/`](./rfcs/) 提交 Spec RFC 并经核心维护者审批。只新增定理的 PR [需要审阅，但不需要 RFC](./docs/DEVELOPING.md#6-adding-a-theorem-or-a-public-definition)。
 
 ---
 

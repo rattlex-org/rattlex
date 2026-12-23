@@ -3,20 +3,25 @@
 
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
 
 from check_theorem_signatures import (
     LockFile,
+    PublicSurface,
     TheoremEntry,
     find_public_theorems_in_src,
     format_lock_file,
     parse_antt_core_stdout,
     parse_lock_file,
-    verify_declaration_counts,
+    read_public_surface,
+    verify_check_log,
     verify_entries,
     verify_no_unlisted_public_theorems,
+    verify_public_meanings,
+    verify_public_surface,
 )
 
 
@@ -56,6 +61,62 @@ ORIG_STMT = (
 )
 
 
+def demo_interface(module: str = "Demo") -> dict:
+    """An interface as `antt check` writes it, less the keys that the check doesn't read."""
+    home = f"rattlex_core.{module}."
+    rows, exports = [], []
+
+    def item(name: str, kernel: dict, public: bool = True, kind: object = "def", **marks: object) -> None:
+        if not (isinstance(kind, dict) and "field" in kind):
+            marks = {"pub": public, "unfoldable": "def" in kernel, "fixity": None, "spelling": name} | marks
+            marks["spelling"] = marks["spelling"].replace(".", " ")
+            exports.append({"global": len(rows)} | marks)
+        rows.append({"name": name, "kind": kind, "kernel": kernel})
+
+    item("helper", {"def": home + "helper"})
+    item("secret", {"def": home + "secret"}, public=False)
+    item("◌⊕◌", {"def": home + "◌⊕◌"}, fixity=["left", 65])
+    item("Layout", {"record": home + "Layout"}, kind="record")
+    for name, public in {"size": True, "inner": False}.items():
+        kind = {"field": 3, "fixity": None, "pub": public}
+        item(f"Layout.{name}", {"fieldfn": f"{home}Layout.{name}"}, kind=kind)
+    item("Private", {"record": home + "Private"}, public=False, kind="record")
+    kind = {"field": 6, "fixity": None, "pub": True}
+    item("Private.x", {"fieldfn": home + "Private.x"}, kind=kind)
+    item("Result", {"sort": 0, "data": home + "Result"}, kind="sort")
+    item("ok", {"con": 0, "data": home + "Result"}, kind={"con": 8})
+    item("count", {"sealed": home + "count"}, unfoldable=True)
+    item("Hidden.shown", {"sealed": home + "Hidden.shown"}, spelling="shown")
+    item("Visible.lemma", {"sealed": home + "Visible.lemma"})
+    uses = [
+        {"spelling": spelling, "of": of, "pub": public, "unfoldable": False, "fixity": None}
+        for spelling, of, public in [
+            ("refl", "std.Path.refl", False),
+            ("zero", "native.Nat.ℕ native.Nat.zero", True),
+            ("two", "rattlex_core.Other.two", True),
+        ]
+    ]
+    modules = [["Hidden", home + "Hidden", False], ["Bits", "native.Bits", True]]
+    return {"module": module, "globals": rows, "exports": exports, "uses": uses, "modules": modules}
+
+
+def checked_file(interface: dict) -> str:
+    return (
+        f"--@ antt-checked 98\n--@ module rattlex_core.{interface['module']}\n--@ library rattlex_core\n"
+        f"--@ interface {json.dumps(interface, ensure_ascii=False)}\n--@ body 4\n--@ module of the body\n"
+    )
+
+
+def read_surface(*interfaces: dict) -> PublicSurface:
+    with tempfile.TemporaryDirectory() as td:
+        for interface in interfaces:
+            path = Path(td) / f"rattlex_core.{interface['module']}.oantt"
+            path.write_text(checked_file(interface), encoding="utf-8")
+        other = checked_file(demo_interface()).replace("--@ library rattlex_core", "--@ library std")
+        (Path(td) / "std.Demo.oantt").write_text(other, encoding="utf-8")
+        return read_public_surface(Path(td))
+
+
 class TestTheoremSignatureLock(unittest.TestCase):
     def test_deterministic_across_temp_dirs_and_proof_body_refactors(self) -> None:
         names = ["rattlex_core.SegmentAddr.distinct_slots_disjoint"]
@@ -91,7 +152,6 @@ class TestTheoremSignatureLock(unittest.TestCase):
                     statement="",
                 )
             ],
-            module_declarations={},
         )
         p_orig = parse_antt_core_stdout(make_stdout("/tmp/c1", ORIG_STMT), names, "both")
         with tempfile.TemporaryDirectory() as td:
@@ -138,8 +198,6 @@ class TestTheoremSignatureLock(unittest.TestCase):
                     statement="...",
                 )
             ],
-            module_declarations={"Demo.antt": 4, "Lib.antt": 0},
-            total_admitted_declarations=4,
         )
         with tempfile.TemporaryDirectory() as td:
             src = Path(td) / "src"
@@ -194,31 +252,207 @@ class TestTheoremSignatureLock(unittest.TestCase):
             self.assertIn("rattlex_core.Demo.fake_alias", joined)
             self.assertIn("rattlex_core.Demo.Sub.nested_fake", joined)
 
-    def test_compiler_declaration_count_lock_catches_any_added_decl(self) -> None:
-        lock = LockFile(
-            kernel="both",
-            allow_native_ext="nat",
-            axioms="none",
-            entries=[],
-            module_declarations={"Lib.antt": 0, "SegmentAddr.antt": 6},
-            total_admitted_declarations=6,
-        )
-        ok_log = (
+    def test_check_log_must_report_no_problem(self) -> None:
+        good = (
             "src/Lib.antt: 0 declaration(s) admitted, 0 rejected, 0 with holes\n"
-            "src/SegmentAddr.antt: 6 declaration(s) admitted, 0 rejected, 0 with holes\n"
-            "antt-project.json: library `rattlex_core`: 2 module(s), 6 declaration(s) admitted, 0 not\n"
+            "src/Numa/Slab.antt: 6 declaration(s) admitted, 0 rejected, 0 with holes\n"
+            "antt-project.json: library `rattlex_core`: 2 module(s), 6 declaration(s) admitted, 0 not, "
+            "with 24 module(s) of its dependencies (24 elaborated)\n"
         )
-        self.assertEqual(verify_declaration_counts(lock, ok_log), [])
+        self.assertEqual(verify_check_log(good), [])
+        # What `antt check` prints when it refuses something
+        file_end, library_end = "6 declaration(s) admitted, 0 rejected, 0 with holes", "2 module(s), 6 decl"
+        for old, new in [
+            (file_end, "6 declaration(s) admitted, 1 rejected, 0 with holes"),
+            (file_end, "6 declaration(s) admitted, 0 rejected, 1 with holes"),
+            (file_end, file_end + ", 1 axiom"),
+            (file_end, "0 declaration(s) admitted, 0 rejected, 0 with holes; stopped before the end of the file"),
+            (library_end, "2 module(s) (1 with errors), 6 decl"),
+            (library_end, "2 module(s) (beside them 1 file that is no module), 6 decl"),
+            ("6 declaration(s) admitted, 0 not,", "6 declaration(s) admitted, 1 not,"),
+            ("library `rattlex_core`", "library `std`"),
+        ]:
+            with self.subTest(new):
+                self.assertEqual(good.count(old), 1)
+                self.assertEqual(len(verify_check_log(good.replace(old, new))), 1)
+        self.assertEqual(len(verify_check_log("")), 1)
 
-        # Adding ANY declaration (6 -> 7) fails immediately at compiler level
-        tampered_log = (
-            "src/Lib.antt: 0 declaration(s) admitted, 0 rejected, 0 with holes\n"
-            "src/SegmentAddr.antt: 7 declaration(s) admitted, 0 rejected, 0 with holes\n"
-            "antt-project.json: library `rattlex_core`: 2 module(s), 7 declaration(s) admitted, 0 not\n"
+    def test_lock_header_cannot_ask_for_less(self) -> None:
+        for change in ({"kernel": "new"}, {"allow_native_ext": "nat,list"}, {"axioms": "cheat"}):
+            header = {"kernel": "both", "allow_native_ext": "nat", "axioms": "none"}
+            with self.subTest(change):
+                self.assertEqual(verify_entries(LockFile(**header, entries=[]), {}), [])
+                lock = LockFile(**(header | change), entries=[])
+                errs = verify_entries(lock, {})
+                self.assertEqual(len(errs), 1)
+                self.assertIn(f"lock file must require {next(iter(change))}", errs[0])
+
+    def test_public_surface_lists_what_antt_calls_public(self) -> None:
+        self.assertEqual(
+            read_surface(demo_interface()).names,
+            {
+                "rattlex_core.Demo": [
+                    "constructor ok",
+                    "data Result",
+                    "def helper",
+                    "def ◌⊕◌ (infix left 65)",
+                    "field Layout.size",
+                    "module Bits = native.Bits",
+                    "record Layout",
+                    "sealed Visible.lemma",
+                    "sealed shown = Hidden.shown",
+                    "unfoldable sealed count",
+                    "use two = rattlex_core.Other.two",
+                    "use zero = native.Nat.ℕ native.Nat.zero",
+                ]
+            },
         )
-        errs = verify_declaration_counts(lock, tampered_log)
-        self.assertTrue(any("TOTAL ADMITTED DECLARATION COUNT MISMATCH" in e for e in errs))
-        self.assertTrue(any("DECLARATION COUNT CHANGED in SegmentAddr.antt" in e for e in errs))
+
+    def test_public_surface_lock_rejects_added_removed_and_changed_names(self) -> None:
+        lock = LockFile("both", "nat", "none", [], public_surface=read_surface(demo_interface()).names)
+        self.assertEqual(verify_public_surface(lock, read_surface(demo_interface())), [])
+
+        def errors(change) -> list[str]:
+            interface = demo_interface()
+            change(interface)
+            return verify_public_surface(lock, read_surface(interface))
+
+        added = "UNLISTED PUBLIC NAME in rattlex_core.Demo: "
+        removed = "LOCKED PUBLIC NAME REMOVED OR CHANGED in rattlex_core.Demo: "
+        by_name = {row["name"]: at for at, row in enumerate(demo_interface()["globals"])}
+
+        def export(name: str, **marks: object):
+            def change(interface: dict) -> None:
+                next(e for e in interface["exports"] if e["global"] == by_name[name]).update(marks)
+
+            return change
+
+        def field(name: str, **marks: object):
+            return lambda interface: interface["globals"][by_name[name]]["kind"].update(marks)
+
+        cases = {
+            "private made public": (export("secret", pub=True), [added + "`def secret`"]),
+            "public made private": (export("helper", pub=False), [removed + "`def helper`"]),
+            "field made public": (field("Layout.inner", pub=True), [added + "`field Layout.inner`"]),
+            "field opened": (
+                field("Layout.size", opened=True),
+                [added + "`field Layout.size opened`", removed + "`field Layout.size`"],
+            ),
+            "can be unfolded": (
+                export("Visible.lemma", unfoldable=True),
+                [added + "`unfoldable sealed Visible.lemma`", removed + "`sealed Visible.lemma`"],
+            ),
+            "other precedence": (
+                export("◌⊕◌", fixity=["left", 70]),
+                [added + "`def ◌⊕◌ (infix left 70)`", removed + "`def ◌⊕◌ (infix left 65)`"],
+            ),
+            "re-export": (
+                lambda interface: interface["uses"][0].update(pub=True),
+                [added + "`use refl = std.Path.refl`"],
+            ),
+            "re-exported module": (
+                lambda interface: interface["modules"].append(["Path", "std.Path", True]),
+                [added + "`module Path = std.Path`"],
+            ),
+            "the same name twice": (
+                lambda interface: interface["exports"].append(interface["exports"][0]),
+                [added + "`def helper`"],
+            ),
+        }
+        for label, (change, expected) in cases.items():
+            with self.subTest(label):
+                self.assertEqual(errors(change), expected)
+
+        with self.subTest("new module"):
+            errs = verify_public_surface(lock, read_surface(demo_interface(), demo_interface("Demo.Hidden")))
+            self.assertEqual(len(errs), 12)
+            self.assertTrue(all("UNLISTED PUBLIC NAME in rattlex_core.Demo.Hidden" in e for e in errs), errs)
+
+        # A lock without the sections is an error, not a reason to skip the check
+        lock.public_surface = {}
+        self.assertEqual(len(verify_public_surface(lock, read_surface(demo_interface()))), 1)
+
+    def test_every_public_name_needs_a_locked_meaning(self) -> None:
+        surface = read_surface(demo_interface())
+        lemma = TheoremEntry("rattlex_core.Demo.Visible.lemma", "substantive", "", "")
+        lock = LockFile("both", "nat", "none", [lemma])
+        printed = {
+            "Demo.helper": '"rattlex_core.Demo.helper" = λ x. x',
+            "Demo.◌⊕◌": '"rattlex_core.Demo.◌⊕◌" = λ x y. x',
+            "Demo.count": 'sealed "rattlex_core.Demo.count" : Sub ℕ [Υ "s" ↦ "u"]',
+            "Demo.Hidden.shown": 'sealed "rattlex_core.Demo.Hidden.shown" : Sub ℕ [Υ "s" ↦ "u"]',
+            "Demo.Layout": 'record "rattlex_core.Demo.Layout" : Type 0 where',
+            "Demo.Result": 'data "rattlex_core.Demo.Result" (A : Type 0) : Type 0 where',
+            "Other.two": '"rattlex_core.Other.two" = \\nat 2',
+        }
+        self.assertEqual(verify_public_meanings(lock, surface, "\n".join(printed.values())), [])
+        for name in printed:
+            with self.subTest(name):
+                rest = [line for other, line in printed.items() if other != name]
+                # Neither a mention, nor its type alone, says what a name stands for
+                rest += [f'"rattlex_core.{name}" : ℕ', f'"x" : ℕ → data "rattlex_core.{name}"']
+                errs = verify_public_meanings(lock, surface, "\n".join(rest))
+                self.assertEqual(len(errs), 1, errs)
+                self.assertIn("PUBLIC NAME WITH NO LOCKED MEANING", errs[0])
+                self.assertIn(surface.items[f"rattlex_core.{name}"], errs[0])
+        # A lock holds only the type of what it lists. That will do for a theorem, but not for a value
+        # that other modules can unfold.
+        lock.entries = [TheoremEntry(item, "substantive", "", "") for item in surface.items]
+        errs = verify_public_meanings(lock, surface, "")
+        self.assertEqual(len(errs), 3, errs)
+        for name in ("def helper", "def ◌⊕◌", "unfoldable sealed count"):
+            self.assertTrue(any(f"`{name}" in e and "Lock a theorem whose statement uses it" in e for e in errs), errs)
+        lock.entries = []
+        errs = verify_public_meanings(lock, surface, "\n".join(printed.values()))
+        self.assertEqual(len(errs), 1)
+        self.assertIn("If it is a theorem, lock it", errs[0])
+
+    def test_public_surface_fails_closed(self) -> None:
+        def broken(change) -> dict:
+            interface = demo_interface()
+            change(interface)
+            return interface
+
+        ruleset = broken(lambda it: it["globals"][0].update(kernel={"set": True}))
+        no_mark = broken(lambda it: it["exports"][0].pop("pub"))
+        for label, interface in {"ruleset": ruleset, "export without a mark": no_mark}.items():
+            with self.subTest(label), self.assertRaises((ValueError, LookupError)):
+                read_surface(interface)
+
+        with tempfile.TemporaryDirectory() as td:
+            cache = Path(td)
+            with self.assertRaisesRegex(ValueError, "no checked file"):
+                read_public_surface(cache)
+            text = checked_file(demo_interface())
+            (cache / "a.oantt").write_text(text, encoding="utf-8")
+            (cache / "b.oantt").write_text(text, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "two checked files"):
+                read_public_surface(cache)
+            for key in ("module", "library", "interface"):
+                line = next(it for it in text.splitlines(True) if it.startswith(f"--@ {key} "))
+                (cache / "b.oantt").write_text(text.replace(line, ""), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, f"no {key} line"):
+                    read_public_surface(cache)
+                (cache / "b.oantt").write_text(line + text, encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, f"two {key} lines"):
+                    read_public_surface(cache)
+
+    def test_public_surface_sections_round_trip(self) -> None:
+        name = "rattlex_core.SegmentAddr.distinct_slots_disjoint"
+        parsed = parse_antt_core_stdout(make_stdout("/tmp/c", ORIG_STMT), [name], "both")
+        lock = LockFile("both", "nat", "none", [TheoremEntry(name, "substantive", "", "")])
+        lock.public_surface = {"rattlex_core.A": ["def x", "def x"], "rattlex_core.A.B": ["use y = std.y"]}
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "THEOREM_SIGNATURES.lock"
+            text = format_lock_file(lock, parsed)
+            path.write_text(text, encoding="utf-8")
+            loaded = parse_lock_file(path)
+            self.assertEqual(loaded.public_surface, lock.public_surface)
+            self.assertEqual(verify_entries(loaded, parsed), [])
+            for bad in ("[public_surface rattlex_core.C]\ndef y\n", "[public_surface rattlex_core.A]\n| def y\n"):
+                path.write_text(text + bad, encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    parse_lock_file(path)
 
     def test_live_repo_has_zero_unlisted_public_theorems(self) -> None:
         repo_root = Path(__file__).resolve().parents[1]
@@ -229,8 +463,7 @@ class TestTheoremSignatureLock(unittest.TestCase):
         self.assertEqual(parse_errs, [])
         self.assertEqual(discovered, {e.name for e in lock.entries})
         self.assertEqual(verify_no_unlisted_public_theorems(lock, src_dir), [])
-        self.assertEqual(lock.total_admitted_declarations, 103)
-        self.assertEqual(sum(lock.module_declarations.values()), 103)
+        self.assertTrue(lock.public_surface)
 
 
 if __name__ == "__main__":

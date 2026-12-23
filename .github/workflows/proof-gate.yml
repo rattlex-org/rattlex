@@ -34,7 +34,7 @@ jobs:
         run: |
           python3 -I scripts/run_unittest_guarded.py \
             --root-dir scripts \
-            --min-tests 25 \
+            --min-tests 31 \
             test_check_assumptions.py \
             test_check_theorem_signatures.py
 
@@ -139,6 +139,7 @@ jobs:
 
       - name: Check verified_libs/rattlex_core, dual-kernel recheck, and Theorem Signature Lock
         run: |
+          set -o pipefail  # so that `| tee` below doesn't hide a failure of `antt check`
           chmod +x ./antt/target/debug/antt ./antt/target/debug/antt-core
           CACHE_DIR="$(mktemp -d)"
           CHECK_LOG="$(mktemp)"
@@ -147,13 +148,19 @@ jobs:
           echo "=== Step A: antt check verified_libs/rattlex_core/src ==="
           (cd verified_libs/rattlex_core && ../../antt/target/debug/antt check src 2>&1 | tee "${CHECK_LOG}")
 
-          echo "=== Step B: Dual-kernel antt-core recheck + Anti-Hollowing, Unlisted-Theorem & Declaration-Count Lock ==="
+          echo "=== Step B: Dual-kernel antt-core recheck + Anti-Hollowing, Unlisted-Theorem & Public-Surface Lock ==="
           python3 -I scripts/check_theorem_signatures.py \
             --antt-core ./antt/target/debug/antt-core \
             --cache-dir "${CACHE_DIR}" \
             --src-dir verified_libs/rattlex_core/src \
             --antt-check-log "${CHECK_LOG}" \
             --lock THEOREM_SIGNATURES.lock
+
+          echo "=== Step C: Attacks on the public surface, compiled with the real antt ==="
+          python3 -I scripts/run_unittest_guarded.py \
+            --root-dir scripts \
+            --min-tests 6 \
+            gate2_end_to_end.py
 
   gate-3-differential-fuzzing:
     name: "Gate 3: Real-Kernel Differential & >128 GiB VMA Stress"

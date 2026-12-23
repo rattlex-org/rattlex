@@ -19,6 +19,8 @@ Changes touching any file listed in [`.github/CODEOWNERS`](./.github/CODEOWNERS)
 - Updating `SPEC_LOCK.sha256`, `scripts/check_assumptions.py`, or `.github/workflows/proof-gate.yml`;
 - Changing AI agent instructions (`AGENTS.md`, `CLAUDE.md`, `skills/`), CI/governance scripts (`.github/`, `scripts/`, `**/verify_task.sh`), Gate-3 test suites, hardware/OS models (`models/`), proof-checker kernels/crates/stdlib (`antt/{kernels,crates,lib}/`), compiler/bootstrap TCB (`rattle/{compiler,logic,bootstrap,reference,bazel}/`, `rattle/bootstrap.sh`, `x86-model/`), or frozen theorem signatures (`THEOREM_SIGNATURES.lock`).
 
+**New theorems need no RFC.** A PR that only adds entries to `THEOREM_SIGNATURES.lock` needs a maintainer's review of the new statements, and nothing before that. You update the lock yourself, as [`docs/DEVELOPING.md`](./docs/DEVELOPING.md#6-adding-a-theorem-or-a-public-definition) describes. Changing or removing an entry still needs an RFC.
+
 ### Track 2 — Implementations, Proofs & Tests *(Zero-Human Merge Queue)*
 Any PR targeting a blueprint node in [`BLUEPRINT.md`](./BLUEPRINT.md) or [`tasks/`](./tasks/) that **does not touch Track-1 protected files** requires **zero manual Code Owner approval**. Once DCO and all 3 automated CI gates pass, GitHub's **Merge Queue** merges it automatically (see live sample [PR #1](https://github.com/rattlex-org/rattlex/pull/1)):
 
