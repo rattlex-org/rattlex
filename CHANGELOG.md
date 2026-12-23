@@ -8,6 +8,13 @@ All notable changes to **RattleX** (forked from `anthropics/rattle` at commit `3
 
 Addresses every gate, TCB-protection, spec-conformance, and scope-honesty finding surfaced by an independent external audit of `v0.1-alpha` + PRs `#15`–`#16`:
 
+### Pending Goals, and No More Unchecked Proofs (2026-12-23)
+- **A goal can be locked before it is proved**: `Goal.antt` in a task's `goal/` folder says what to prove, `GOALS.lock` locks its meaning, and a contributor writes only `Proof.antt`. The first goal is `ptr_to_slot` (`P1-01c`). See [RFC-0003](./rfcs/0003-pending-goals.md).
+- **Proofs that no gate checks are refused**: an `.antt` or `.rt` file outside the checked places used to pass all gates, whatever it said, and four task cards asked for one. No locked theorem was affected.
+- **One command checks all proofs**: `scripts/check_proofs.py`, for CI, task scripts and contributors. It fails if `antt` isn't built. The scripts of `P1-01b`, `P1-01c`, `P1-02a` and `P1-03a` could pass without a check of the proofs, and that of `P1-02b` with an empty folder.
+- **Arithmetic in a `.spec` doesn't wrap**: RFC-0003 now says so. Read otherwise, the specs of `P1-01c` and `P1-02a` accept sizes that overflow to 0. The models never did.
+- **Task cards**: they name the files that exist, and say when a contributor updates the lock files.
+
 ### Segment Layout Matches Its Spec (2026-12-23)
 - **`SegmentLayout` (`P1-01c`) now states all of `valid_segment`**: a power-of-two block size and an aligned base were missing, and the segment could end at `2^64` itself. See [RFC-0002](./rfcs/0002-segment-layout.md).
 - **`slot_ptr_aligned` is new, and `slot_ptr_no_overflow` now gives `< 2^64`**: `rattlex_core` has 40 substantive theorems.

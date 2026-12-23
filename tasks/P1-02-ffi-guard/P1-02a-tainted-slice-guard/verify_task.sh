@@ -40,4 +40,6 @@ for thm in validate_slice_ok_sound validate_slice_err_null validate_slice_err_mi
   fi
 done
 
+python3 -I "${REPO_ROOT}/scripts/check_proofs.py"
+
 echo "=== [P1-02a] PASS ==="

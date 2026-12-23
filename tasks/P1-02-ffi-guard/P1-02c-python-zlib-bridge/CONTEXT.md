@@ -21,8 +21,7 @@
 
 - **允许创建/修改**：
   - `prototypes/ffi_guard_python_demo/rattlex_bridge.py`（未验证 C RLE 原型；真实 `.rt` `rattle/examples/zlib` 绑定待编译器自举后再入 `verified_libs/zlib/`）
-  - `prototypes/ffi_guard_python_demo/test_adversarial_ffi.py`
-- **严禁触碰**：所有 `.spec`、`SPEC_LOCK.sha256`、`TRUST_LEDGER.md`、`scripts/check_assumptions.py`
+- **不要改**：`.spec`、`TRUST_LEDGER.md`、`scripts/`、`.github/` 和两个锁文件。对抗测试 `prototypes/ffi_guard_python_demo/test_adversarial_ffi.py` 已上锁，要改它须由维护者审阅并更新 `SPEC_LOCK.sha256`
 
 ---
 

@@ -26,8 +26,8 @@ python3 scripts/check_assumptions.py \
   --strict-tier2
 
 # Run the unit tests of the gate scripts
-python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 41 \
-  test_check_assumptions.py test_check_theorem_signatures.py test_run_unittest_guarded.py
+python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 46 \
+  test_check_assumptions.py test_check_proofs.py test_check_theorem_signatures.py test_run_unittest_guarded.py
 ```
 - **If it flags a word in a comment**: a comment that also holds a quotation mark, or the start or end of a block comment, counts as code. Reword it.
 - **If you change a locked file**, such as anything in `scripts/`, `skills/` or `.github/`, or `GOVERNANCE.md`, that is a Track-1 change. Update the lock with `python3 scripts/check_assumptions.py --update-spec-lock SPEC_LOCK.sha256 --root .`
@@ -37,24 +37,15 @@ Build `antt` and `antt-core` once (takes ~1–3 min depending on CPU; incrementa
 ```bash
 cargo build --manifest-path antt/Cargo.toml --bin antt --bin antt-core
 
-# Type-check all modules in verified_libs/rattlex_core/ into an isolated cache dir
-CACHE_DIR="$(mktemp -d)"
-export ANTT_CACHE_DIR="${CACHE_DIR}"
-(cd verified_libs/rattlex_core && ../../antt/target/debug/antt check src)
-
-# Dual-kernel recheck (judge + Aeneas-verified proved) AND verify every theorem signature
-# + referenced definition against frozen THEOREM_SIGNATURES.lock (blocks theorem hollowing!)
-python3 scripts/check_theorem_signatures.py \
-  --antt-core ./antt/target/debug/antt-core \
-  --cache-dir "${CACHE_DIR}" \
-  --src-dir verified_libs/rattlex_core/src \
-  --lock THEOREM_SIGNATURES.lock
+# Then, in about 4 s: check rattlex_core and the pending goals with antt and both kernels (judge and the
+# Aeneas-verified proved), and hold every theorem and definition to THEOREM_SIGNATURES.lock and GOALS.lock
+python3 -I scripts/check_proofs.py
 ```
 > **Public surface lock**: the lock also lists every public name of `rattlex_core`, as `antt` itself reports them, and Gate 2 fails if one is added, removed or changed. Each name also needs a locked meaning: it is a locked theorem, or a locked theorem's statement uses it. Comments, proofs, private lemmas and the order of declarations are free to change. To add something public, see [section 6](#6-adding-a-theorem-or-a-public-definition).
 
-After a change to the check itself, also run its tests against the real `antt` (about 40 s):
+After a change to the check itself, also run its tests against the real `antt` (about 50 s):
 ```bash
-python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 6 gate2_end_to_end.py
+python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 10 gate2_end_to_end.py
 ```
 
 > **Exact-hash CI note**: `.github/workflows/proof-gate.yml` runs `antt-core --kernel both` against `THEOREM_SIGNATURES.lock` (itself SHA-256 locked in `SPEC_LOCK.sha256`), rejecting any custom axiom, `?hole`, weakened theorem statement, or mutated referenced definition. When `antt/` files change, Gate 2 also runs AnTT's Rust unit test suite (`cargo test`).
@@ -85,7 +76,7 @@ Want to verify that Gate 2 truly catches both broken proofs AND hollowed-out the
 1. Open [`verified_libs/rattlex_core/src/SegmentAddr.antt`](../verified_libs/rattlex_core/src/SegmentAddr.antt).
 2. Temporarily replace `distinct_slots_disjoint`'s conclusion with a trivial tautology (`s.base_addr ≡ s.base_addr` with body `refl`), OR introduce a `?todo` hole.
 3. Run Gate 1 (`check_assumptions.py`) — any `?todo` hole fails immediately in ~50 ms.
-4. Run Gate 2 (`(cd verified_libs/rattlex_core && ../../antt/target/debug/antt check src)` followed by `python3 scripts/check_theorem_signatures.py --cache-dir "${CACHE_DIR}"`) — even though the hollowed tautology typechecks in AnTT, the signature lock rejects it with a unified diff against `THEOREM_SIGNATURES.lock`!
+4. Run Gate 2 (`python3 -I scripts/check_proofs.py`) — even though the hollowed tautology typechecks in AnTT, the signature lock rejects it with a unified diff against `THEOREM_SIGNATURES.lock`!
 5. Run `git checkout -- verified_libs/rattlex_core/src/SegmentAddr.antt` and confirm both gates return green.
 
 ---
@@ -143,7 +134,11 @@ A public definition needs a theorem because the lock covers a definition only th
    pub bf16_fits_in_fp32 : total_bits BF16 < total_bits FP32
    bf16_fits_in_fp32 = omega
    ```
-2. Run the commands of [Gate 2](#gate-2--dual-kernel-antt-verification--frozen-theorem-signature-lock-judge--aeneas-proved) up to and including `antt check src`, with a new `CACHE_DIR`. `antt` must accept everything.
+2. Have `antt` check the library into a new cache. It must accept everything.
+   ```bash
+   CACHE_DIR="$(mktemp -d)"
+   (cd verified_libs/rattlex_core && ANTT_CACHE_DIR="${CACHE_DIR}" ../../antt/target/debug/antt check src)
+   ```
 3. Lock the theorem by its whole name, then refresh the hash of the lock. Repeat `--add` for each new theorem.
    ```bash
    python3 scripts/check_theorem_signatures.py --cache-dir "${CACHE_DIR}" --update \
@@ -160,3 +155,26 @@ The kernels have checked the proof, so you don't need to read it. Read the diff 
 
 - Except for `substantive_count`, it should only add lines. A removed line means that a locked entry changed, which needs an RFC.
 - Read each new statement in full. Does it say something useful? Can its hypotheses hold at the same time? A theorem such as `f ≡ f` locks what `f` is, but proves nothing about it.
+
+---
+
+## 7. Where Proofs Go, and How to Prove a Pending Goal
+
+Gate 1 refuses a committed `.antt`, `.rt`, `.lean` or `.rattle` file in any other place than these, because no gate would check it there:
+
+| Place | Who checks it |
+| :--- | :--- |
+| `verified_libs/rattlex_core/src/` | Gate 2 |
+| `tasks/<node>/<task>/goal/src/Proof.antt` | Gate 2 |
+| `docs/audit_logs/evidence/` | Nobody after the merge: it holds the attachments of audit records, and proves nothing for RattleX |
+| `antt/`, `rattle/`, `x86-model/` | Upstream's own tests, of which CI runs only those of `antt/` |
+
+No gate builds RattleX's own `.rt` code yet, so it can't be committed until one does.
+
+A **pending goal** is a statement that is locked before anyone has proved it. To prove one:
+
+1. Pick a task that has a `goal/` folder, and read its `CONTEXT.md`. The first is [`P1-01c`](../tasks/P1-01-arena-heap/P1-01c-segment-addr/CONTEXT.md).
+2. Write `answer : Goal` in `goal/src/Proof.antt`. Change no other file, and no lock.
+3. Run the task's `verify_task.sh`. It fails until `answer` is proved. CI is happy with less: it accepts a goal that is still open, but no broken proof, hole or axiom. So you can send finished lemmas first.
+
+Maintainers set goals and move finished proofs into `rattlex_core`. [RFC-0003](../rfcs/0003-pending-goals.md) says how, and also how to read the arithmetic in a `.spec`.

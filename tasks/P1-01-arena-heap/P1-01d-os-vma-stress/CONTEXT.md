@@ -21,8 +21,7 @@
 
 - **允许创建/修改**：
   - `runtime/arena_heap/os_pool.*`（参考 `mimalloc` / `snmalloc` MIT 算法，通过 `TargetMachine::OsCapabilityModel` 批量申请 32/64 MiB 对齐段）
-  - `runtime/arena_heap/bench/vma_128gib_stress.*`（统计 `/proc/self/maps` 行数并验证峰值 VMA < 4,096）
-- **严禁触碰**：所有 `.spec`、`SPEC_LOCK.sha256`、`TRUST_LEDGER.md`、`scripts/check_assumptions.py`
+- **不要改**：`.spec`、`TRUST_LEDGER.md`、`scripts/`、`.github/` 和两个锁文件。压测 `runtime/arena_heap/bench/vma_128gib_stress.c`（统计 `/proc/self/maps` 行数并验证峰值 VMA < 4,096）已上锁，要改它须由维护者审阅并更新 `SPEC_LOCK.sha256`
 
 ---
 

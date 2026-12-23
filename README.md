@@ -59,12 +59,9 @@ python3 -I scripts/check_assumptions.py --ledger TRUST_LEDGER.md --spec-lock SPE
 python3 -I scripts/run_c_suites.py
 python3 -I scripts/run_unittest_guarded.py --root-dir prototypes/ffi_guard_python_demo --min-tests 6 test_adversarial_ffi.py
 
-# 3. Gate 2 (Linux or macOS + Rust/Cargo): check verified_libs/rattlex_core/ + dual-kernel Theorem Signature & unlisted-theorem Lock
+# 3. Gate 2 (Linux or macOS + Rust/Cargo): check all AnTT proofs with both kernels, against the locked theorems and pending goals
 cargo build --manifest-path antt/Cargo.toml --bin antt --bin antt-core
-CACHE_DIR="$(mktemp -d)"
-export ANTT_CACHE_DIR="${CACHE_DIR}"
-(cd verified_libs/rattlex_core && ../../antt/target/debug/antt check src)
-python3 -I scripts/check_theorem_signatures.py --cache-dir "${CACHE_DIR}" --src-dir verified_libs/rattlex_core/src --lock THEOREM_SIGNATURES.lock
+python3 -I scripts/check_proofs.py
 ```
 
 In CI ([`proof-gate.yml`](./.github/workflows/proof-gate.yml)), Gate 2 checks every theorem through **both** AnTT kernels (`antt-core --kernel both --allow-native-ext nat`: fast `judge` + Aeneas-verified `proved` kernel) AND locks every theorem statement plus its transitively referenced definitions against [`THEOREM_SIGNATURES.lock`](./THEOREM_SIGNATURES.lock) (blocking silent theorem hollowing) in ~21 seconds using exact-hash cached binaries. When `antt/` is modified, Gate 2 also runs AnTT's Rust deserialization & kernel test suites (`cargo test`).
@@ -82,7 +79,7 @@ We keep our verified claims 100% honest and machine-checkable:
 
 | Pillar | Governance / AnTT Proof (Gate 1–2) | Real-Kernel / Hardware Suite (Gate 3) | `.rt` Machine-Code `verdict` |
 | :--- | :---: | :---: | :---: |
-| **Frozen Spec & Signature Lock** (`SPEC_LOCK.sha256`, `THEOREM_SIGNATURES.lock`, Default-Deny `CODEOWNERS`) | 🟢 72 locked files + Default-Deny + every public name locked with its meaning (`163`) | 🟢 55/55 guarded scanner, symlink `.cargo`, RCE & anti-hollowing tests | — |
+| **Frozen Spec & Signature Lock** (`SPEC_LOCK.sha256`, `THEOREM_SIGNATURES.lock`, Default-Deny `CODEOWNERS`) | 🟢 78 locked files + Default-Deny + every public name locked with its meaning (`163`) | 🟢 64/64 guarded scanner, symlink `.cargo`, RCE & anti-hollowing tests | — |
 | **Dual-Kernel AnTT Checking** (`judge` + Aeneas `proved`) | 🟢 **40 substantive theorems** + 2 boundary stubs (0 axioms; Tier 0.5 models) | 🟢 Exact-hash CI cache + `cargo test` on `antt/` diffs (incl. `books.rs`/`rows.rs` fixes) | 🔵 Independent 3rd checker (`P4-01`) |
 | **Compiler Bootstrap & Proofs** (`rattle/`, `a88499978`) | 🟢 Cold (`6d4bbcbae`) + Incremental (`a88499978`) `Stage 4 === Stage 5` ([audit log](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md)) | 🟢 `//tests/programs/cat` + `6/6` `library/heap` tests + 17-case real `.rt` VMA probe | 🟢 **307/307** `//compiler:proved` tests + 20/20 `//compiler:verdicts` PASS (`51m 17s`, `18.67 GiB`). The compiler's own verdict is conditional: it covers its MIR, not its executable, and [assumes 141 axioms](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md#what-these-results-cover) about AnTT |
 | **>128 GiB Arena Heap** (`Bitmap64`, `SegmentAddr`, `vma_128gib_stress`) | 🟢 15 theorems (`P1-01b/c`, Tier 0.5) | 🟢 Real `.rt` `library/heap` VMA probe (one mapping per alternating `>= 1.50 MiB` block, so allocation [can fail after ~65,520 blocks](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md#whether-an-allocation-fails-varies-from-run-to-run-added-2026-12-23) at `max_map_count=65,530`) + C `test_bitmap64.c` | 🔵 Scoped after `SliceGuard.rt` (Issue `#3`) |

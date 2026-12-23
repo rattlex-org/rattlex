@@ -23,9 +23,6 @@ if [ "${CTX_LINES}" -gt 1500 ]; then
 fi
 
 echo "=== [P1-02b] Step 3: Guarded export compiler pass check ==="
-if [ ! -d "${REPO_ROOT}/rattle/compiler/backend/abi/ffi_guard" ]; then
-  echo "[FAIL] P1-02b not yet implemented: rattle/compiler/backend/abi/ffi_guard/ missing (blocked on Issue #2 bootstrap)." >&2
-  exit 1
-fi
-
-echo "=== [P1-02b] PASS ==="
+# Whoever implements this task replaces these lines with a check of the compiler pass itself
+echo "[FAIL] P1-02b not yet implemented, and nothing here can check it yet." >&2
+exit 1

@@ -21,8 +21,7 @@
 
 - **允许创建/修改**：
   - `runtime/numa_hint/apply_hint.*`
-  - `models/diff_fuzz/test_numa_kernel_diff.*`
-- **严禁触碰**：所有 `.spec`、`SPEC_LOCK.sha256`、`TRUST_LEDGER.md`、`scripts/check_assumptions.py`
+- **不要改**：`.spec`、`TRUST_LEDGER.md`、`scripts/`、`.github/` 和两个锁文件。差分测试 `models/diff_fuzz/test_numa_kernel_diff.c` 已上锁，要改它须由维护者审阅并更新 `SPEC_LOCK.sha256`
 
 ---
 

@@ -18,8 +18,8 @@
 
 ## 2. 允许修改与禁止触碰的路径
 
-- **允许创建/修改**：`models/linux_syscalls/numa/mbind_model.antt`（**注意**：由于涉及 `models/`，本任务合并走 Track-1 RFC 审查）
-- **严禁触碰**：`SPEC.spec`、`NorthStar.spec`、`SPEC_LOCK.sha256`、`scripts/check_assumptions.py`
+- **允许修改**：`verified_libs/rattlex_core/src/NumaModel.antt`
+- **不要改**：`.spec`、`TRUST_LEDGER.md`、`scripts/` 和 `.github/`。只有新增公开定理时才更新两个锁文件，步骤见 [`docs/DEVELOPING.md` 第 6 节](../../../docs/DEVELOPING.md#6-adding-a-theorem-or-a-public-definition)
 
 ---
 

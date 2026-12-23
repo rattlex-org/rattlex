@@ -1,0 +1,30 @@
+-- Copyright 2026 The RattleX Contributors
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+-- P1-01c: what is left to prove. This file is locked, so only an RFC changes it.
+-- The answer goes in Proof.antt. RFC-0002 explains the goal, and RFC-0003 how it is checked.
+
+from Prim.Native.Nat use ℕ, ◌<◌
+from rattlex_core.SegmentAddr use SegmentLayout, slot_ptr
+from std.Logic use ◌≢◌
+from std.Option use Option, none, some
+from std.Path use ◌≡◌
+
+-- `ptr_to_slot` of SPEC.spec, which looks up the slot at an address, and a proof of each of its two cases.
+-- Any function will do: these two proofs leave no choice in its results.
+abbrev pub Goal : Type 0
+Goal =
+    (ptr_to_slot : SegmentLayout → ℕ → Option ℕ)
+    -- A slot that it finds is valid, and stands at this address.
+    × ((s : SegmentLayout) (ptr idx : ℕ)
+        → ptr_to_slot s ptr ≡ some idx
+        → (idx < 64) × (slot_ptr s idx ≡ ptr))
+    -- If it finds none, then no slot stands at this address.
+    × ((s : SegmentLayout) (ptr : ℕ)
+        → ptr_to_slot s ptr ≡ none
+        → (k : ℕ) → k < 64
+        → slot_ptr s k ≢ ptr)
+
+-- Only for the gate: `antt-core` prints all of `Goal` where a statement mentions it, and GOALS.lock locks that.
+locked : Goal → Goal
+locked goal = goal

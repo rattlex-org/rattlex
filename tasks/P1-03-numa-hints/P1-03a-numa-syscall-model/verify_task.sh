@@ -34,18 +34,6 @@ for thm in invalid_range_rejected u64_limit_range_rejected zero_mask_rejected va
     exit 1
   fi
 done
-if [ -x "${REPO_ROOT}/antt/target/debug/antt" ] && [ -x "${REPO_ROOT}/antt/target/debug/antt-core" ]; then
-  CACHE_DIR="$(mktemp -d)"
-  trap 'rm -rf "${CACHE_DIR}"' EXIT
-  export ANTT_CACHE_DIR="${CACHE_DIR}"
-  (cd "${REPO_ROOT}/verified_libs/rattlex_core" && ../../antt/target/debug/antt check src)
-  python3 -I "${REPO_ROOT}/scripts/check_theorem_signatures.py" \
-    --antt-core "${REPO_ROOT}/antt/target/debug/antt-core" \
-    --cache-dir "${CACHE_DIR}" \
-    --src-dir "${REPO_ROOT}/verified_libs/rattlex_core/src" \
-    --lock "${REPO_ROOT}/THEOREM_SIGNATURES.lock"
-else
-  echo "  [INFO] Local antt binaries not built; verified locked theorem entries (full dual-kernel recheck runs in Gate 2 CI)."
-fi
+python3 -I "${REPO_ROOT}/scripts/check_proofs.py"
 
 echo "=== [P1-03a] PASS ==="
