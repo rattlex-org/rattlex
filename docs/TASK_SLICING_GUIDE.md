@@ -8,7 +8,7 @@
 
 为防止社区写出“与主线拼不起来”的孤岛代码，RattleX 借鉴 Lean Blueprint（PFR / FLT）与 seL4 精化链，实行**自顶向下归约**：
 
-1. **先写终点，再证组合**：每个大目标 $G$（如 `P1-01` Arena 堆或 `NS-1` `safetensors` 加载器）必须先有一份几十行的顶层归约契约 `NorthStar.spec` / `NorthStar.antt`：
+1. **先写终点，再证组合**：每个大目标 $G$（如 `P1-01` Arena 堆或 `NS-1` `safetensors` 加载器）必须先有一份几十行的顶层归约契约 `NorthStar.spec`：
    $$L_1 \land L_2 \land \dots \land L_k \implies G$$
    核心架构师优先完成这层顶层组合证明，将 $L_1, \dots, L_k$ 冻结为精确的叶子签名。
 2. **势函数严格下降（Well-Founded Descent）**：记通往 $G$ 的待证叶子数为势函数 $\Phi$。任意 Track-2 PR 合入后，必须满足：
@@ -49,6 +49,10 @@
 - `SPEC.spec`：冻结契约文件（登记在根目录 `SPEC_LOCK.sha256` 中，Track-2 PR 不可篡改）；
 - `CONTEXT.md`：一页纸任务说明（必看定义、已知引理、禁止触碰路径、可直接粘贴给 AI 的开局上下文）；
 - `verify_task.sh`：一键本地校验脚本（校验 `SPEC_LOCK.sha256`、运行 `check_assumptions.py`、执行本地单测/证明与耗时检查）。
+
+`SPEC.spec` 里的加、减、乘按整数计算，不回绕；`u64` 只限定变量的取值范围。
+
+要证明的任务还应带一个 `goal/` 目录，把目标写成上锁的 AnTT 类型，贡献者只写其中的 `Proof.antt`。门禁会拿它逐字核对证明，而 `.spec` 只给人看。做法见 [RFC-0003](../rfcs/0003-pending-goals.md)。
 
 ---
 

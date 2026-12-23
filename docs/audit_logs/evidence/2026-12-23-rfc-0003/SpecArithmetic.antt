@@ -1,0 +1,22 @@
+-- Copyright 2026 The RattleX Contributors
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+-- Evidence for RFC-0003: how to read the arithmetic of a `.spec`. It is no part of `rattlex_core`.
+-- Check it as RFC-0002, section 5, says for Rfc0002.antt.
+
+from Prim.Native.Nat use ◌%◌, ◌*◌, ◌<◌, ◌^◌
+from rattlex_core.SegmentAddr use SegmentLayout, U64_LIMIT
+from std.Path use refl, ◌≡◌
+
+-- If `64 * block_size` could wrap, a block of 2^58 bytes would make a segment of 0 bytes, which
+-- `valid_segment` of P1-01c would accept.
+wrapped_segment : (64 * 2 ^ 58) % U64_LIMIT ≡ 0
+wrapped_segment = refl
+
+-- Likewise 2^61 elements of 8 bytes would have a length of 0 in `valid_slice_desc` of P1-02a.
+wrapped_length : (2 ^ 61 * 8) % U64_LIMIT ≡ 0
+wrapped_length = refl
+
+-- The model computes with natural numbers, so it accepts no layout whose size would wrap.
+product_fits : (s : SegmentLayout) → 64 * s.block_size < U64_LIMIT
+product_fits s = omega (s.seg_eq, s.no_wrap)

@@ -16,10 +16,11 @@ Enforces core Phase 0 mechanical CI guardrails:
      CI hijack / Gate 2 forgery).
    - Committed files that hide code from this scan or change what a tool runs: symbolic links,
      compiled Python, build output, and settings of AI tools.
+   - Committed proofs and Rattle code where no gate checks them (RFC-0003).
    - Active temporary debt (`ASM-005`) when running in `--strict-tier2` mode.
 3. Cryptographic Spec Hash Lock (`--spec-lock SPEC_LOCK.sha256`):
    - Verifies every frozen `.spec`, `NorthStar.antt`, `verify_task.sh`, `CONTEXT.md`,
-     `antt-project.json`, ledger, governance file, AI instruction file, Gate 1–3 test, and
+     `antt-project.json`, pending goal (all of `goal/` but `Proof.antt`), ledger, governance file, AI instruction file, Gate 1–3 test, and
      everything in `.github/`, `scripts/` and `skills/` against its SHA-256 digest (blocks 1-byte
      silent spec/gate tampering).
    - Rejects missing locked files and untracked lockable files (without nested `SKIP_DIRS` blind spots).
@@ -117,6 +118,16 @@ UPSTREAM_ROOT_DIRS = {
     "x86-model",
 }
 
+# Proofs, and code that needs a proof. Upstream's own are for its own tests.
+PROOF_SUFFIXES = (".antt", ".lean", ".rattle", ".rt")
+# Where Gate 2 checks AnTT proofs. The records in `evidence/` aren't checked: each says how to do it.
+# A gate that checks proofs elsewhere, or that builds `.rt` code, adds its place here.
+PROOF_PLACES_RE = re.compile(
+    r"verified_libs/rattlex_core/src/.+\.antt"
+    r"|tasks/[^/]+/[^/]+/goal/src/(?:Goal|Lib|Proof)\.antt"
+    r"|docs/audit_logs/evidence/.+"
+)
+
 # Directories locked whole in SPEC_LOCK.sha256, so that a new file in one needs a Track-1 change too
 LOCKED_DIRS = {
     ".github",
@@ -128,6 +139,7 @@ LOCKED_DIRS = {
 CORE_LOCKED_FILES = (
     "GOVERNANCE.md",
     "GOVERNANCE.zh-CN.md",
+    "GOALS.lock",
     "LICENSE",
     "MAINTAINERS.md",
     "NORTH_STAR.md",
@@ -159,6 +171,7 @@ CORE_TCB_PREFIXES = (
     "SECURITY.md",
     "SPEC_LOCK.sha256",
     "THEOREM_SIGNATURES.lock",
+    "GOALS.lock",
     "LICENSE",
     "NOTICE",
     "runtime/LLVM-EXCEPTION.txt",
@@ -218,6 +231,11 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def is_goal_answer(parts: Tuple[str, ...]) -> bool:
+    """Whether this is `tasks/<node>/<task>/goal/src/Proof.antt`, the one file of a goal that a contributor writes."""
+    return len(parts) == 6 and parts[0] == "tasks" and parts[3:] == ("goal", "src", "Proof.antt")
+
+
 def is_lockable(parts: Tuple[str, ...]) -> bool:
     """Whether SPEC_LOCK governs the file with these path components, whatever it holds."""
     name = parts[-1]
@@ -230,6 +248,7 @@ def is_lockable(parts: Tuple[str, ...]) -> bool:
         or name.endswith(".spec")
         or name in ("NorthStar.antt", "verify_task.sh")
         or (parts[0] == "tasks" and name == "CONTEXT.md")
+        or (parts[0] == "tasks" and "goal" in parts[:-1] and not is_goal_answer(parts))
         or "/".join(parts) in CORE_LOCKED_FILES
     )
 
@@ -389,7 +408,8 @@ def list_committed_files(root: Path) -> List[Tuple[str, str]]:
 
 def check_committed_files(files: List[Tuple[str, str]]) -> List[Violation]:
     """
-    Reject committed files that this scan can't see through, or that change what a tool runs.
+    Reject committed files that this scan can't see through, that change what a tool runs, or that look
+    like a proof where no gate checks them.
 
     Only what is committed counts: a contributor's own `target/`, `__pycache__/` or `.claude/` is fine.
     """
@@ -404,6 +424,15 @@ def check_committed_files(files: List[Tuple[str, str]]) -> List[Violation]:
             code, why = "COMMITTED_BUILD_OUTPUT", "this directory is for build output, and no gate reads it"
         elif mode not in ("100644", "100755") and parts[0] not in UPSTREAM_ROOT_DIRS:
             code, why = "COMMITTED_LINK", "a symbolic link or submodule can hide code from this scan"
+        elif (
+            path.lower().endswith(PROOF_SUFFIXES)
+            and parts[0] not in UPSTREAM_ROOT_DIRS
+            and not PROOF_PLACES_RE.fullmatch(path)
+        ):
+            code, why = "UNCHECKED_PROOF", (
+                "no gate checks a proof or Rattle code here, so it would pass whatever it says. "
+                "docs/DEVELOPING.md, section 7, says where proofs go"
+            )
         else:
             continue
         violations.append(Violation(path, 0, code, f"This may not be committed: {why}."))
@@ -687,6 +716,8 @@ def normalize_repo_path(raw: str) -> str:
 
 def is_core_tcb_path(norm: str) -> bool:
     """Return True if a normalized path touches high-sensitivity Spec/TCB/CI/AI-instruction surfaces."""
+    if is_goal_answer(tuple(norm.split("/"))):
+        return False
     return (
         norm.endswith(".spec")
         or norm.endswith("/NorthStar.antt")

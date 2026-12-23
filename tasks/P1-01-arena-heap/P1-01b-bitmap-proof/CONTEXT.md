@@ -19,8 +19,8 @@
 
 ## 2. 允许修改与禁止触碰的路径
 
-- **允许创建/修改**：`runtime/arena_heap/proofs/bitmap64_proof.antt`
-- **严禁触碰**：所有 `.spec`、`SPEC_LOCK.sha256`、`TRUST_LEDGER.md`、`scripts/check_assumptions.py`
+- **允许修改**：`verified_libs/rattlex_core/src/Bitmap64.antt`（规格的 4 条定理已经证完，见 [上级 README](../README.md)）
+- **不要改**：`.spec`、`TRUST_LEDGER.md`、`scripts/` 和 `.github/`。只有新增公开定理时才更新两个锁文件，步骤见 [`docs/DEVELOPING.md` 第 6 节](../../../docs/DEVELOPING.md#6-adding-a-theorem-or-a-public-definition)
 
 ---
 
@@ -41,4 +41,4 @@
 
 ## 5. 可直接喂给 AI Agent 的开局提示词
 
-> 请阅读 `tasks/P1-01-arena-heap/P1-01b-bitmap-proof/SPEC.spec`、`CONTEXT.md` 和 `tasks/P1-01-arena-heap/P1-01a-bitmap-core/SPEC.spec`。请在 `runtime/arena_heap/proofs/bitmap64_proof.antt` 中严格证明 `SPEC.spec` 中的 4 条定理，不得修改任何 `.spec` 文件，不得使用 `sorry`/`admit` 或未登记公理。完成后运行 `./tasks/P1-01-arena-heap/P1-01b-bitmap-proof/verify_task.sh` 确保全绿。
+> 请阅读 `tasks/P1-01-arena-heap/P1-01b-bitmap-proof/SPEC.spec`、`CONTEXT.md` 和 `tasks/P1-01-arena-heap/P1-01a-bitmap-core/SPEC.spec`。`verified_libs/rattlex_core/src/Bitmap64.antt` 已经证明了 `SPEC.spec` 中的 4 条定理。请在其中完成我指定的改进，不得修改任何 `.spec` 文件，不得使用 `sorry`/`admit` 或未登记公理。完成后运行 `./tasks/P1-01-arena-heap/P1-01b-bitmap-proof/verify_task.sh` 确保全绿。

@@ -316,6 +316,7 @@ class TestCheckAssumptions(unittest.TestCase):
             "build/evil.rt": "COMMITTED_BUILD_OUTPUT",
             ".claude/settings.json": "COMMITTED_AGENT_SETTINGS",
             "runtime/.cursorrules": "COMMITTED_AGENT_SETTINGS",
+            "runtime/arena_heap/proofs/segment_addr_proof.antt": "UNCHECKED_PROOF",
         }
         for name in [*expected, "antt/bench/x.antt", "runtime/build/x.h", "odd name\n.md"]:
             path = self.root / name
@@ -332,6 +333,62 @@ class TestCheckAssumptions(unittest.TestCase):
         self.assertEqual(cli_main(scan), 1)
         git("rm", "--quiet", "--cached", "--", *expected)
         self.assertEqual(cli_main(scan), 0)
+
+    def test_proofs_that_no_gate_checks_are_rejected(self) -> None:
+        def rejected(paths: list[str]) -> list[str]:
+            violations = check_committed_files([("100644", path) for path in paths])
+            self.assertEqual({v.code for v in violations} - {"UNCHECKED_PROOF"}, set())
+            return [v.path for v in violations]
+
+        goal = "tasks/P1-01-arena-heap/P1-01c-segment-addr/goal/src/"
+        self.assertEqual(
+            rejected(
+                [
+                    "verified_libs/rattlex_core/src/Bitmap64.antt",
+                    "verified_libs/rattlex_core/src/Sub/Deep.antt",
+                    *(goal + name for name in ("Goal.antt", "Lib.antt", "Proof.antt")),
+                    "docs/audit_logs/evidence/2026-12-23-rfc-0002/Rfc0002.antt",
+                    "docs/audit_logs/evidence/2026-12-22-a88499978/06_heap_vma_probe.rt",
+                    "antt/lib/src/Bool.antt",
+                    "rattle/library/core/src/lib.rt",
+                    "x86-model/x86/X86.lean",
+                    "runtime/ffi_guard/slice_guard.h",
+                    "docs/proofs.antt.md",
+                ]
+            ),
+            [],
+        )
+        unchecked = [
+            "Top.antt",
+            "NorthStar.antt",
+            "docs/Notes.antt",
+            "docs/audit_logs/Notes.antt",
+            "models/linux_syscalls/numa/mbind_model.antt",
+            "models/Mbind.lean",
+            "runtime/ffi_guard/slice_guard.rt",
+            "runtime/ffi_guard/SLICE_GUARD.RT",
+            "runtime/ffi_guard/slice_guard.rattle",
+            "tasks/P1-01-arena-heap/P1-01c-segment-addr/Proof.antt",
+            goal + "Extra.antt",
+            goal + "Proof/Deep.antt",
+            "verified_libs/rattlex_core/Outside.antt",
+            "verified_libs/rattlex_core/src/Shout.ANTT",
+            "verified_libs/rattlex_core/src/code.rt",
+            "verified_libs/rattlex_core/src/Code.antt.rt",
+            "verified_libs/other/src/Lib.antt",
+            "old/verified_libs/rattlex_core/src/Lib.antt",
+        ]
+        self.assertEqual(rejected(unchecked), unchecked)
+
+    def test_only_the_answer_of_a_goal_is_unlocked(self) -> None:
+        goal = "tasks/P1-01-arena-heap/P1-01c-segment-addr/goal/"
+        for name in ("antt-project.json", "src/Lib.antt", "src/Goal.antt", "src/Extra.antt", "Proof.antt", "src/a/Proof.antt"):
+            with self.subTest(name):
+                self.assertTrue(is_lockable(tuple((goal + name).split("/"))))
+                self.assertTrue(is_core_tcb_path(goal + name))
+        self.assertFalse(is_lockable(tuple((goal + "src/Proof.antt").split("/"))))
+        self.assertFalse(is_core_tcb_path(goal + "src/Proof.antt"))
+        self.assertTrue(is_lockable(("GOALS.lock",)))
 
     def test_dotfile_normalization_preserves_dot_github(self) -> None:
         self.assertEqual(normalize_repo_path(".github/CODEOWNERS"), ".github/CODEOWNERS")

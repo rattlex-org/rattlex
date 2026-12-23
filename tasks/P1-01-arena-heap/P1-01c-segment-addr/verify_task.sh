@@ -23,7 +23,7 @@ if [ "${CTX_LINES}" -gt 1500 ]; then
   exit 1
 fi
 
-echo "=== [P1-01c] Step 3: Verify SegmentAddr AnTT model & locked theorems ==="
+echo "=== [P1-01c] Step 3: Verify SegmentAddr AnTT model, locked theorems & the proof of goal p1_01c ==="
 if [ ! -f "${MODEL_FILE}" ]; then
   echo "[FAIL] Missing required artifact: verified_libs/rattlex_core/src/SegmentAddr.antt" >&2
   exit 1
@@ -34,18 +34,6 @@ for thm in slot_ptr_in_bounds slot_ptr_no_overflow distinct_slots_disjoint slot_
     exit 1
   fi
 done
-if [ -x "${REPO_ROOT}/antt/target/debug/antt" ] && [ -x "${REPO_ROOT}/antt/target/debug/antt-core" ]; then
-  CACHE_DIR="$(mktemp -d)"
-  trap 'rm -rf "${CACHE_DIR}"' EXIT
-  export ANTT_CACHE_DIR="${CACHE_DIR}"
-  (cd "${REPO_ROOT}/verified_libs/rattlex_core" && ../../antt/target/debug/antt check src)
-  python3 -I "${REPO_ROOT}/scripts/check_theorem_signatures.py" \
-    --antt-core "${REPO_ROOT}/antt/target/debug/antt-core" \
-    --cache-dir "${CACHE_DIR}" \
-    --src-dir "${REPO_ROOT}/verified_libs/rattlex_core/src" \
-    --lock "${REPO_ROOT}/THEOREM_SIGNATURES.lock"
-else
-  echo "  [INFO] Local antt binaries not built; verified locked theorem entries (full dual-kernel recheck runs in Gate 2 CI)."
-fi
+python3 -I "${REPO_ROOT}/scripts/check_proofs.py" --require p1_01c
 
 echo "=== [P1-01c] PASS ==="

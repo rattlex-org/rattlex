@@ -19,8 +19,8 @@
 
 ## 2. 允许修改与禁止触碰的路径
 
-- **允许创建/修改**：`compiler/ffi_abi/guarded_export.*`、`compiler/ffi_abi/tests/*`
-- **严禁触碰**：所有 `.spec`、`SPEC_LOCK.sha256`、`TRUST_LEDGER.md`、`scripts/check_assumptions.py`
+- **暂不能开工**：实现要改上游的 `rattle/compiler/`，而 CI 还不会编译它。开工前先提 RFC，定下改哪些文件、怎样验收
+- **不要改**：`.spec`、`TRUST_LEDGER.md`、`scripts/`、`.github/` 和两个锁文件
 
 ---
 

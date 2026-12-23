@@ -1,0 +1,12 @@
+-- Copyright 2026 The RattleX Contributors
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+-- P1-01c: write the answer here. No other file has to change.
+-- ../../verify_task.sh checks it, and passes once `answer` is proved. You can also send lemmas before that.
+--
+-- It needs these lines, and imports from `native`, `std` and `rattlex_core.SegmentAddr`:
+--
+--   from p1_01c.Goal use Goal
+--
+--   answer : Goal
+--   answer = (ptr_to_slot, sound, complete)

@@ -19,10 +19,8 @@
 ## 2. 允许修改与禁止触碰的路径
 
 - **允许创建/修改**：
-  - `runtime/arena_heap/bitmap64.*`（核心实现文件，待 `P0-01` 上游合入后使用 RattleX 语法编写；在基线接入前可先提交参考原型与测试向量）
-  - `runtime/arena_heap/tests/test_bitmap64.*`（覆盖边界的单元测试）
-- **严禁触碰**：
-  - `SPEC.spec`、`NorthStar.spec`、`SPEC_LOCK.sha256`、`TRUST_LEDGER.md`、`scripts/check_assumptions.py`
+  - `runtime/arena_heap/bitmap64.h`（C 参考实现。目前没有门禁会编译 `.rt`，所以还不能提交 `.rt` 版本）
+- **不要改**：`.spec`、`TRUST_LEDGER.md`、`scripts/`、`.github/` 和两个锁文件。`runtime/arena_heap/tests/test_bitmap64.c` 已上锁，要改它须由维护者审阅并更新 `SPEC_LOCK.sha256`
 
 ---
 

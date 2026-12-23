@@ -1,0 +1,6 @@
+# RattleX pending goals (RFC-0003): the meaning of each `Goal` that is still to be proved
+# Protected by SPEC_LOCK.sha256. Each line is the SHA-256 of what `antt-core --show` prints for a goal,
+# with all definitions that it rests on, and then the name of its library.
+# A maintainer writes it with: python3 -I scripts/check_proofs.py --update-goals
+
+cc1d5a0dcd2ab94d00bd89290f0891348670e371800d937e6dbd9e1ebdc4459f  p1_01c

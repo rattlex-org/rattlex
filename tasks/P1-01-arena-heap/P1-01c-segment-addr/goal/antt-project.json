@@ -1,0 +1,11 @@
+{
+  "name": "p1_01c",
+  "mounts": {
+    "std": "../../../../antt/lib",
+    "native": "../../../../antt/lib/native",
+    "rattlex_core": "../../../../verified_libs/rattlex_core"
+  },
+  "native-extensions": [
+    "nat"
+  ]
+}
