@@ -8,6 +8,11 @@ All notable changes to **RattleX** (forked from `anthropics/rattle` at commit `3
 
 Addresses every gate, TCB-protection, spec-conformance, and scope-honesty finding surfaced by an independent external audit of `v0.1-alpha` + PRs `#15`–`#16`:
 
+### Corrections to the Public Record (2026-12-23)
+- **The compiler's own verdict is conditional, and now says so**: all 307 `//compiler:proved` tests pass, but the verdict of `//compiler/cli/rattle` covers its MIR, not its executable, and assumes 141 axioms about AnTT. This is upstream's design. `TRUST_LEDGER.md` now lists that interface in the TCB.
+- **`62.89 GiB` isn't a fixed limit of the upstream heap**: repeated runs show that under `max_map_count = 65,530` any alternating pattern of large blocks can fail after about 65,520 blocks, and that the result varies from run to run.
+- **Corrected capacities**: 209 GiB, 280 GiB, 1.12 TiB and 40 GiB are `204.7 GiB`, `273.4 GiB`, `1.07 TiB` and `39.06 GiB`. The [audit record](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md#6-corrections-2026-12-23) lists every change, with the new evidence.
+
 ### Public Surface Lock (2026-12-23)
 - **Closed the reworded-claim bypass of Gate 2 (`SEC-03`)**: `THEOREM_SIGNATURES.lock` now lists all 159 public names of `rattlex_core`, as `antt` itself reports them, and Gate 2 fails if one is added, removed or changed. Each name must also have a locked meaning: it is a locked theorem, or a locked theorem's statement uses it. The older check read source text and had to judge whether a declaration looked like a theorem, so `abbrev pub safe : {P : Type 0} → P → P` passed it. See [`docs/audit_logs/2026-12-23-public-surface-lock.md`](./docs/audit_logs/2026-12-23-public-surface-lock.md).
 - **Private lemmas and modules no longer change the lock**: the lock on the number of declarations is gone, since the list of public names does its job. Instead, Gate 2 checks directly that `antt check` accepted everything, and its workflow step no longer hides a failure of `antt check` behind `| tee`.

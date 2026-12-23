@@ -1,6 +1,8 @@
-# Public Audit Record — Compiler Bootstrap, Self-Proofs (`307/307`), & Real `.rt` Heap VMA Probe (2026-12-22)
+# Public Audit Record — Compiler Bootstrap, Compiler Proofs (`307/307` tests), & Real `.rt` Heap VMA Probe (2026-12-22)
 
-Per [`GOVERNANCE.md`](../../GOVERNANCE.md) (Principle 4, `v0.x` solo-maintainer Bootstrap Phase), this record publishes the complete, independently verifiable evidence for RattleX's first cold bootstrap, incremental bootstrap on `main`, full compiler self-proof verification (`//compiler:proved` + `//compiler:verdicts`), and real `.rt` `library/heap` VMA measurements.
+> **Corrected on 2026-12-23.** The first version didn't say that the compiler's own verdict is conditional, overstated several capacities, and presented one run's `62.89 GiB` as a fixed limit. [Section 6](#6-corrections-2026-12-23) lists every change. The evidence files of 2026-12-22 are unchanged.
+
+Per [`GOVERNANCE.md`](../../GOVERNANCE.md) (Principle 4, `v0.x` solo-maintainer Bootstrap Phase), this record publishes the complete, independently verifiable evidence for RattleX's first cold bootstrap, incremental bootstrap on `main`, the compiler's proofs (`//compiler:proved` + `//compiler:verdicts`), and real `.rt` `library/heap` VMA measurements.
 
 - **Lightweight text evidence & SHA-256 manifest committed in-tree**: [`docs/audit_logs/evidence/2026-12-22-a88499978/`](./evidence/2026-12-22-a88499978/)
 - **Full binary archives & unabridged logs (44 MB / 69 MB / 45 KB / 84 KB)**: GitHub Pre-Release [`bootstrap-a88499978`](https://github.com/rattlex-org/rattlex/releases/tag/bootstrap-a88499978)
@@ -46,10 +48,27 @@ Bootstrap alone (`Stage 4 === Stage 5`) checks deterministic self-compilation wi
 | :--- | :--- | :---: | :---: | :--- |
 | **Step 1** | `echo hello \| bazel run //tests/programs/cat` | **PASS (`RC=0`)** | `4m 44s` (`284s`) | Proved program logic, full standard library, and `cat` machine-code verdict; executed binary and verified `stdout=[hello]` |
 | **Step 2** | `bazel test //library/heap/tests/stress:all //library/heap/tests/zeros:all //library/heap/tests/trim:all` | **6 / 6 PASS (`RC=0`)** | `3s` | Real `.rt` multi-threaded heap stress, zeroing, and trim baseline + test suites |
-| **Step 3** | `bazel test //compiler:proved //compiler:verdicts` | **307 / 307 PASS (`RC=0`)** | `46m 29s` (`2,789s`) | 3,660 Bazel actions; all 307 compiler proof tests and all 20 `//compiler:verdicts` (including `bootstrap`, `rattle`, `verified`, `rattle_format`, `stack_depth`, `tracer`) |
+| **Step 3** | `bazel test //compiler:proved //compiler:verdicts` | **307 / 307 tests PASS (`RC=0`)** | `46m 29s` (`2,789s`) | 3,660 Bazel actions; all 307 tests of `//compiler:proved`, and all 20 programs of `//compiler:verdicts` (including `bootstrap`, `rattle`, `verified`, `rattle_format`, `stack_depth`). **3 of those 20 verdicts are conditional, and the compiler's own is one of them**: see below |
 
 - **Resource Telemetry**: Total elapsed **`51m 17s`** (`3,077s`) · Peak Used RAM **`18.67 GiB`** (`19,573,640 KiB`) · Disk after run **`91 GB / 148 GB`** (`64%`, `52 GB` free — confirming upstream's 100 GB disk guidance).
 - **Local Static-PIE Smoke Test**: Extracted `build/rattle` (`b60672d0...`) on a separate x86-64 Linux host and confirmed `ELF 64-bit LSB pie executable, x86-64, static-pie linked` executes directly with `--help` exposing `logic`, `contracts`, `theorem`, `typing`, and `verdict`.
+
+### What These Results Cover
+
+- **The compiler's own verdict is conditional.** `//compiler/cli/rattle:rattle` calls AnTT as foreign code. Its verdict covers the compiler's MIR, not its executable, and it assumes **141 axioms**: the contracts of the AnTT functions it calls, which nothing here proves. The log says so itself: "this verdict is conditional: the program's MIR keeps `main`'s contract if these axioms hold", and "No theorem covers the executable".
+- **Two test programs have the same condition**, with the same 141 axioms: `//compiler/proving/quote/tests:names.proved` and `//compiler/proving/statements/tests/check:check.proved`. The log prints no condition for the other 17 verdicts.
+- **What is proved differs by part.** Upstream proves that the backend's output matches its MIR. For the front end, the prover and the command line, the proofs mostly show safety, and none relates Rattle source to MIR.
+- **`build/rattle` isn't made by this verdict.** `bootstrap.sh` builds it with `--unproved`, so trusting that binary also means trusting the bootstrap of Section 2.
+- **This is upstream's design, not a RattleX regression.** Upstream describes it in [What the compiler's own proofs say](../../rattle/docs/THREAT_MODEL_DETAILS.md#what-the-compilers-own-proofs-say). It also provides `//compiler/cli/verified`, the compiler without its prover, whose verdict has no such condition.
+
+Anyone can repeat the count on the log in the Release's `rattlex-compiler-proofs-a88499978.tar.gz`:
+
+```bash
+# The conditional verdicts. Expected: names.proved, check.proved and rattle
+awk '/^INFO: From Checking the verdict of/ {v = $NF} /this verdict is conditional/ {print v}' compiler_proofs_a88499978.log
+# Their axioms. Expected: 141
+grep '^axiom ' compiler_proofs_a88499978.log | sort -u | wc -l
+```
 
 ---
 
@@ -61,18 +80,34 @@ Prior C simulations (`runtime/arena_heap/bench/vma_128gib_stress.c`) modeled `al
 | :--- | :--- | :--- |
 | **`480 KiB` alt × 140,000** (`64.1 GiB`) | `hit_wall=0`, `vma_delta = 2` (merged) | `hit_wall=0`, `vma_delta = 2` |
 | **`1,000 KiB` alt × 140,000** (`133.5 GiB`) | `hit_wall=0`, `vma_delta = 2` (merged) | `hit_wall=0`, `vma_delta = 1` |
-| **`480 KiB` + `1,533 KiB` alt × 140,000** | `hit_wall=0`, **`vma_delta = 139,995`** (`1.00 VMA/blk`) | **`hit_wall=1` HARD OOM** at **`65,523` blocks (`62.89 GiB`)**, `vma_peak = 65,531` |
-| **`1,533 KiB` / `2 MiB` / `8 MiB` alt × 140,000** | `hit_wall=0`, **`vma_delta = 140,000`** (`1.00 VMA/blk`) | `hit_wall=0`, capped at `vma_peak = 65,530` (209 GiB / 280 GiB / 1.12 TiB; see parity note) |
+| **`480 KiB` + `1,533 KiB` alt × 140,000** | `hit_wall=0`, **`vma_delta = 139,995`** (`1.00 VMA/blk`) | **`hit_wall=1`**: allocation failed after `65,523` blocks (`62.89 GiB`), `vma_peak = 65,531` in this run |
+| **`1,533 KiB` / `2 MiB` / `8 MiB` alt × 140,000** | `hit_wall=0`, **`vma_delta = 140,000`** (`1.00 VMA/blk`) | `hit_wall=0` in this run, with `vma_peak = 65,530` (`204.7 GiB` / `273.4 GiB` / `1.07 TiB` allocated). Other runs fail at the limit: see below |
 | **`64 MiB` alt × 3,200** (`200 GiB`) | `hit_wall=0`, `vma_delta = 3,200` | (well below `65,530`) |
-| **`2 MiB` sliding window 64 + `deallocate` + `release_kept`** (20,000 allocs / `40 GiB`) | `hit_wall=0`, `vma_peak = 73`, `vma_after_release = 9` (exact baseline; **zero VMA leak**) | `hit_wall=0`, `vma_peak = 73`, `vma_after_release = 9` |
+| **`2 MiB` sliding window 64 + `deallocate` + `release_kept`** (20,000 allocs / `39.06 GiB`) | `hit_wall=0`, `vma_peak = 73`, `vma_after_release = 9` (exact baseline for this order of freeing) | `hit_wall=0`, `vma_peak = 73`, `vma_after_release = 9` |
 | **`2 MiB` 4-thread concurrent alt × 140,000** (`273.4 GiB`) | `hit_wall=0`, `vma_delta = 65,583` (~0.47 VMA/blk, linear `O(N)`) | `hit_wall=0`, `vma_delta = 60,250` |
 
 ### Key Finding Missed by C Simulations (Frontier-VMA Parity)
-In `rattle/compiler/backend/runtime/src/pages.rt` (`advise_on_huge_pages`), Rattle executes `mmap` first and then calls `madvise(MADV_NOHUGEPAGE)` for `>= 1,532 KiB` zeroed blocks while ignoring `madvise` failure. When a process reaches `vm.max_map_count = 65,530`, behavior bifurcates on **frontier-VMA flag parity**:
-- If the frontier VMA at the limit carries `VM_NOHUGEPAGE` (observed in `D3`: `480 KiB + 1,533 KiB`), the next plain `mmap` cannot merge into it and **immediately fails with `ENOMEM` (`hit_wall = 1` at `62.89 GiB`)**.
-- If the frontier VMA happens to be plain (observed in `D4/D5/D6`), the next `mmap` merges into it first and the subsequent `madvise(MADV_NOHUGEPAGE)` silently fails with `-ENOMEM`, accidentally allowing further merges at `65,530` live VMAs.
+In `rattle/compiler/backend/runtime/src/pages.rt` (`advise_on_huge_pages`), Rattle executes `mmap` first and then calls `madvise(MADV_NOHUGEPAGE)` for `>= 1,532 KiB` zeroed blocks while ignoring `madvise` failure. When a process reaches `vm.max_map_count = 65,530`, the outcome depends on the flags of the **last VMA at that moment**:
+- If the frontier VMA at the limit carries `VM_NOHUGEPAGE` (as in `D3`: `480 KiB + 1,533 KiB`), the next plain `mmap` cannot merge into it and **fails with `ENOMEM`**.
+- If the frontier VMA happens to be plain (as in `D4/D5/D6`), the next `mmap` merges into it first and the subsequent `madvise(MADV_NOHUGEPAGE)` silently fails with `-ENOMEM`, accidentally allowing further merges at `65,530` live VMAs.
 
-**Roadmap Calibration**: Upstream `library/heap` works well under sliding-window free (zero VMA leak) and modern `max_map_count = 1,048,576`, while exhibiting genuine `O(N)` VMA fragmentation (`1 VMA/block`) for retained `>= 1,532 KiB` alternating blocks and fragile frontier-parity OOM at `62.89 GiB` under `max_map_count = 65,530`. RattleX therefore prioritizes **`SliceGuard.rt`** as our first end-to-end `.rt` machine-code `verdict` before deciding on minimal patches vs. fixed-slab Arena pooling for deterministic `O(1)` VMA + NUMA locality.
+### Whether an Allocation Fails Varies from Run to Run (Added 2026-12-23)
+
+The unmodified probe was run again on another machine (Linux 6.18), 20 times per scenario, at the classic limit and at one above it. Each cell counts the runs in which an allocation failed (full output in [`01_heap_rerun.txt`](./evidence/2026-12-23-heap-rerun/01_heap_rerun.txt)):
+
+| Scenario (Alternating, × 140,000) | On 2026-12-22, `65,530` (1 run) | Rerun, `65,530` | Rerun, `65,531` | Allocated when it failed |
+| :--- | :---: | :---: | :---: | :---: |
+| `480 KiB` + `1,533 KiB` | failed | 4 of 20 | 16 of 20 | `62.89 GiB` |
+| `1,533 KiB` | passed | 18 of 20 | 4 of 20 | `95.79 GiB` |
+| `2 MiB` | passed | 20 of 20 | 0 of 20 | `127.97 GiB` |
+| `8 MiB` | passed | 20 of 20 | 0 of 20 | `511.88 GiB` |
+
+- **What is stable**: every such pattern uses one mapping per block, and reaches the limit after about 65,520 blocks. From there, an allocation can fail.
+- **What isn't**: whether it does fail. Raising the limit by one reverses most results. The same program can also fail in one run and pass in the next, since Linux randomizes its addresses. With that randomization off (`setarch -R`), all 10 runs of each scenario agreed.
+- **So `62.89 GiB` is one scenario's capacity at the limit, not a threshold of the heap.** Larger blocks reach the same number of mappings at a larger capacity.
+- **Freeing gives mappings back only in some orders.** Sliding-window freeing returned to the baseline in all 5 runs. Freeing every second one of 140,000 `480 KiB` blocks instead raised the count from 13 mappings to the limit in all 5 runs, and in 4 of them the heap then failed to allocate a second `3.75 MiB` block ([`02_free_every_second_block.rt`](./evidence/2026-12-23-heap-rerun/02_free_every_second_block.rt)).
+
+**Roadmap Calibration**: Upstream `library/heap` works well under sliding-window freeing and with `max_map_count = 1,048,576`, the default of the Debian 13 host above. Retained alternating blocks of `>= 1,532 KiB` take one mapping each (`O(N)`), so under `max_map_count = 65,530` allocation can fail after about 65,520 of them. RattleX therefore prioritizes **`SliceGuard.rt`** as our first end-to-end `.rt` machine-code `verdict` before deciding on minimal patches vs. fixed-slab Arena pooling for deterministic `O(1)` VMA + NUMA locality.
 
 ---
 
@@ -83,6 +118,7 @@ Auditors can verify the in-tree text evidence and Release assets directly:
 ```bash
 # 1. Verify in-tree evidence hashes
 (cd docs/audit_logs/evidence/2026-12-22-a88499978 && grep -E '^[0-9a-f]{64}  0' SHA256SUMS.txt | sha256sum -c)
+(cd docs/audit_logs/evidence/2026-12-23-heap-rerun && sha256sum -c SHA256SUMS.txt)
 
 # 2. Download the 44 MB a88499978 incremental archive & 45 KB proof log archive from Release bootstrap-a88499978, verify SHA-256, and run a 40-minute seeded reproduction (~9 GiB RAM)
 sha256sum rattlex-bootstrap-inc-a88499978.tar.gz rattlex-compiler-proofs-a88499978.tar.gz
@@ -90,3 +126,18 @@ tar -xzf rattlex-bootstrap-inc-a88499978.tar.gz build/rattle
 sha256sum build/rattle   # expected: b60672d0bc654f29e964e549c9766d07a33ba55ccc137c56ed0d574c39768ceb
 cd rattle && ./bootstrap.sh ../build/rattle
 ```
+
+---
+
+## 6. Corrections (2026-12-23)
+
+| Place | Before | Now | Why |
+| :--- | :--- | :--- | :--- |
+| Title, Section 3 | "Self-Proofs (`307/307`)", with no condition | 307 tests pass; 3 of the 20 verdicts, the compiler's own among them, are conditional on 141 axioms and stop at MIR | The log states the condition, and this record left it out |
+| Section 3, Step 3 | `tracer` listed among the 20 verdicts | Removed | A test in `//compiler:proved` checks the tracer's verdict, so it isn't one of the 20 |
+| Section 4, `1,533 KiB` / `2 MiB` / `8 MiB` | 209 GiB / 280 GiB / 1.12 TiB | `204.7 GiB` / `273.4 GiB` / `1.07 TiB` | The probe prints MiB, which had been divided by 1,000 instead of 1,024 |
+| Section 4, sliding window | `40 GiB` | `39.06 GiB` | The same mistake |
+| Section 4, key finding | A hard failure at `62.89 GiB` for one pair of sizes, and none for the others | Any of these patterns can fail at the limit, and the result changes from run to run | The first version drew this from one run of each scenario |
+| Section 4, freeing | "zero VMA leak" | True of sliding-window freeing; freeing every second block raises the count to the limit | Only one order of freeing had been measured |
+
+No measurement of 2026-12-22 was changed or withdrawn: its evidence files keep their hashes.

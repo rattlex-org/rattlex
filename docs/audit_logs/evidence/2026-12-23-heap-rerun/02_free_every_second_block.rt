@@ -1,0 +1,103 @@
+use core::alloc::Allocator;
+use std::alloc::{self, Heap};
+use std::fs::File;
+use std::io::{self, Read};
+
+fn read_number() -> u64 {
+    let mut number: u64 = 0;
+    let mut byte = [0u8; 1];
+    while let Ok(1) = io::read(0, &mut byte) {
+        if byte[0] >= 48 && byte[0] <= 57 {
+            number = number * 10 + (byte[0] - 48) as u64;
+        } else if number > 0 || byte[0] == 10 || byte[0] == 32 {
+            break;
+        }
+    }
+    number
+}
+
+fn count_vmas() -> u64 {
+    let Ok(mut f) = File::open("/proc/self/maps") else {
+        return 0;
+    };
+    let mut buf = [0u8; 65536];
+    let mut lines: u64 = 0;
+    loop {
+        match f.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                let mut i = 0;
+                while i < n {
+                    if buf[i] == 10 {
+                        lines += 1;
+                    }
+                    i += 1;
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    lines
+}
+
+fn write_str(s: &str) {
+    let _ = io::write(1, s.as_bytes());
+}
+
+fn write_u64(mut n: u64) {
+    let mut buf = [0u8; 24];
+    let mut i = 24;
+    if n == 0 {
+        i -= 1;
+        buf[i] = 48;
+    } else {
+        while n > 0 {
+            i -= 1;
+            buf[i] = 48 + (n % 10) as u8;
+            n /= 10;
+        }
+    }
+    let _ = io::write(1, &buf[i..24]);
+}
+
+/// Reads a block size and a count. Allocates that many blocks, frees every second one, returns what
+/// the heap kept to Linux, then tries 1,000 blocks of eight times the size.
+fn main() {
+    let size = read_number() as usize;
+    let count = read_number() as usize;
+    let h = Heap;
+    let before = count_vmas();
+    let table = match h.allocate(count * 8, 64) { Ok(p) => p as *mut *mut u8, Err(_) => { return; } };
+    let mut got: usize = 0;
+    while got < count {
+        match h.allocate(size, 64) {
+            Ok(p) => { unsafe { *p = 1; *table.add(got) = p; } }
+            Err(_) => { break; }
+        }
+        got += 1;
+    }
+    let full = count_vmas();
+    let mut i: usize = 0;
+    while i < got {
+        unsafe { h.deallocate(*table.add(i), size, 64); }
+        i += 2;
+    }
+    alloc::release_kept();
+    let holes = count_vmas();
+    let mut more: u64 = 0;
+    let mut wall: u64 = 0;
+    while more < 1000 {
+        match h.allocate(size * 8, 64) {
+            Ok(p) => { unsafe { *p = 1; } }
+            Err(_) => { wall = 1; break; }
+        }
+        more += 1;
+    }
+    write_str("got="); write_u64(got as u64);
+    write_str(" vmas_before="); write_u64(before);
+    write_str(" full="); write_u64(full);
+    write_str(" after_freeing_every_second="); write_u64(holes);
+    write_str(" then_bigger_blocks_ok="); write_u64(more);
+    write_str(" failed="); write_u64(wall);
+    write_str("\n");
+}
