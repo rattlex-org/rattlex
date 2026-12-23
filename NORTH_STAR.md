@@ -18,7 +18,7 @@ v1.0 的核心目标是：**基于 `anthropics/rattle` 的现有编译器、AnTT
   3. `TRUST_LEDGER.md` 中所有核心模块达到 **Tier 2**，零未登记公理或隐式 `--unproved`。
 
 ### 支柱 B：大内存与高速零拷贝 IO 底座（里程碑 `NS-1`）
-- **终态**：彻底解除 64 GiB 级 VMA 碎片瓶颈，在最小安全 syscall 子集内支持百 GB 级模型权重与大规模数据零拷贝加载。
+- **终态**：彻底解除大块内存“每块各占一个映射”的碎片瓶颈，在最小安全 syscall 子集内支持百 GB 级模型权重与大规模数据零拷贝加载。
 - **v1.0 量化验收标准**：
   1. 重构后的 Arena/Slab 堆分配器在单机 **>128 GiB** 持续混合分配（清零/未初始化/多尺寸循环）压测中零 OOM，且 VMA 数量增长严格有界（远低于 Linux 默认 `vm.max_map_count = 65530`）；
   2. 在 `models/linux_syscalls` 中完成只读不可变 `mmap`（`PROT_READ | MAP_PRIVATE`）、页对齐同步 `O_DIRECT` 与 NUMA 透明性能提示（`mbind`/`set_mempolicy`）的形式化建模；

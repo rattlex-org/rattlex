@@ -17,7 +17,7 @@ Every external feature, bug fix, or security patch must pass a **4-step admissio
 1. **Scope Pre-Screening**: Verify the change aligns with the active milestone in [`NORTH_STAR.md`](./NORTH_STAR.md) / [`BLUEPRINT.md`](./BLUEPRINT.md) and does not violate the Pre-v2.0 Hard Scope Freeze (Principle 2).
 2. **Legal & Provenance Compliance**: Only code compatible with **Apache-2.0** (and **`Apache-2.0 WITH LLVM-exception`** for newly added `runtime/` and `verified_libs/` code) may be absorbed. Every absorption PR must explicitly record the **source repository URL, original commit SHA, and upstream author attribution** in [`NOTICE`](./NOTICE) and [`CHANGELOG.md`](./CHANGELOG.md), alongside DCO sign-off (`git commit -s`).
 3. **Semantic & Architectural Re-Integration**: External implementations are not dropped in verbatim; they are decoupled and adapted to fit RattleX's Arena memory model, Guarded FFI (`Tainted<T>`) boundary, and frozen `SPEC_LOCK.sha256` contracts.
-4. **Full Proof-Gate Verification**: Absorbed code receives **zero exemptions**—it must pass **Gates 1–3** (including dual-kernel AnTT verification and real-kernel differential testing). Any change affecting specifications, axioms, or trust boundaries must additionally complete a **Track-1 RFC** review.
+4. **Full Proof-Gate Verification**: Absorbed code receives **zero exemptions**—it must pass **Gates 1–3** (including dual-kernel AnTT verification and real-kernel differential testing). A change that alters a specification or an axiom, or widens a trust boundary, needs an accepted RFC first, as [When a Change Needs an RFC](#when-a-change-needs-an-rfc) says.
 
 ---
 
@@ -78,3 +78,22 @@ Even after `v2.0` community governance takes over, roadmap choices are open to c
 - All trusted assumptions and known defects remain publicly auditable in [`TRUST_LEDGER.md`](./TRUST_LEDGER.md);
 - Unverified code may never be presented as formally verified;
 - Provenance and attribution rules (Principle 1) remain strictly enforced.
+
+---
+
+## When a Change Needs an RFC
+
+A change needs an accepted RFC first if it widens the rules for what counts, or changes the meaning of something locked ([RFC-0004](./rfcs/0004-when-an-rfc-is-needed.md)). That is so if it:
+
+- changes the meaning of a `.spec`, a locked statement or goal, an assumption in [`TRUST_LEDGER.md`](./TRUST_LEDGER.md), this file or [`NORTH_STAR.md`](./NORTH_STAR.md);
+- adds a `.spec` or a pending goal;
+- makes a gate, a proof kernel or the prover accept something that it refused before; or
+- adds to the code that proofs rest on: a kernel, the prover, or a model of the hardware or the operating system.
+
+Three kinds of change need no RFC, even if they touch a lock file, a gate or a kernel, as long as none of the above applies:
+
+1. **New theorems and definitions.** The kernels judge the proofs, and a maintainer reads what they state.
+2. **Repairs.** One that closes a hole in a gate leaves a public record in [`docs/audit_logs/`](./docs/audit_logs/).
+3. **Fixes of defects in `antt/`, `rattle/` or `x86-model/`** that come with a reproducer and meet the three conditions of Channel B.
+
+This section can't be used on itself: a change to it, or to the table in [`CONTRIBUTING.md`](./CONTRIBUTING.md#1-which-rules-apply-to-your-pull-request) that restates it, always needs an RFC.

@@ -22,7 +22,7 @@ As released, upstream Rattle leaves three clear gaps:
 
 1. **No ongoing maintenance**: Upstream explicitly states that the repository is unmaintained and does not accept community contributions.
 2. **Incomplete verification and auditing**: Key components of the trusted computing base remain unaudited and single-checker, leaving parts of the original vision unproven in practice.
-3. **Overly narrow scope**: Memory-mapping fragmentation around 64 GiB, missing minimal-safe `mmap` and modern low-precision/SIMD primitives, and proof loss across Python/C `.so` boundaries keep it isolated from real-world large-memory systems and AI infrastructure.
+3. **Overly narrow scope**: Memory-mapping fragmentation when zeroed and unzeroed large blocks alternate, missing minimal-safe `mmap` and modern low-precision/SIMD primitives, and proof loss across Python/C `.so` boundaries keep it isolated from real-world large-memory systems and AI infrastructure.
 
 An architecture this promising should not remain a closed snapshot. It deserves sustained maintenance, independent auditing, and practical engineering across real machines and ecosystems.
 
