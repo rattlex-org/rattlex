@@ -40,8 +40,9 @@ description: Operational guide for AI Coding Agents implementing and formally ve
    ```bash
    python3 -I scripts/check_assumptions.py --ledger TRUST_LEDGER.md --spec-lock SPEC_LOCK.sha256 --strict-tier2 --root .
    python3 -I scripts/check_proofs.py   # 改过 `.antt` 时；要先构建 `antt` 和 `antt-core`
+   python3 -I scripts/check_verdicts.py --work ~/.cache/rattlex-verdicts   # 改过 `.rt` 程序或它的证明时
    ```
-   两条都必须返回退出码 `0`。
+   适用的每一条都必须返回退出码 `0`。
 4. **运行真机/压力/差分测试**：
    - 对内存分配器运行大内存 VMA 压测；
    - 对 FFI 守卫运行畸形输入（空指针、未对齐、越界长度、整数溢出）模糊测试；

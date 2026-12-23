@@ -1,0 +1,72 @@
+-- Copyright 2026 The RattleX Contributors
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+from RattleGenerated.Prelude use ThisTarget
+mod Arguments ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
+from Rattle.slice_guard.crate.needs use number-needs
+use Rattle.slice_guard.specs as specs
+from RattleGenerated.Prelude use None, Option, Some
+from native.Bool use ltb
+from native.List use drop, drop_of_length-le, get_elem?, length
+from std.Bool use cond, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+empty : (text : List ℕ) → length text ≡ 0 → None ≡ specs.number text
+empty [] _ = refl
+empty (_ ∷ _) never = absurd (omega only never)
+
+not_empty : (text : List ℕ) → 0 < length text → specs.number text ≡ specs.digits_after 0 text
+not_empty [] never = absurd (omega only never)
+not_empty (_ ∷ _) _ = refl
+
+abbrev next_value : (value byte : ℕ) → ℕ
+next_value value byte = value * 10 + (byte - 48)
+
+at_byte : (value index : ℕ) (text : List ℕ) (byte : ℕ)
+    → get_elem? text index ≡ Some byte
+    → specs.digits_after value (drop index text)
+      ≡ cond
+          (specs.is_digit byte && ltb (next_value value byte) (2 ^ 64))
+          (specs.digits_after (next_value value byte) (drop (index + 1) text))
+          None
+at_byte value index text byte found = ap (specs.digits_after value) (drop_next text index found)
+
+pub number {𝓁} : number-needs {𝓁}
+number = record {
+  returns-then-len-eq0 = λ known. empty known.args.text.now omega;
+  loop-index-init = λ known. (omega, refl);
+  in_bounds-text = λ known. omega;
+  returns-then-byte-gt57 = λ known.
+      let fact =
+        at_byte known.loop-index.value known.loop-index.index known.args.text.now
+          known.element-text.value known.element-text.is in
+      let start = not_empty known.args.text.now omega in grind;
+  returns-in_err-checked_mul = λ known.
+      let fact =
+        at_byte known.loop-index.value known.loop-index.index known.args.text.now
+          known.element-text.value known.element-text.is in
+      let start = not_empty known.args.text.now omega in grind;
+  overflow_sub-value = λ known. omega;
+  cast-value = λ known. omega;
+  returns-in_err-value = λ known.
+      let fact =
+        at_byte known.loop-index.value known.loop-index.index known.args.text.now
+          known.element-text.value known.element-text.is in
+      let start = not_empty known.args.text.now omega in grind;
+  overflow_add-index = λ known. omega;
+  loop-index-preserved = λ known.
+      let fact =
+        at_byte known.loop-index.value known.loop-index.index known.args.text.now
+          known.element-text.value known.element-text.is in
+      grind;
+  loop-index-smaller = λ known. omega;
+  returns = λ known.
+      let start = not_empty known.args.text.now omega in
+      let ends =
+        drop_of_length-le known.args.text.now
+          let goal : length known.args.text.now ≤ known.loop-index.index = omega in goal in
+      grind;
+}

@@ -16,7 +16,8 @@
 | `rattle/compiler/antt/src/facade.rt`、`rattle/compiler/antt-facade/` | 编译器以外部函数方式调用 AnTT 的接口 | 其函数契约在编译器本体判定中是 **141 条公理**，没有证明；由于调用了外部代码，该判定也只到 MIR，不覆盖 `build/rattle` 可执行文件（上游设计，见 [THREAT_MODEL_DETAILS.md](./rattle/docs/THREAT_MODEL_DETAILS.md#what-the-compilers-own-proofs-say) 与 [审计记录](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md#what-these-results-cover)） | 跟随上游；`//compiler/cli/verified`（不含证明器的编译器）的判定没有此条件 |
 | `x86-model/` | x86-64 处理器与 Linux 进程形式化模型（Lean + AnTT） | `PARTIALLY_TESTED`（上游已含 `mbind`/`mmap`/`VPDPBUSD`/`BF16`/`FP16`/`FP8` 语义；见 [x86 CLAIM](./x86-model/x86/docs/CLAIM.md)、[Linux CLAIM](./x86-model/x86-user/docs/CLAIM.md)） | `P3-02` 复用既有模型并接通运行时/编译器降级与真机差分测试 |
 | `rattle/library/heap/src/` | 上游 Mimalloc 风格多线程验证堆（~5,025 LOC `.rt`） | `alloc.rt:83,254` 设 `LEAST_DECLINING = 3 * 512 KiB - 4096 = 1,532 KiB`（约 **1.50 MiB**）。真实 `.rt` 堆实测（`a88499978`，Linux 6.12，见 [审计记录](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md)）：`< 1.50 MiB` 合并为 1–2 个 VMA；`>= 1.50 MiB` 清零/未清零常驻交替产生 `1.00 VMA/块` 碎片，经典 `vm.max_map_count = 65,530` 下约 65,520 块后**分配可能失败**（`480 KiB + 1,533 KiB` 时在 `62.89 GiB`，`8 MiB` 时约在 `512 GiB`）；因 `pages.rt` 忽略 `madvise` 失败，是否失败取决于触顶时最后一个 VMA 的标志，同一程序多次运行结果也会不同。滑动释放（64 块窗口 + `release_kept`）回落至基线 `9` VMA；隔一块释放一块 `480 KiB` 则使映射数升至上限 | `SliceGuard.rt` 打通后再决定 `P1-01` 最小补丁或确定性 `O(1)` VMA 区段池改造（Issue `#3`） |
-| `runtime/ffi_guard/` | C 参考守卫边界头文件与原型（计划升级为 `.rt` 自动生成包装器） | `PROTOTYPE`（`SliceGuard.antt` 数学核心已入 `verified_libs/rattlex_core/`；`.rt` 尚未编译） | 自举后优先将 `SliceGuard` 落地为第一条端到端 `.rt` 机器码 `verdict`（Tier 2） |
+| 自举得到的 `rattle` 可执行文件（发布页 `bootstrap-a88499978`，`b60672d0...`） | Gate 4 用它证明并编译 `verified_libs/` 里的程序，包括其中的证明内核、前端与驱动 | 没有定理覆盖它；`scripts/check_verdicts.py` 固定了它的 SHA-256，任何人可重新自举核对（[RFC-0005](./rfcs/0005-machine-code-gate.md#4-tcb-与外部假设影响)） | 接入上游 `bootstrap/recheck`，用两个内核独立复核每个 verdict |
+| `runtime/ffi_guard/` | C 参考守卫边界头文件与原型（计划升级为 `.rt` 自动生成包装器） | `PROTOTYPE`：没有证明；Gate 4 用已证明的 `slice_guard` 程序与它对拍 6,000 组输入 | `P1-02b`：自动生成带证明的 `.so` 包装器 |
 | 物理硅片与宿主内核 | 实际 CPU 微架构与 Linux 内核实现 | `EXTERNAL_TRUST` | 永久处于形式化软件边界之外（仅做差分测试缓解） |
 
 ---
@@ -44,7 +45,7 @@
 | `P0-01` | `rattle/`（编译器自举与自身证明基线） | `Verified Baseline (307/307；编译器本体判定有条件)` | `0` | 冷自举 `6d4bbcbae` (`b3ca61e7...`, `204m59s`, `20.33 GiB`) + 增量自举 `a88499978` (`b60672d0...`, `40m49s`, `8.76 GiB`) 均过 `Stage 4 === Stage 5`；`//tests/programs/cat`、`6/6` `library/heap` 测试、**307/307** `//compiler:proved` 测试及 20/20 `//compiler:verdicts` 全部通过。其中编译器本体 `//compiler/cli/rattle` 的判定只到 MIR，并以 141 条 AnTT 接口公理为条件（[审计记录](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md#what-these-results-cover)） |
 | `P1-01b` | `verified_libs/rattlex_core/src/Bitmap64.antt` | `Tier 0.5（独立 AnTT 双核模型 · 11 实质定理，签名锁保护）` | `0` | Gate 2 CI (`antt-core --kernel both` + 零未登记公开定理) + Gate 3 `test_bitmap64.c` |
 | `P1-01c` | `verified_libs/rattlex_core/src/SegmentAddr.antt` | `Tier 0.5（独立 AnTT 双核模型 · 4 实质定理，待证 `ptr_to_slot`）` | `0` | Gate 2 CI；布局前提已与规格一致（[RFC-0002](./rfcs/0002-segment-layout.md)），`ptr_to_slot` 的目标已由 `GOALS.lock` 锁定（[RFC-0003](./rfcs/0003-pending-goals.md)），尚未证明 |
-| `P1-02a` | `verified_libs/rattlex_core/src/SliceGuard.antt` + `runtime/ffi_guard/` | `Tier 0.5（独立 AnTT 双核模型 · 10 实质定理）+ Tier 0（C/Python 原型）` | `0` | Gate 2 + Gate 3（首个目标 `.rt` 机器码 `verdict` 候选） |
+| `P1-02a` | `verified_libs/rattlex_core/src/SliceGuard.antt` + `verified_libs/slice_guard/` + `runtime/ffi_guard/` | `Tier 0.5（独立 AnTT 双核模型 · 10 实质定理；slice_guard 程序另有机器码 verdict，但只经单核检查，未达 Tier 1/2 的双核要求）+ Tier 0（C/Python 原型）` | `0` | Gate 2 + Gate 3 + Gate 4（对任意命令行参数，退出码等于模型给出的判定） |
 | `P1-03a` | `verified_libs/rattlex_core/src/NumaModel.antt` | `Tier 0.5（独立 AnTT 双核模型 · 4 实质定理 + 1 条 ASM-003 定义桩）` | `0` | Gate 2 CI（严格 `< 2^64` 边界；下游将直接复用上游 `X86User.Linux.Mm.Mlock.mbind`） |
 | `P1-01d` | `runtime/arena_heap/bench/vma_128gib_stress.c` + 真实 `.rt` 堆 VMA 探针 | `Tier 0（C 原型模拟 + 真实 .rt 实测完成，alloc.rt 未改造）` | `0` | 已于 `a88499978` 完成 17 组真实 `.rt` `library/heap` VMA 实测（`max_map_count=1,048,576` 与 `65,530`，见 [审计记录](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md)） |
 | `P1-03b` | `models/diff_fuzz/test_numa_kernel_diff.c`（真机内核差分） | `Tier 0（Gate 3 真机 C 差分原型，.rt 未接线）` | `0` | 265 组真实 `SYS_mbind` 差分用例（见已知缺陷：需收紧 `EFAULT`/`EINVAL` 判定） |
@@ -61,11 +62,11 @@
 
 | 缺陷编号 | 影响模块 | 严重程度 | 复现事实与影响边界 | 计划修复阶段 |
 | :--- | :--- | :---: | :--- | :---: |
-| `KD-001` | `verified_libs/rattlex_core/`（RattleX 新增库） | High | 编译器自举与 307/307 编译器证明测试已完成（范围见 `P0-01`），但尚未产出 RattleX *新增*模块的 `.rt` 机器码 `verdict`；新增 `.antt` 模型与 C/Python 代码尚无机械精化连接 | P2/P3（优先完成 `P2-A` 并落地 `SliceGuard.rt` 首个 `verdict`） |
+| `KD-001` | `verified_libs/rattlex_core/`（RattleX 新增库） | High | 编译器自举与 307/307 编译器证明测试已完成（范围见 `P0-01`），RattleX *新增*模块中只有 `SliceGuard` 有 `.rt` 机器码 `verdict`（[`verified_libs/slice_guard/`](./verified_libs/slice_guard/)）；其余 `.antt` 模型与全部 C/Python 代码尚无机械精化连接 | P2/P3（逐个模块落地） |
 | `KD-002` | `prototypes/ffi_guard_python_demo/rattlex_bridge.py` | High | 使用 `ctypes.CDLL` 会释放 Python GIL，导致多线程并发改写 `bytearray` 违反 `ASM-004`；且默认把 `.so` 编译到可预测 `/tmp/rattlex_ffi_guard_build/` 路径（CWE-377/426） | P2（切换 `ctypes.PyDLL` 或不可变快照 + `mkdtemp` 隔离） |
 | `KD-003` | `models/diff_fuzz/test_numa_kernel_diff.c` | High | `EFAULT`/`EINVAL` 被折叠为 `RX_NUMA_ERR_UNSUPPORTED` 并放行，极端情况下会掩盖错误 syscall 参数 | P2（显式拒绝 `EFAULT`/`EINVAL` 并补强变异测试） |
 | `KD-004` | `verified_libs/safetensors/test_safetensors_mmap.c` | High | 原型拒绝 Hugging Face 标准 `__metadata__`，硬编码 64 张量/63 字符上限，静默接受重复 JSON 键/张量名，且未校验张量数据对齐（自带用例产出未对齐 F32/BF16 指针） | P2（拆分加载器与测试，补齐校验与对齐检查） |
-| `KD-005` | `verified_libs/rattlex_core/src/{SegmentAddr,SafeTensors,SliceGuard,NumaModel,QuantMath}.antt` | Medium | `SafeTensors` 仍用 `≤ 2^64`（规格要求 `< 2^64`）；`SegmentAddr` 缺 `ptr_to_slot`（目标见 [RFC-0002](./rfcs/0002-segment-layout.md)）；`SliceGuard`/`NumaModel` 缺 `is_power_of_two` 谓词；`SafeTensors` 无可执行解析器；`QuantMath` 缺 IEEE-754 浮点与有符号 `i32` 语义 | P2（Track-1 补齐规格义务 + Gate 3 接入 AnTT 求值对拍 C） |
+| `KD-005` | `verified_libs/rattlex_core/src/{SegmentAddr,SafeTensors,SliceGuard,NumaModel,QuantMath}.antt` | Medium | `SafeTensors` 仍用 `≤ 2^64`（规格要求 `< 2^64`）；`SegmentAddr` 缺 `ptr_to_slot`（目标见 [RFC-0002](./rfcs/0002-segment-layout.md)）；`SliceGuard`/`NumaModel` 缺 `is_power_of_two` 谓词（`SliceGuard` 的这项检查已写进 `slice_guard` 程序的规格与证明）；`SafeTensors` 无可执行解析器；`QuantMath` 缺 IEEE-754 浮点与有符号 `i32` 语义 | P2（Track-1 补齐规格义务 + Gate 3 接入 AnTT 求值对拍 C） |
 | `KD-006` | `antt/` 上游遗留健全性清单 | High | 上游文档已列出的其余 AnTT 待修健全性问题（见 Issue `#11`），尚未全部写入 `tests/soundness_regressions/known_fail/` | 持续按 `P0-04` / `U1-02` 分批登记并消债 |
 
 ### 4.2 已闭环缺陷（Channel B — Fixed & Verified）

@@ -1,0 +1,61 @@
+// Copyright 2026 The RattleX Contributors
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+//! The checks of `verified_libs/rattlex_core/src/SliceGuard.antt`, in code.
+
+/// What a caller outside says of a slice. Nothing in it can be trusted yet.
+#[derive(Clone, Copy)]
+pub struct Slice {
+    pub ptr: u64,
+    pub elem_count: u64,
+    pub elem_size: u64,
+    pub align: u64,
+}
+
+/// The slice's length in bytes, or the status that says why it is refused.
+pub fn validate(slice: Slice) -> Result<u64, u8>
+    ensures { result ≡ specs.checked (specs.raw slice) }
+{
+    if slice.elem_size == 0 || !slice.align.is_power_of_two() {
+        return Err(6);
+    }
+    if slice.elem_count == 0 {
+        return Ok(0);
+    }
+    if slice.ptr == 0 {
+        return Err(1);
+    }
+    if slice.ptr % slice.align != 0 {
+        return Err(2);
+    }
+    let Some(byte_len) = slice.elem_count.checked_mul(slice.elem_size) else {
+        return Err(3);
+    };
+    if slice.ptr.checked_add(byte_len).is_none() {
+        return Err(4);
+    }
+    Ok(byte_len)
+}
+
+/// 0 if both slices are fine and share no byte.
+pub fn decide(source: Slice, target: Slice) -> u8
+    ensures { result ≡ specs.decide (specs.raw source) (specs.raw target) }
+{
+    let source_len = match validate(source) {
+        Ok(byte_len) => byte_len,
+        Err(status) => return status,
+    };
+    let target_len = match validate(target) {
+        Ok(byte_len) => byte_len,
+        Err(status) => return status,
+    };
+    if source_len == 0
+        || target_len == 0
+        || source.ptr + source_len <= target.ptr
+        || target.ptr + target_len <= source.ptr
+    {
+        0
+    } else {
+        5
+    }
+}

@@ -1,0 +1,21 @@
+-- Copyright 2026 The RattleX Contributors
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+from RattleGenerated.Prelude use ThisTarget
+mod Guard ⦃this_target : ThisTarget⦄ where
+from Rattle.core.specs.Lemmas.Numbers.Integers.Digits use power_of_two_test
+from Rattle.slice_guard.crate.needs use guard-validate-needs
+
+pub guard-validate {𝓁} : guard-validate-needs {𝓁}
+guard-validate = record {
+  returns-then-not-is_power_of_two =
+      λ known. let fact = power_of_two_test known.args.slice.align in grind;
+  returns-then-elem_count-eq0 =
+      λ known. let fact = power_of_two_test known.args.slice.align in grind;
+  returns-then-ptr-eq0 = λ known. let fact = power_of_two_test known.args.slice.align in grind;
+  nonzero_rem-ptr = λ known. let fact = power_of_two_test known.args.slice.align in grind;
+  returns-then-ptr-ne0 = λ known. let fact = power_of_two_test known.args.slice.align in grind;
+  returns-else-checked_mul = λ known. let fact = power_of_two_test known.args.slice.align in grind;
+  returns-then-is_none = λ known. let fact = power_of_two_test known.args.slice.align in grind;
+  returns = λ known. let fact = power_of_two_test known.args.slice.align in grind;
+}

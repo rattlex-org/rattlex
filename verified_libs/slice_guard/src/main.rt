@@ -1,0 +1,66 @@
+// Copyright 2026 The RattleX Contributors
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+//! Says whether two slices from outside may be used: one to read from, and one to write to.
+//!
+//! It takes eight decimal numbers: the pointer, count, element size and alignment of each. Its exit status is
+//! `specs.status` of its arguments, whatever they are.
+
+#![total]
+
+mod guard;
+
+use guard::Slice;
+use std::env::{self, Args};
+
+/// A decimal number that fits, with no sign.
+fn number(text: &[u8]) -> Option<u64>
+    ensures { result ≡ specs.number text.now }
+{
+    if text.len() == 0 {
+        return None;
+    }
+    let (mut value, mut index) = (0u64, 0);
+    while index < text.len() {
+        let byte = text[index];
+        if byte < b'0' || byte > b'9' {
+            return None;
+        }
+        value = value.checked_mul(10)?.checked_add((byte - b'0') as u64)?;
+        index += 1;
+    }
+    Some(value)
+}
+
+fn next_number(arguments: &mut Args) -> Option<u64>
+    ensures { specs.Takes (specs.take_number arguments.old) result arguments.new }
+{
+    number(arguments.next_bytes()?)
+}
+
+fn next_slice(arguments: &mut Args) -> Option<Slice>
+    ensures { specs.Takes (specs.take_slice arguments.old) (specs.raw_if_some result) arguments.new }
+{
+    let ptr = next_number(arguments)?;
+    let elem_count = next_number(arguments)?;
+    let elem_size = next_number(arguments)?;
+    let align = next_number(arguments)?;
+    Some(Slice { ptr, elem_count, elem_size, align })
+}
+
+fn main() -> u8
+    ensures { result ≡ specs.status this-call.inputs.arguments }
+{
+    let mut arguments = env::args();
+    let _path = arguments.next_bytes();
+    let Some(source) = next_slice(&mut arguments) else {
+        return 7;
+    };
+    let Some(target) = next_slice(&mut arguments) else {
+        return 7;
+    };
+    if arguments.next_bytes().is_some() {
+        return 7;
+    }
+    guard::decide(source, target)
+}

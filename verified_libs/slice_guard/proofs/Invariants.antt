@@ -1,0 +1,19 @@
+-- Copyright 2026 The RattleX Contributors
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌, ◌≤◌
+from Rattle.slice_guard.crate.given use number-given
+use Rattle.slice_guard.specs as specs
+from native.List use drop, length
+from std.Path use ◌≡◌
+
+abbrev pub number {𝓁} : number-given {𝓁, _}
+number = record {
+  loop-index = λ now.
+      (now.index ≤ length now.text.now)
+      × (specs.digits_after now.value (drop now.index now.text.now)
+          ≡ specs.digits_after 0 now.text.now);
+  loop-index-measure = λ now. length now.text - now.index;
+}

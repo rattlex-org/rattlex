@@ -1,0 +1,123 @@
+-- Copyright 2026 The RattleX Contributors
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+-- Status 0 is only for two slices that are safe. `Guarantee` states it.
+
+from Prim.Native.Nat use suc, ℕ, ◌<◌
+from Rattle.core.specs.Lemmas.Numbers.Integers.Digits use power_of_two_test
+from Rattle.core.specs.Numbers.Unsigned use IsPowerOfTwo
+use Rattle.slice_guard.specs as specs
+from Rattle.slice_guard.specs use AreSafe
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from native.List use drop
+from rattlex_core.SliceGuard use
+    AddressWraparound, ByteLengthOverflow, GuardError, GuardResult, MisalignedPointer, NullPointer,
+    OverlappingBuffers, RawTaintedSlice, VerifiedSliceDesc, err, ok, validate_disjoint_pair,
+    validate_disjoint_pair_ok_sound, validate_slice
+from std.Bool use Bool, cond, false, true
+from std.List use List
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+code_is_positive : (error : GuardError) → (less : ℕ) × (specs.code_of error ≡ suc less)
+code_is_positive NullPointer = (0, refl)
+code_is_positive MisalignedPointer = (1, refl)
+code_is_positive ByteLengthOverflow = (2, refl)
+code_is_positive AddressWraparound = (3, refl)
+code_is_positive OverlappingBuffers = (4, refl)
+
+abbrev Refuses : Result ℕ ℕ → Type 0
+Refuses it = (less : ℕ) × (it ≡ Err (suc less))
+
+abbrev outcome : Bool → GuardResult VerifiedSliceDesc → Result ℕ ℕ
+outcome is_valid checked =
+    cond is_valid
+      (elim checked [ ok slice ↦ Ok slice.byte_len | err error ↦ Err (specs.code_of error) ])
+      (Err 6)
+
+either : (is_valid : Bool) (checked : GuardResult VerifiedSliceDesc)
+    → ((size : ℕ) × (outcome is_valid checked ≡ Ok size) × (is_valid ≡ true))
+      ⊎ Refuses (outcome is_valid checked)
+either false _ = inr (5, refl)
+either true (ok slice) = inl (slice.byte_len, refl, refl)
+either true (err error) =
+    let code = code_is_positive error in inr (code.0, ap (λ it. Err it) code.1)
+
+abbrev both : Result ℕ ℕ → Result ℕ ℕ → GuardResult (VerifiedSliceDesc × VerifiedSliceDesc) → ℕ
+both source target pair = elim source [
+  | Err status ↦ status
+  | Ok _ ↦ elim target [
+    | Err status ↦ status
+    | Ok _ ↦ elim pair [ ok _ ↦ 0 | err error ↦ specs.code_of error ]
+  ]
+]
+
+is_ok : (pair : GuardResult (VerifiedSliceDesc × VerifiedSliceDesc))
+    → elim pair [ ok _ ↦ 0 | err error ↦ specs.code_of error ] ≡ 0
+    → (it : VerifiedSliceDesc × VerifiedSliceDesc) × (pair ≡ ok it)
+is_ok (ok it) _ = (it, refl)
+is_ok (err error) is_zero = absurd (omega only (is_zero, (code_is_positive error).1))
+
+metadata : (it : RawTaintedSlice)
+    → specs.has_valid_metadata it ≡ true
+    → (0 < it.elem_size) × (0 < it.align) × IsPowerOfTwo it.align
+metadata it is_valid = let fact = power_of_two_test it.align in grind
+
+accepted_are_safe :
+    (source target : RawTaintedSlice) → specs.decide source target ≡ 0 → AreSafe source target
+accepted_are_safe source target is_zero =
+    elim (either (specs.has_valid_metadata source) (validate_slice source)) [
+      | inr (less, refuses) ↦
+          absurd
+            (omega only (sym (ap (λ it. both it (specs.checked target) pair) refuses) ∙ is_zero))
+      | inl (_, first, source_valid) ↦
+          elim (either (specs.has_valid_metadata target) (validate_slice target)) [
+            | inr (less, refuses) ↦ absurd (
+                omega only (
+                  sym (
+                    ap (λ it. both it (specs.checked target) pair) first
+                    ∙ ap (λ it. both (Ok 0) it pair) refuses)
+                  ∙ is_zero))
+            | inl (_, second, target_valid) ↦
+                let (it, is) = is_ok pair (
+                  sym (
+                    ap (λ it. both it (specs.checked target) pair) first
+                    ∙ ap (λ it. both (Ok 0) it pair) second)
+                  ∙ is_zero) in
+                let (source_size, positive, source_align) = metadata source source_valid in
+                let (target_size, above, target_align) = metadata target target_valid in
+                let (reads, writes, apart) =
+                  validate_disjoint_pair_ok_sound source target it.0 it.1 source_size positive
+                    target_size above is in
+                record {
+                  source_size = source_size;
+                  source_align = source_align;
+                  target_size = target_size;
+                  target_align = target_align;
+                  reads = it.0;
+                  writes = it.1;
+                  reads_valid = reads;
+                  writes_valid = writes;
+                  disjoint = apart;
+                }
+          ]
+    ]
+  where
+    pair : GuardResult (VerifiedSliceDesc × VerifiedSliceDesc)
+    pair = validate_disjoint_pair source target
+
+pub safe_if_zero : (arguments : List (List ℕ))
+    → specs.status arguments ≡ 0
+    → (source target : RawTaintedSlice) × (specs.take_both (drop 1 arguments)
+        ≡ Some (source, target))
+      × AreSafe source target
+safe_if_zero arguments is_zero = by_answer (specs.take_both (drop 1 arguments)) refl is_zero
+  where
+    by_answer : (answer : Option (RawTaintedSlice × RawTaintedSlice))
+        → specs.take_both (drop 1 arguments) ≡ answer
+        → elim answer [ Some it ↦ specs.decide it.0 it.1 | None ↦ 7 ] ≡ 0
+        → (source target : RawTaintedSlice) × (specs.take_both (drop 1 arguments)
+            ≡ Some (source, target))
+          × AreSafe source target
+    by_answer None _ never = absurd (omega only never)
+    by_answer (Some it) is zero = (it.0, it.1, is, accepted_are_safe it.0 it.1 zero)
