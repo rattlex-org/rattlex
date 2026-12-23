@@ -26,6 +26,21 @@ class TestPythonGuardedFFIBridge(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.bridge = rb.RattleXGuardedRleDemo()
 
+    def test_status_codes_have_fixed_values(self) -> None:
+        # The other tests compare results with the bridge's own names
+        codes = (
+            rb.RX_OK,
+            rb.RX_ERR_NULL_PTR,
+            rb.RX_ERR_MISALIGNED,
+            rb.RX_ERR_LEN_OVERFLOW,
+            rb.RX_ERR_ADDR_WRAP,
+            rb.RX_ERR_OVERLAP,
+            rb.RX_ERR_INVALID_META,
+            rb.RX_ERR_OUTPUT_TOO_SMALL,
+            rb.RX_ERR_CORRUPT_STREAM,
+        )
+        self.assertEqual(codes, (0, -1, -2, -3, -4, -5, -6, -7, -8))
+
     def test_zero_copy_roundtrip_0b_to_4mib(self) -> None:
         rng = random.Random(0x524154544C4558)
         payloads = [

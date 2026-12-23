@@ -13,6 +13,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* The checks below compare results with the header's own names, so those need fixed, distinct values */
+_Static_assert(RX_FREE_OK == 0 && RX_FREE_ERR_OUT_OF_RANGE == 1 && RX_FREE_ERR_DOUBLE_FREE == 2,
+               "result codes");
+
 static void assert_or_die(int cond, const char *msg) {
     if (!cond) {
         fprintf(stderr, "[FAIL] %s\n", msg);

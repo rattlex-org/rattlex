@@ -28,9 +28,6 @@ if [ ! -f "${REPO_ROOT}/runtime/arena_heap/bench/vma_128gib_stress.c" ]; then
   echo "[FAIL] Missing required artifact: runtime/arena_heap/bench/vma_128gib_stress.c" >&2
   exit 1
 fi
-TMP_BIN="$(mktemp /tmp/rattlex_vma_stress.XXXXXX)"
-trap 'rm -f "${TMP_BIN}"' EXIT
-gcc -O2 -Wall -Wextra -Werror "${REPO_ROOT}/runtime/arena_heap/bench/vma_128gib_stress.c" -o "${TMP_BIN}"
-"${TMP_BIN}"
+python3 -I "${REPO_ROOT}/scripts/run_c_suites.py" vma_stress
 
 echo "=== [P1-01d] PASS ==="

@@ -34,9 +34,10 @@ jobs:
         run: |
           python3 -I scripts/run_unittest_guarded.py \
             --root-dir scripts \
-            --min-tests 31 \
+            --min-tests 41 \
             test_check_assumptions.py \
-            test_check_theorem_signatures.py
+            test_check_theorem_signatures.py \
+            test_run_unittest_guarded.py
 
       - name: Verify SPEC_LOCK.sha256 and scan assumptions against TRUST_LEDGER.md (--strict-tier2)
         run: |
@@ -171,35 +172,31 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Run P1-01a SlabBitmap64 boundary & 10,000-step differential suite
-        run: |
-          gcc -O2 -Wall -Wextra -Werror -Iruntime/arena_heap runtime/arena_heap/tests/test_bitmap64.c -o /tmp/test_bitmap64
-          /tmp/test_bitmap64
+        run: python3 -I scripts/run_c_suites.py --sanitize bitmap64
 
       - name: Run P1-03b Linux kernel NUMA differential test (265 cases)
-        run: |
-          gcc -O2 -Wall -Wextra -Werror models/diff_fuzz/test_numa_kernel_diff.c -o /tmp/test_numa_kernel_diff
-          /tmp/test_numa_kernel_diff
+        run: python3 -I scripts/run_c_suites.py numa
 
       - name: Run P1-01d >128 GiB VMA fragmentation comparison benchmark
-        run: |
-          gcc -O2 -Wall -Wextra -Werror runtime/arena_heap/bench/vma_128gib_stress.c -o /tmp/vma_128gib_stress
-          /tmp/vma_128gib_stress
+        run: python3 -I scripts/run_c_suites.py vma_stress
 
       - name: Run P1-02a/c Guarded FFI slice_guard C suite & Python adversarial memoryview bridge (isolated Python)
         run: |
-          gcc -O2 -Wall -Wextra -Werror -Iruntime/ffi_guard runtime/ffi_guard/test_slice_guard.c -o /tmp/test_slice_guard
-          /tmp/test_slice_guard
+          python3 -I scripts/run_c_suites.py --sanitize slice_guard
           python3 -I scripts/run_unittest_guarded.py \
             --root-dir prototypes/ffi_guard_python_demo \
-            --min-tests 5 \
+            --min-tests 6 \
             test_adversarial_ffi.py
 
       - name: Run P2-01 + P2-03 read-only mmap safetensors security & F_SEAL_WRITE suite
-        run: |
-          gcc -O2 -Wall -Wextra -Werror verified_libs/safetensors/test_safetensors_mmap.c -o /tmp/test_safetensors_mmap
-          /tmp/test_safetensors_mmap
+        run: python3 -I scripts/run_c_suites.py safetensors
 
       - name: Run P3-01 + P3-02 low-precision & x86-64 SIMD/VNNI differential suite
+        run: python3 -I scripts/run_c_suites.py quant_vnni
+
+      - name: Attack Gate 3 with headers that end its tests early or switch them off
         run: |
-          gcc -O2 -Wall -Wextra -Werror verified_libs/quant_kernels/test_quant_vnni_diff.c -o /tmp/test_quant_vnni_diff
-          /tmp/test_quant_vnni_diff
+          python3 -I scripts/run_unittest_guarded.py \
+            --root-dir scripts \
+            --min-tests 8 \
+            gate3_end_to_end.py

@@ -3,15 +3,20 @@
 
 from __future__ import annotations
 
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
 from check_assumptions import (
+    CORE_TCB_PREFIXES,
+    check_committed_files,
     check_forbidden_cargo_configs,
     detect_protected_changes,
     is_core_tcb_path,
+    is_lockable,
     iter_project_files,
+    list_committed_files,
     main as cli_main,
     normalize_repo_path,
     parse_active_assumption_scopes,
@@ -100,6 +105,28 @@ class TestCheckAssumptions(unittest.TestCase):
         self.assertIn("PROOF_PLACEHOLDER", codes)
         self.assertIn("UNANNOTATED_AXIOM", codes)
 
+    def test_only_what_is_surely_a_comment_is_skipped(self) -> None:
+        code = {
+            "a.antt": ["{- -- -} axiom f : A", "{-\n-- -} axiom f : A", "-- «\n-- » sorry", 'x = "\n-- " sorry'],
+            "a.lean": ["/- -- -/ axiom f : A", "def t := {x // sorry}"],
+            "a.rt": ["/* // */ sorry", "/*\n// */ sorry", 'let s = "\n// "; sorry', "x -- sorry"],
+            "a.h": ["/* // */ assume(x);"],
+        }
+        comments = {
+            "a.antt": ["-- no axiom here, and it isn't sorry", "x = 1 -- (assume) a < b // c"],
+            "a.lean": ["-- no axiom here"],
+            "a.rt": ["// no axiom -- none", 'let s = "//"; // we assume that'],
+            "a.h": ["// we assume that x < y"],
+        }
+        for expected, cases in ((1, code), (0, comments)):
+            for name, texts in cases.items():
+                for text in texts:
+                    with self.subTest(text, name=name):
+                        path = self.root / name
+                        path.write_text(text + "\n", encoding="utf-8")
+                        violations, _ = scan_file(path, self.root, self.scopes)
+                        self.assertEqual(len(violations), expected, violations)
+
     def test_antt_hole_fails_but_get_elem_qmark_passes(self) -> None:
         bad = self.root / "hole.antt"
         bad.write_text("foo x = ?todo\n", encoding="utf-8")
@@ -123,6 +150,27 @@ class TestCheckAssumptions(unittest.TestCase):
         bzl.write_text("# ASSUME_ID(ASM-001)\nrattle_library(name = 'x', proved = False)\n", encoding="utf-8")
         violations, _ = scan_file(bzl, self.root, self.scopes, strict_tier2=False)
         self.assertEqual([v.code for v in violations], ["UNPROVED_FLAG"])
+
+    def test_every_way_to_leave_out_a_bazel_proof_fails(self) -> None:
+        bzl = self.root / "BUILD.bazel"
+        cases = {
+            "proved = False,": 1,
+            "proved=0)": 1,
+            "proved = True if fast else False,": 1,
+            '**{"proved": False}': 1,
+            'unproved = ["io-error"],': 1,
+            'unproved_tests = ["slow"],': 1,
+            '""" # """; x(proved = False)': 1,
+            'x = """\n# """; y(proved = False)': 1,
+            "proved = True,": 0,
+            "proved = True)": 0,
+            "# proved = False would skip it": 0,
+        }
+        for text, expected in cases.items():
+            with self.subTest(text):
+                bzl.write_text(text + "\n", encoding="utf-8")
+                violations, _ = scan_file(bzl, self.root, self.scopes, strict_tier2=True)
+                self.assertEqual([v.code for v in violations], ["UNPROVED_FLAG"] * expected)
 
     def test_asm005_allowed_in_tier0_blocked_in_strict_tier2(self) -> None:
         src = self.root / "runtime" / "arena.rt"
@@ -201,24 +249,6 @@ class TestCheckAssumptions(unittest.TestCase):
             self.assertEqual(v_sym[0].path, ".cargo")
             self.assertIn("symlink", v_sym[0].message)
 
-    def test_guarded_unittest_runner_blocks_early_exit_and_low_count(self) -> None:
-        from run_unittest_guarded import run_guarded
-
-        with tempfile.TemporaryDirectory() as td:
-            tdir = Path(td)
-            (tdir / "test_aaa.py").write_text("import sys\nsys.exit(0)\n", encoding="utf-8")
-            (tdir / "test_real.py").write_text(
-                "import unittest\n"
-                "class T(unittest.TestCase):\n"
-                "    def test_one(self): self.assertTrue(True)\n",
-                encoding="utf-8",
-            )
-            # 1. Explicit list ignores rogue test_aaa.py and enforces min_tests
-            self.assertEqual(run_guarded(tdir, ["test_real.py"], min_tests=1), 0)
-            self.assertEqual(run_guarded(tdir, ["test_real.py"], min_tests=2), 1)
-            # 2. If a listed module calls sys.exit(0) on import, runner MUST fail (exit 1)
-            self.assertEqual(run_guarded(tdir, ["test_aaa.py"], min_tests=1), 1)
-
     def test_nested_docs_and_build_dirs_cannot_evade_scan_or_spec_lock(self) -> None:
         # Attack 1: hide `sorry` in `runtime/docs/hidden_sorry.antt`
         hidden = self.root / "runtime" / "docs" / "hidden_sorry.antt"
@@ -237,6 +267,71 @@ class TestCheckAssumptions(unittest.TestCase):
         self.assertTrue(
             any(v.code == "SPEC_LOCK_UNTRACKED" and v.path == "tasks/build/untracked_evil.spec" for v in v_lock)
         )
+
+    def test_spec_lock_covers_new_specs_instructions_and_gate_files_anywhere(self) -> None:
+        lock_file = self.root / "SPEC_LOCK.sha256"
+        write_spec_lock(self.root, lock_file)
+
+        def write(name: str) -> Path:
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("x\n", encoding="utf-8")
+            return path
+
+        for name in (
+            "Evil.spec",
+            "NorthStar.antt",
+            "GOVERNANCE.md",
+            "LICENSE",
+            "GEMINI.md",
+            "runtime/CLAUDE.md",
+            "antt/crates/AGENTS.md",
+            "skills/new/SKILL.md",
+            "scripts/tempfile.py",
+            ".github/workflows/evil.yml",
+        ):
+            with self.subTest(name):
+                path = write(name)
+                violations = verify_spec_lock(self.root, lock_file)
+                self.assertEqual([(v.code, v.path) for v in violations], [("SPEC_LOCK_UNTRACKED", name)])
+                path.unlink()
+        # A contributor's own files, and what a task asks them to write, need no lock
+        for name in ("target/CLAUDE.md", "antt/x.spec", "runtime/a.h", "tasks/README.md", "docs/a.md"):
+            write(name)
+        self.assertEqual(verify_spec_lock(self.root, lock_file), [])
+
+    def test_every_single_core_file_is_locked(self) -> None:
+        single = {path for path in CORE_TCB_PREFIXES if not path.endswith("/")} - {"SPEC_LOCK.sha256"}
+        self.assertEqual({path for path in single if not is_lockable(tuple(path.split("/")))}, set())
+
+    def test_committed_files_that_hide_code_are_rejected(self) -> None:
+        def git(*words: str) -> None:
+            subprocess.run(["git", "-C", str(self.root), *words], check=True)
+
+        self.assertEqual(list_committed_files(self.root), [])  # Not a repository
+        git("init", "--quiet")
+        expected = {
+            "scripts/__pycache__/a.cpython-312.pyc": "COMMITTED_BUILD_OUTPUT",
+            "a.pyc": "COMMITTED_BUILD_OUTPUT",
+            "build/evil.rt": "COMMITTED_BUILD_OUTPUT",
+            ".claude/settings.json": "COMMITTED_AGENT_SETTINGS",
+            "runtime/.cursorrules": "COMMITTED_AGENT_SETTINGS",
+        }
+        for name in [*expected, "antt/bench/x.antt", "runtime/build/x.h", "odd name\n.md"]:
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("x\n", encoding="utf-8")
+        self.assertEqual(check_committed_files(list_committed_files(self.root)), [])  # Not committed yet
+        (self.root / "verified_libs").symlink_to("docs")
+        (self.root / "antt" / "link").symlink_to("bench")
+        expected["verified_libs"] = "COMMITTED_LINK"
+        git("add", "--all", "--force")
+        violations = check_committed_files(list_committed_files(self.root))
+        self.assertEqual({v.path: v.code for v in violations}, expected)
+        scan = ["--ledger", str(self.ledger), "--root", str(self.root)]
+        self.assertEqual(cli_main(scan), 1)
+        git("rm", "--quiet", "--cached", "--", *expected)
+        self.assertEqual(cli_main(scan), 0)
 
     def test_dotfile_normalization_preserves_dot_github(self) -> None:
         self.assertEqual(normalize_repo_path(".github/CODEOWNERS"), ".github/CODEOWNERS")

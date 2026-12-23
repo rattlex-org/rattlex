@@ -24,10 +24,6 @@ if [ ! -f "${REPO_ROOT}/runtime/arena_heap/tests/test_bitmap64.c" ]; then
   echo "[FAIL] Missing required artifact: runtime/arena_heap/tests/test_bitmap64.c" >&2
   exit 1
 fi
-TMP_BIN="$(mktemp /tmp/rattlex_bitmap64.XXXXXX)"
-trap 'rm -f "${TMP_BIN}"' EXIT
-gcc -O2 -Wall -Wextra -Werror -I"${REPO_ROOT}/runtime/arena_heap" \
-  "${REPO_ROOT}/runtime/arena_heap/tests/test_bitmap64.c" -o "${TMP_BIN}"
-"${TMP_BIN}"
+python3 -I "${REPO_ROOT}/scripts/run_c_suites.py" bitmap64
 
 echo "=== [P1-01a] PASS ==="

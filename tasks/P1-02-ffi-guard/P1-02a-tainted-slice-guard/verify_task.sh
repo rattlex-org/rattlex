@@ -31,13 +31,7 @@ if [ ! -f "${REPO_ROOT}/verified_libs/rattlex_core/src/SliceGuard.antt" ]; then
   echo "[FAIL] Missing required artifact: verified_libs/rattlex_core/src/SliceGuard.antt" >&2
   exit 1
 fi
-TMP_BIN="$(mktemp /tmp/rattlex_slice_guard.XXXXXX)"
-trap 'rm -f "${TMP_BIN}"' EXIT
-gcc -O2 -Wall -Wextra -Werror \
-  -I"${REPO_ROOT}/runtime/ffi_guard" \
-  "${REPO_ROOT}/runtime/ffi_guard/test_slice_guard.c" \
-  -o "${TMP_BIN}"
-"${TMP_BIN}"
+python3 -I "${REPO_ROOT}/scripts/run_c_suites.py" slice_guard
 
 for thm in validate_slice_ok_sound validate_slice_err_null validate_slice_err_misaligned validate_slice_err_len_overflow validate_slice_err_addr_wrap validate_disjoint_pair_ok_sound; do
   if ! grep -q "rattlex_core.SliceGuard.${thm}" "${REPO_ROOT}/THEOREM_SIGNATURES.lock"; then

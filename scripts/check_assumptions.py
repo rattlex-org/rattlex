@@ -11,13 +11,17 @@ Enforces core Phase 0 mechanical CI guardrails:
    - Bare `axiom` / `assume` declarations lacking an adjacent in-scope registered ASSUME_ID(ASM-NNN).
    - `--unproved` (including backslash-continued shell lines) and Bazel `proved = False`
      (strictly forbidden under `--strict-tier2`, and never authorized by permanent `ASM-001..ASM-004`).
+   - Bazel `unproved = [...]`, which leaves modules out of a theorem (the same rule).
    - Forbidden `.cargo/config*` overrides anywhere in the repository (blocks Cargo `rustc-wrapper`
      CI hijack / Gate 2 forgery).
+   - Committed files that hide code from this scan or change what a tool runs: symbolic links,
+     compiled Python, build output, and settings of AI tools.
    - Active temporary debt (`ASM-005`) when running in `--strict-tier2` mode.
 3. Cryptographic Spec Hash Lock (`--spec-lock SPEC_LOCK.sha256`):
    - Verifies every frozen `.spec`, `NorthStar.antt`, `verify_task.sh`, `CONTEXT.md`,
-     `antt-project.json`, ledger, AI instruction file, Gate 1–3 test, and CI gate file
-     against its SHA-256 digest (blocks 1-byte silent spec/gate tampering).
+     `antt-project.json`, ledger, governance file, AI instruction file, Gate 1–3 test, and
+     everything in `.github/`, `scripts/` and `skills/` against its SHA-256 digest (blocks 1-byte
+     silent spec/gate tampering).
    - Rejects missing locked files and untracked lockable files (without nested `SKIP_DIRS` blind spots).
    - Supports Track-1 maintainer regeneration via `--update-spec-lock` (mutually exclusive with checks).
 4. Default-Deny change review classification (`detect_protected_changes`):
@@ -71,10 +75,8 @@ TOP_LEVEL_SKIP_DIRS = {
     ".github",
 }
 
-# Top-level directories excluded from SPEC_LOCK discovery
-TOP_LEVEL_LOCK_SKIP_DIRS = {
-    ".git",
-    "__pycache__",
+# Top-level build output, which the scan and SPEC_LOCK skip, so nothing in it may be committed
+OUTPUT_DIRS = {
     "target",
     "build",
     "dist",
@@ -82,6 +84,23 @@ TOP_LEVEL_LOCK_SKIP_DIRS = {
     ".venv",
     "venv",
 }
+
+# Settings of AI tools. Some make the tool run commands on the machine of whoever opens the repository.
+AGENT_SETTINGS = {
+    ".claude",
+    ".codex",
+    ".cursor",
+    ".cursorrules",
+    ".clinerules",
+    ".gemini",
+    ".windsurf",
+    ".windsurfrules",
+    "AGENTS.override.md",
+    "CLAUDE.local.md",
+}
+
+# Instructions that AI agents read, in whatever directory they are
+AGENT_INSTRUCTIONS = {"AGENTS.md", "CLAUDE.md", "GEMINI.md"}
 
 # Only VCS / Python bytecode cache directories are skipped recursively inside subtrees.
 # Never skip nested `docs/`, `build/`, `scripts/`, etc. (blocks intermediate-dir evasion).
@@ -98,26 +117,30 @@ UPSTREAM_ROOT_DIRS = {
     "x86-model",
 }
 
-# Fixed core governance, AI instruction, proof-project, gate & Gate-3 test files locked in SPEC_LOCK.sha256
+# Directories locked whole in SPEC_LOCK.sha256, so that a new file in one needs a Track-1 change too
+LOCKED_DIRS = {
+    ".github",
+    "scripts",
+    "skills",
+}
+
+# Other files locked in SPEC_LOCK.sha256: governance, licenses, proof projects and Gate 3 suites
 CORE_LOCKED_FILES = (
-    ".github/CODEOWNERS",
-    ".github/workflows/proof-gate.yml",
-    "AGENTS.md",
-    "CLAUDE.md",
+    "GOVERNANCE.md",
+    "GOVERNANCE.zh-CN.md",
+    "LICENSE",
+    "MAINTAINERS.md",
     "NORTH_STAR.md",
+    "NOTICE",
+    "SECURITY.md",
     "THEOREM_SIGNATURES.lock",
     "TRUST_LEDGER.md",
     "models/diff_fuzz/test_numa_kernel_diff.c",
     "prototypes/ffi_guard_python_demo/test_adversarial_ffi.py",
+    "runtime/LLVM-EXCEPTION.txt",
     "runtime/arena_heap/bench/vma_128gib_stress.c",
     "runtime/arena_heap/tests/test_bitmap64.c",
     "runtime/ffi_guard/test_slice_guard.c",
-    "scripts/check_assumptions.py",
-    "scripts/check_theorem_signatures.py",
-    "scripts/gate2_end_to_end.py",
-    "scripts/run_unittest_guarded.py",
-    "scripts/test_check_assumptions.py",
-    "scripts/test_check_theorem_signatures.py",
     "verified_libs/quant_kernels/test_quant_vnni_diff.c",
     "verified_libs/rattlex_core/antt-project.json",
     "verified_libs/safetensors/test_safetensors_mmap.c",
@@ -164,11 +187,19 @@ BACKTICK_TOKEN_RE = re.compile(r"`([^`]+)`")
 ASSUME_TAG_RE = re.compile(r"\b(?:ASSUME_ID|ASSUME_TODO)\(\s*(ASM-\d{3,})\s*\)")
 FORBIDDEN_PLACEHOLDER_RE = re.compile(r"\b(?:sorry|admit)\b")
 ANTT_HOLE_RE = re.compile(r"(?:^|[\s(\[{=:,])(\?[A-Za-z_][A-Za-z0-9_-]*|\{\!|\!\})")
-BAZEL_UNPROVED_RE = re.compile(r"\bproved\s*=\s*False\b")
+# `proved` with anything but a plain `True`, or any list of unproved modules or tests
+BAZEL_UNPROVED_RE = re.compile(
+    r"""\bproved\b["']?\s*[=:](?!=)(?!\s*True\s*(?:[,)}]|$))|\bunproved(?:_tests)?\b["']?\s*[=:](?!=)"""
+)
 AXIOM_OR_ASSUME_RE = re.compile(r"\b(?:axiom|assume)\b")
 UNPROVED_FLAG_RE = re.compile(r"--unproved\b")
 LOCK_LINE_RE = re.compile(r"^([0-9a-fA-F]{64})\s{2}(.+)$")
-CARGO_CONFIG_NAMES = {"config", "config.toml"}
+# What can end a string or a block comment, for each marker of a line comment. See strip_line_comment.
+EDGE_RES = {
+    "#": re.compile(r"""["']"""),
+    "--": re.compile(r"""["»]|\{-|-\}|/-|-/"""),
+    "//": re.compile(r"""["]|/\*|\*/"""),
+}
 
 
 @dataclass
@@ -187,32 +218,32 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def is_lockable(parts: Tuple[str, ...]) -> bool:
+    """Whether SPEC_LOCK governs the file with these path components, whatever it holds."""
+    name = parts[-1]
+    if name in AGENT_INSTRUCTIONS:
+        return True
+    if parts[0] in UPSTREAM_ROOT_DIRS:
+        return False
+    return (
+        parts[0] in LOCKED_DIRS
+        or name.endswith(".spec")
+        or name in ("NorthStar.antt", "verify_task.sh")
+        or (parts[0] == "tasks" and name == "CONTEXT.md")
+        or "/".join(parts) in CORE_LOCKED_FILES
+    )
+
+
 def collect_lockable_files(root: Path) -> List[str]:
     """Return sorted repo-relative POSIX paths of all files governed by SPEC_LOCK."""
-    locked: Set[str] = set()
-    for rel in CORE_LOCKED_FILES:
-        if (root / rel).is_file():
-            locked.add(rel)
-
-    for top in sorted(root.iterdir()):
-        if not top.is_dir():
-            continue
-        if top.name in TOP_LEVEL_LOCK_SKIP_DIRS or top.name in UPSTREAM_ROOT_DIRS:
-            continue
-        for path in top.rglob("*"):
-            if not path.is_file():
-                continue
-            rel_parts = path.relative_to(root).parts
-            if any(part in RECURSIVE_SKIP_DIRS for part in rel_parts[:-1]):
-                continue
-            if (
-                path.suffix == ".spec"
-                or path.name == "NorthStar.antt"
-                or path.name == "verify_task.sh"
-                or (rel_parts[0] == "tasks" and path.name == "CONTEXT.md")
-            ):
-                locked.add(path.relative_to(root).as_posix())
-
+    locked: List[str] = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        base = Path(dirpath).relative_to(root).parts
+        skipped = RECURSIVE_SKIP_DIRS if base else RECURSIVE_SKIP_DIRS | OUTPUT_DIRS
+        dirnames[:] = [name for name in dirnames if name not in skipped]
+        locked.extend(
+            "/".join(base + (name,)) for name in filenames if is_lockable(base + (name,))
+        )
     return sorted(locked)
 
 
@@ -341,6 +372,44 @@ def check_forbidden_cargo_configs(root: Path) -> List[Violation]:
     return violations
 
 
+def list_committed_files(root: Path) -> List[Tuple[str, str]]:
+    """The (mode, path) of each file that git tracks in `root`, or nothing outside a repository."""
+    if not (root / ".git").exists():
+        return []
+    proc = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "--stage", "-z"], stdout=subprocess.PIPE, check=True
+    )
+    files: List[Tuple[str, str]] = []
+    for entry in proc.stdout.decode("utf-8", errors="surrogateescape").split("\0"):
+        if entry:
+            meta, path = entry.split("\t", 1)
+            files.append((meta.split(" ")[0], path))
+    return files
+
+
+def check_committed_files(files: List[Tuple[str, str]]) -> List[Violation]:
+    """
+    Reject committed files that this scan can't see through, or that change what a tool runs.
+
+    Only what is committed counts: a contributor's own `target/`, `__pycache__/` or `.claude/` is fine.
+    """
+    violations: List[Violation] = []
+    for mode, path in files:
+        parts = path.split("/")
+        if not AGENT_SETTINGS.isdisjoint(parts):
+            code, why = "COMMITTED_AGENT_SETTINGS", "settings of an AI tool can run commands for whoever opens the repository"
+        elif "__pycache__" in parts or path.endswith((".pyc", ".pyo")):
+            code, why = "COMMITTED_BUILD_OUTPUT", "Python can run compiled code in place of the source that was reviewed"
+        elif parts[0] in OUTPUT_DIRS and len(parts) > 1:
+            code, why = "COMMITTED_BUILD_OUTPUT", "this directory is for build output, and no gate reads it"
+        elif mode not in ("100644", "100755") and parts[0] not in UPSTREAM_ROOT_DIRS:
+            code, why = "COMMITTED_LINK", "a symbolic link or submodule can hide code from this scan"
+        else:
+            continue
+        violations.append(Violation(path, 0, code, f"This may not be committed: {why}."))
+    return violations
+
+
 def parse_active_assumption_scopes(ledger_path: Path) -> Dict[str, List[str]]:
     """
     Extract all ACTIVE ASM-NNN IDs and their path scope prefixes from TRUST_LEDGER.md.
@@ -388,37 +457,35 @@ def is_assumption_in_scope(
     )
 
 
-def strip_line_comment(line: str, is_shell: bool = False, is_antt: bool = False) -> str:
-    """
-    Remove trailing line comment while respecting quoted string literals.
+def line_comment_marker(path: Path) -> str:
+    """What begins a line comment in this file."""
+    if path.name in BUILD_FILENAMES or path.suffix in BUILD_EXTENSIONS:
+        return "#"
+    return "--" if path.suffix in (".antt", ".lean") else "//"
 
-    Prevents `"https://..." /* sorry */` from hiding code behind URL slashes.
+
+def strip_line_comment(line: str, marker: str) -> str:
     """
-    marker = "#" if is_shell else ("--" if is_antt else "//")
-    mlen = len(marker)
-    in_quote: str | None = None
+    Remove the line comment that ends this line, if it surely is one.
+
+    One line can't show whether it begins inside a block comment or a string, where `marker` means
+    nothing: in `{- -- -} axiom`, the axiom is real. But code can only follow on the same line once
+    that comment or string ends. So a comment stays if it holds anything that could end one, and the
+    words in it count as code.
+    """
+    quote: str | None = None
     i = 0
-    n = len(line)
-    while i < n:
+    while i < len(line):
         ch = line[i]
-        if in_quote is not None:
-            if ch == "\\" and i + 1 < n:
-                i += 2
-                continue
-            if ch == in_quote:
-                in_quote = None
-            i += 1
-            continue
-        if ch == '"':
-            in_quote = '"'
-            i += 1
-            continue
-        if ch == "'" and is_shell:
-            in_quote = "'"
-            i += 1
-            continue
-        if line[i : i + mlen] == marker:
-            return line[:i]
+        if quote is not None:
+            if ch == "\\":
+                i += 1
+            elif ch == quote:
+                quote = None
+        elif ch == '"' or (ch == "'" and marker == "#"):
+            quote = ch
+        elif line.startswith(marker, i):
+            return line if EDGE_RES[marker].search(line, i) else line[:i]
         i += 1
     return line
 
@@ -492,7 +559,8 @@ def scan_file(
     violations: List[Violation] = []
     asm005_count = 0
     rel = path.relative_to(root).as_posix()
-    is_build = path.name in BUILD_FILENAMES or path.suffix in BUILD_EXTENSIONS
+    marker = line_comment_marker(path)
+    is_build = marker == "#"
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
 
     if is_build:
@@ -503,7 +571,7 @@ def scan_file(
             has_asm005 = "ASM-005" in tags_in_ctx and "ASM-005" in active_set and is_assumption_in_scope(
                 rel, "ASM-005", scopes
             )
-            code_part = strip_line_comment(logical, is_shell=True)
+            code_part = strip_line_comment(logical, marker)
             if UNPROVED_FLAG_RE.search(logical) or BAZEL_UNPROVED_RE.search(code_part):
                 if strict_tier2 or not has_asm005:
                     violations.append(
@@ -511,7 +579,7 @@ def scan_file(
                             rel,
                             start_ln,
                             "UNPROVED_FLAG",
-                            "`--unproved` / `proved = False` is forbidden under --strict-tier2 "
+                            "`--unproved`, `proved = False` and `unproved = [...]` are forbidden under --strict-tier2 "
                             "and may never be authorized by permanent assumptions (only in-scope ASM-005 in Tier 0).",
                         )
                     )
@@ -580,7 +648,7 @@ def scan_file(
                 )
 
         is_antt = path.suffix == ".antt"
-        code_only = strip_line_comment(raw_line, is_shell=False, is_antt=is_antt)
+        code_only = strip_line_comment(raw_line, marker)
 
         # 3. Disallow bare `sorry` / `admit` and AnTT `?hole` / `{! ... !}` placeholders
         if FORBIDDEN_PLACEHOLDER_RE.search(code_only) or (
@@ -811,6 +879,7 @@ def main(argv: List[str] | None = None) -> int:
     lock_base_notes: List[str] = []
 
     all_violations.extend(check_forbidden_cargo_configs(root))
+    all_violations.extend(check_committed_files(list_committed_files(root)))
 
     if args.spec_lock is not None:
         lock_path = (

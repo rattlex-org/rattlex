@@ -27,9 +27,9 @@ if [ ! -f "${REPO_ROOT}/prototypes/ffi_guard_python_demo/test_adversarial_ffi.py
   echo "[FAIL] Missing required artifact: prototypes/ffi_guard_python_demo/test_adversarial_ffi.py" >&2
   exit 1
 fi
-python3 -I -m unittest discover \
-  -s "${REPO_ROOT}/prototypes/ffi_guard_python_demo" \
-  -t "${REPO_ROOT}/prototypes/ffi_guard_python_demo" \
-  -p "test_*.py" -v
+python3 -I "${REPO_ROOT}/scripts/run_unittest_guarded.py" \
+  --root-dir "${REPO_ROOT}/prototypes/ffi_guard_python_demo" \
+  --min-tests 6 \
+  test_adversarial_ffi.py
 
 echo "=== [P1-02c] PASS ==="

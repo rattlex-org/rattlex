@@ -27,9 +27,6 @@ if [ ! -f "${REPO_ROOT}/models/diff_fuzz/test_numa_kernel_diff.c" ]; then
   echo "[FAIL] Missing required artifact: models/diff_fuzz/test_numa_kernel_diff.c" >&2
   exit 1
 fi
-TMP_BIN="$(mktemp /tmp/rattlex_numa_diff.XXXXXX)"
-trap 'rm -f "${TMP_BIN}"' EXIT
-gcc -O2 -Wall -Wextra -Werror "${REPO_ROOT}/models/diff_fuzz/test_numa_kernel_diff.c" -o "${TMP_BIN}"
-"${TMP_BIN}"
+python3 -I "${REPO_ROOT}/scripts/run_c_suites.py" numa
 
 echo "=== [P1-03b] PASS ==="
