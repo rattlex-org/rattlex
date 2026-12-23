@@ -8,6 +8,12 @@ All notable changes to **RattleX** (forked from `anthropics/rattle` at commit `3
 
 Addresses every gate, TCB-protection, spec-conformance, and scope-honesty finding surfaced by an independent external audit of `v0.1-alpha` + PRs `#15`–`#16`:
 
+### One Set of Rules for Contributors (2026-12-23)
+- **`CONTRIBUTING.md` now has one table for all pull requests**: which need an RFC, who updates the lock files, and what a maintainer judges. It used to promise that some merge with no human approval, which `GOVERNANCE.md` rules out during `v0.x`.
+- **Templates no longer ask for two maintainers**, since there is one. From `v1.0` on, Track 1 needs two.
+- **Measured times**: building `antt` takes 4 to 7 minutes on GitHub's runners, not 1 to 3, and Gate 2 about a minute.
+- **The readmes say which tasks can be started today**, and what the others wait for. The heap task texts no longer speak of a fixed limit of 64 GiB.
+
 ### Pending Goals, and No More Unchecked Proofs (2026-12-23)
 - **A goal can be locked before it is proved**: `Goal.antt` in a task's `goal/` folder says what to prove, `GOALS.lock` locks its meaning, and a contributor writes only `Proof.antt`. The first goal is `ptr_to_slot` (`P1-01c`). See [RFC-0003](./rfcs/0003-pending-goals.md).
 - **Proofs that no gate checks are refused**: an `.antt` or `.rt` file outside the checked places used to pass all gates, whatever it said, and four task cards asked for one. No locked theorem was affected.

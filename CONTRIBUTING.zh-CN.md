@@ -4,30 +4,37 @@
 >
 > *English version: [CONTRIBUTING.md](./CONTRIBUTING.md) · 本地开发手册：[docs/DEVELOPING.md](./docs/DEVELOPING.md) · 治理章程：[GOVERNANCE.zh-CN.md](./GOVERNANCE.zh-CN.md) · 维护者名录：[MAINTAINERS.md](./MAINTAINERS.md)*
 
-欢迎人类开发者与 AI Coding Agents 共同参与 **RattleX**！为了解决开源形式化验证项目中**“维护者审 PR 瓶颈”**与**“AI 提交注水证明”**两大顽疾，RattleX 实行**“题面严审、答卷机审”**的双轨协作制度。
+欢迎人类开发者与 AI Coding Agents 共同参与 **RattleX**！证明由门禁检查，所以审阅的人可以把精力放在“它声称了什么”上。
 
 ---
 
-## 一、双轨审批规则（核心纪律）
+## 一、你的 PR 适用哪条规则
 
-### 轨道 1：契约 / 公理 / 硬件模型 / 门禁变更（改题面 → 严审）
-凡修改 [`.github/CODEOWNERS`](./.github/CODEOWNERS) 或 [`SPEC_LOCK.sha256`](./SPEC_LOCK.sha256) 中的受保护路径，**必须**先在 [`rfcs/`](./rfcs/) 提交 RFC（模板见 [`rfcs/0000-template.md`](./rfcs/0000-template.md)）并经 `@rattlex-org/core-maintainers` 审批：
-- 修改已冻结的 `.spec` 契约或 `NORTH_STAR.md`；
-- 新增、放宽或消除 [`TRUST_LEDGER.md`](./TRUST_LEDGER.md) 中的外部假设与缺陷记录；
-- 修改 `SPEC_LOCK.sha256`、`scripts/check_assumptions.py` 或 `.github/workflows/proof-gate.yml`；
-- 修改 AI 助手指令（`AGENTS.md`、`CLAUDE.md`、`skills/`）、CI/治理脚本（`.github/`、`scripts/`、`**/verify_task.sh`）、Gate 3 验收测试套件、`models/` 硬件/系统调用模型、`antt/{kernels,crates,lib}/` 校验内核与标准库、`rattle/{compiler,logic,bootstrap,reference,bazel}/` / `rattle/bootstrap.sh` / `x86-model/` 编译与形式化基座，或 `THEOREM_SIGNATURES.lock` 冻结定理签名锁。
+**`v0.x` 阶段，每个 PR 都由维护者审批，没有自动合入**（见 [`GOVERNANCE.zh-CN.md`](./GOVERNANCE.zh-CN.md#原则四渐进式去中心化与-v20-后社区治理拒绝独裁) 原则四）。区别只在于你要先做什么，以及维护者要判断什么：
 
-**新增定理不需要 RFC。** 只向 `THEOREM_SIGNATURES.lock` 增加条目的 PR，由维护者审阅新增的定理陈述即可。锁文件由你自己更新，步骤见 [`docs/DEVELOPING.md`](./docs/DEVELOPING.md#6-adding-a-theorem-or-a-public-definition)。修改或删除已有条目仍需先提 RFC。
+| 你的改动 | 轨道 | 先提 RFC？ | 锁文件 | 维护者判断什么 |
+| :--- | :---: | :---: | :--- | :--- |
+| 代码、证明、私有引理、文档，或[待证目标](./docs/DEVELOPING.md#7-where-proofs-go-and-how-to-prove-a-pending-goal)的 `Proof.antt` | 2 | 不用 | 不要碰 | 有没有做到该做的事。证明的对错由门禁判定 |
+| 新增公开定理或定义 | 1 | 不用 | [由你更新](./docs/DEVELOPING.md#6-adding-a-theorem-or-a-public-definition) | 新的陈述有没有用 |
+| 修补上锁的文件：测试、任务卡、门禁脚本，或 `TRUST_LEDGER.md` 里的记录 | 1 | 不用，前提是门禁不会因此放过以前拒绝的东西 | 由你更新 `SPEC_LOCK.sha256` | 是不是只做了修补。堵上门禁漏洞时，还要在 [`docs/audit_logs/`](./docs/audit_logs/) 留一份记录 |
+| 修 `antt/`、`rattle/` 或 `x86-model/` 里的缺陷 | 1 | 附上可复现的反例就不用 | 按需更新 | [通道 B](./GOVERNANCE.zh-CN.md#原则三社区独立审计的快披露严合入双通道) 的三个条件 |
+| 改规则：`GOVERNANCE.md`、`NORTH_STAR.md`、`.spec`、已上锁的陈述或目标、外部假设、门禁接受什么，以及对上面三个上游目录的其他改动 | 1 | [要](./rfcs/0000-template.md) | RFC 通过后更新 | RFC 本身 |
 
-### 轨道 2：实现、证明与测试提交（交答卷 → 零人工自动合入）
-只要 PR 对应 [`BLUEPRINT.md`](./BLUEPRINT.md) 或 [`tasks/`](./tasks/) 中的原子任务节点，且**未触碰轨道 1 受保护文件**，即**无需人工 Code Owner 审批**——通过 DCO 与三道自动化 CI 门禁后由 GitHub **Merge Queue** 自动合入（参考样板 [PR #1](https://github.com/rattlex-org/rattlex/pull/1)）：
+- **怎样合入**：DCO 和 Gate 1–3 通过后，由维护者审阅、批准，再放进合并队列。你第一次提 PR 时，GitHub 可能要等维护者点头才会运行检查。
+- **维护者自己的改动**：目前只有[一位维护者](./MAINTAINERS.md)，而 GitHub 不允许任何人批准自己的 PR。这类改动通过同样的门禁后，用管理员权限绕过审批合入，并留下公开记录。从 `v1.0` 起取消这项权限，轨道 1 须由两位维护者签字。
+- **拿不准属于哪一行？** 直接提 PR 问。需要 RFC 的话，维护者会告诉你。
 
-1. **Gate 1（冻结契约哈希锁 + 公理与 `?hole` 扫描，~15s）**：
-   `python3 scripts/check_assumptions.py --ledger TRUST_LEDGER.md --spec-lock SPEC_LOCK.sha256 --root . --strict-tier2`
-2. **Gate 2（AnTT 双核形式化证明，~21s CI / ~2s 验证）**：
-   使用 `antt check` + **`antt-core --kernel both --allow-native-ext nat`**（快核 `judge` + Aeneas 验证慢核 `proved`，零自定义公理）复核 `verified_libs/rattlex_core/`。
-3. **Gate 3（真机 Linux/x86-64 内核与硬件差分套件，~17s）**：
-   零警告（`gcc -O2 -Wall -Wextra -Werror`）覆盖 NUMA `SYS_mbind`、>128 GiB Arena VMA、只读 `mmap` `F_SEAL_WRITE` SafeTensors 与 AVX2/VNNI 量化逐位差分。
+三道门禁：
+
+1. **Gate 1：上锁的文件没被动过，也没有未完成的证明**（CI 约 15 秒）：
+   `python3 -I scripts/check_assumptions.py --ledger TRUST_LEDGER.md --spec-lock SPEC_LOCK.sha256 --root . --strict-tier2`
+   改了上锁的文件一定会被发现；不允许未登记的公理、AnTT `?hole`、`sorry`、`--unproved`、Bazel `proved = False`，也不允许把证明放在没有门禁检查的地方。
+2. **Gate 2：全部 AnTT 证明**（CI 约 1 分钟；构建好 `antt` 之后，本地约 4 秒）：
+   `python3 -I scripts/check_proofs.py`
+   快核 `judge` 与经 Aeneas 验证的 `proved` 两个内核都接受每一条证明，零公理，且已上锁的陈述含义不变。
+3. **Gate 3：真实内核与 CPU 上的测试**（CI 约 25 秒）：
+   `python3 -I scripts/run_c_suites.py`
+   在 Linux x86-64 上测试位图、FFI 守卫、`mbind`、>128 GiB 映射、`safetensors` 文件和 AVX2/VNNI，不允许编译警告，另外测试 Python 桥接。
 
 ---
 

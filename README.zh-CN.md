@@ -35,8 +35,8 @@
 
 | 如果你是…… | 直接前往 |
 | :--- | :--- |
-| **初次了解 RattleX** | 先看下方 [2 分钟本地试跑](#2-分钟本地试跑无需高配编译服务器) 与 [能力与验证状态矩阵](#能力与验证状态矩阵) |
-| **准备提交首个 PR（人类或 AI Agent）** | 阅读 [`docs/DEVELOPING.md`](./docs/DEVELOPING.md)，在 [GitHub Issues](https://github.com/rattlex-org/rattlex/issues) 认领 `5h-ai-budget` 微任务并查阅 [`tasks/`](./tasks/)（参考零人工样板 [PR #1](https://github.com/rattlex-org/rattlex/pull/1)） |
+| **初次了解 RattleX** | 先看下方 [本地试跑](#本地试跑无需高配编译服务器) 与 [能力与验证状态矩阵](#能力与验证状态矩阵) |
+| **准备提交首个 PR（人类或 AI Agent）** | 阅读 [`docs/DEVELOPING.md`](./docs/DEVELOPING.md)，再从 [`P1-01c`](./tasks/P1-01-arena-heap/P1-01c-segment-addr/CONTEXT.md) 或[其他可做的任务](#适合上手的贡献方向)开始 |
 | **使用 AI 编程助手（Claude / Gemini / Codex）** | 引导它阅读 [`AGENTS.md`](./AGENTS.md)（[`CLAUDE.md`](./CLAUDE.md) 已自动引用）与 [`skills/rattlex/SKILL.md`](./skills/rattlex/SKILL.md) |
 | **审计可信计算基（TCB）与治理章程** | 直接检查 [`TRUST_LEDGER.md`](./TRUST_LEDGER.md)（`ASM-001`–`ASM-005`）、[`SPEC_LOCK.sha256`](./SPEC_LOCK.sha256)、[`GOVERNANCE.zh-CN.md`](./GOVERNANCE.zh-CN.md) 与 [`docs/audit_logs/`](./docs/audit_logs/) |
 | **了解总目标与多架构路线图** | 阅读 [`NORTH_STAR.md`](./NORTH_STAR.md)、[`BLUEPRINT.md`](./BLUEPRINT.md) 与 [`rfcs/0001-target-machine-interface.md`](./rfcs/0001-target-machine-interface.md) |
@@ -44,7 +44,7 @@
 
 ---
 
-## 2 分钟本地试跑（无需高配编译服务器）
+## 本地试跑（无需高配编译服务器）
 
 完整从源码冷自举 `rattle/bootstrap.sh` 实测需 **3 小时 25 分**、12 核内存峰值 **`20.33 GiB`**（使用 Release [`bootstrap-a88499978`](https://github.com/rattlex-org/rattlex/releases/tag/bootstrap-a88499978) 种子增量自举仅需 **`40m 49s` / `8.76 GiB`**），而**参与、验证并向 RattleX 提交 PR 甚至不需要自己编编译器**。在普通笔记本或标准 Linux x86-64 环境上即可直接运行：
 
@@ -60,11 +60,12 @@ python3 -I scripts/run_c_suites.py
 python3 -I scripts/run_unittest_guarded.py --root-dir prototypes/ffi_guard_python_demo --min-tests 6 test_adversarial_ffi.py
 
 # 3. Gate 2（Linux 或 macOS + Rust/Cargo）：用两个内核检查全部 AnTT 证明，并核对已锁定的定理和待证目标
+#    4 核机器上构建约 5 分钟，检查约 4 秒
 cargo build --manifest-path antt/Cargo.toml --bin antt --bin antt-core
 python3 -I scripts/check_proofs.py
 ```
 
-在 CI（[`proof-gate.yml`](./.github/workflows/proof-gate.yml)）中，Gate 2 通过 **`antt-core --kernel both --allow-native-ext nat`**（快核 `judge` + Aeneas 形式化验证慢核 `proved`）交叉复核每条定理，并将全部定理签名及其传递引用的定义与 [`THEOREM_SIGNATURES.lock`](./THEOREM_SIGNATURES.lock) 逐字比对（彻底堵死“掏空定理结论”绕过），借助精确哈希缓存全程约 **21 秒**；修改 `antt/` 时还会强制运行 AnTT 自身的 Rust 单测（`cargo test`）。
+在 CI（[`proof-gate.yml`](./.github/workflows/proof-gate.yml)）中，Gate 2 通过 **`antt-core --kernel both --allow-native-ext nat`**（快核 `judge` + Aeneas 形式化验证慢核 `proved`）交叉复核每条定理，并将全部定理签名及其传递引用的定义与 [`THEOREM_SIGNATURES.lock`](./THEOREM_SIGNATURES.lock) 逐字比对（彻底堵死“掏空定理结论”绕过），借助精确哈希缓存全程约 1 分钟；修改 `antt/` 时还会强制运行 AnTT 自身的 Rust 单测（`cargo test`）。
 
 ---
 
@@ -93,25 +94,26 @@ python3 -I scripts/check_proofs.py
 
 ---
 
-## 适合立即上手的贡献方向（5 小时 \$20 AI 套餐微任务）
+## 适合上手的贡献方向
 
-[`tasks/`](./tasks/) 中的每个微任务均按**单次 5 小时 \$20 主流 AI 订阅额度**切片（上下文 $\le$ 1,500 行、改动 50–250 行、本地校验 < 5 秒）。
+[`tasks/`](./tasks/) 里的任务都按 \$20 AI 套餐的一个 5 小时窗口切分（上下文 $\le$ 1,500 行，产出 50–250 行）。
 
-在 `v0.x` 启动阶段，`.github/CODEOWNERS` 执行**默认全审（`* @rattlex-org/core-maintainers`）**并配合 GitHub 强制 Code Owner 审批——零人工自动合入暂缓开放，待端到端 `.rt` 机器码 `verdict` 与隔离 CI 沙盒落成后再评估分级放开。所有 PR 仍须通过 DCO + Gates 1–3 后经维护者审批进入 Merge Queue。
+| 任务 | 今天能开始吗 | 需要 Rattle 编译器吗 | 从这里开始 |
+| :--- | :--- | :---: | :--- |
+| **从地址反查槽位（`P1-01c`）** | **能。** 目标已上锁，只要写一个约 80 行的 AnTT 文件 | 否 | [任务卡](./tasks/P1-01-arena-heap/P1-01c-segment-addr/CONTEXT.md) |
+| **给现有模型补定理** | 能，随时可以 | 否 | [`docs/DEVELOPING.md` 第 6 节](./docs/DEVELOPING.md#6-adding-a-theorem-or-a-public-definition) |
+| **复现自举** | 能，需要 32 GiB 内存（冷自举 `20.3 GiB`，种子增量 `8.8 GiB`、`41m`） | 自举就是在构建它 | [审计记录](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md) |
+| **补 Gate 3 缺的测试（`KD-002` 至 `KD-004`）** | 快了：请先到 [Discussions](https://github.com/rattlex-org/rattlex/discussions) 问一声 | 否 | [`TRUST_LEDGER.md`](./TRUST_LEDGER.md) |
+| **第一条机器码证明 `SliceGuard.rt`（`P1-02`）** | 还不能：由维护者来做 | 是 | [`tasks/P1-02-ffi-guard/`](./tasks/P1-02-ffi-guard/) |
+| **堆、直接 I/O、8 位浮点、VNNI 内核** | 还不能：各议题写明了在等什么 | 大多需要 | [#3](https://github.com/rattlex-org/rattlex/issues/3) · [#6](https://github.com/rattlex-org/rattlex/issues/6) · [#7](https://github.com/rattlex-org/rattlex/issues/7) · [#8](https://github.com/rattlex-org/rattlex/issues/8) |
 
-| 方向 | 是否需要完整编译编译器？ | 入口 |
-| :--- | :---: | :--- |
-| **Arena 堆核心与集成（`P1-01`）** | 否（C + AnTT） | [`tasks/P1-01-arena-heap/`](./tasks/P1-01-arena-heap/) · [Open Issues](https://github.com/rattlex-org/rattlex/issues) |
-| **受守卫 FFI 与污点包装（`P1-02`）** | 否（C + AnTT） | [`tasks/P1-02-ffi-guard/`](./tasks/P1-02-ffi-guard/) · [Open Issues](https://github.com/rattlex-org/rattlex/issues) |
-| **NUMA 差分与模型证明（`P1-03`）** | 否（C + AnTT） | [`tasks/P1-03-numa-hints/`](./tasks/P1-03-numa-hints/) · [Open Issues](https://github.com/rattlex-org/rattlex/issues) |
-| **AnTT 形式化定理与零公理引理** | 否（`cargo build -p antt`） | [`verified_libs/rattlex_core/`](./verified_libs/rattlex_core/) |
-| **完整编译器可复现构建（`rattle/`）** | 可选（冷自举 `20.3 GiB` / 种子增量 `8.8 GiB` 仅 `41m`） | [`docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md`](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md) · [`rattle/bootstrap.sh`](./rattle/bootstrap.sh) |
+`v0.x` 阶段，每个 PR 都要先通过 DCO 和 Gate 1–3，再由维护者审阅批准，没有自动合入。
 
 > [!TIP]
-> **Fork 提交 PR 提醒**：
-> 1. 所有提交需携带 DCO 签名（`git commit -s`）。
-> 2. 在 GitHub 上从你的 Fork 发起 PR 时，请确认 **base repository** 指向 **`rattlex-org/rattlex` 的 `main`**（而非上游 `anthropics/rattle`）。
-> 3. Track 1 修改（`AGENTS.md`、`CLAUDE.md`、`skills/`、`.spec`、`TRUST_LEDGER.md`、`SPEC_LOCK.sha256`、`THEOREM_SIGNATURES.lock`、`.github/`、`scripts/`、Gate 3 测试套件、`models/`、`antt/{kernels,crates,lib}/`、`rattle/{compiler,logic,bootstrap,reference,bazel}/`、`x86-model/`）需先在 [`rfcs/`](./rfcs/) 提交 Spec RFC 并经核心维护者审批。只新增定理的 PR [需要审阅，但不需要 RFC](./docs/DEVELOPING.md#6-adding-a-theorem-or-a-public-definition)。
+> **从 Fork 提 PR 之前**：
+> 1. 所有提交都要带 DCO 签名（`git commit -s`）。
+> 2. 确认 **base repository** 是 **`rattlex-org/rattlex` 的 `main`**，不是上游 `anthropics/rattle`。
+> 3. 到 [`CONTRIBUTING.zh-CN.md`](./CONTRIBUTING.zh-CN.md#一你的-pr-适用哪条规则) 查一下你的改动要不要先提 RFC。代码、证明和新增定理都不用。
 
 ---
 

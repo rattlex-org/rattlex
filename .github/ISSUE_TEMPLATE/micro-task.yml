@@ -6,7 +6,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Use this template to publish or claim a 5-hour atomic micro-task.
+        Use this template to publish a micro-task that someone can start today. Its task kit has to be on
+        `main` already: a locked `goal/` or `SPEC.spec`, a `CONTEXT.md`, and a `verify_task.sh` that runs.
+        If any of that is missing, open a Discussion or an RFC first.
         See `docs/TASK_SLICING_GUIDE.md` for budget limits (<= 1500 LOC context, 50-250 LOC output, < 5s verify).
   - type: input
     id: task_id
@@ -28,6 +30,7 @@ body:
       label: Target Verification Tier
       options:
         - "Tier 0 (Contract Frozen + Passing Tests)"
+        - "Tier 0.5 (Independent AnTT Model, not yet connected to code)"
         - "Tier 1 (AnTT Logic / MIR Proof Complete)"
         - "Tier 2 (End-to-End Machine Code + Hardware Diff Fuzz)"
     validations:

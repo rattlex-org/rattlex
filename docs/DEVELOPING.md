@@ -1,6 +1,6 @@
 # RattleX Developer & Proof Contributor Handbook (`docs/DEVELOPING.md`)
 
-> *Goal: go from `git clone` to running all local verification gates and landing your first Track-2 PR in under 15 minutes—on a normal laptop, without a 32 GiB build server.*
+> *Goal: go from `git clone` to running all three gates on a normal laptop, without a 32 GiB build server. With 4 cores that takes about 15 minutes, most of it one build of `antt`.*
 
 ---
 
@@ -33,7 +33,7 @@ python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 46 \
 - **If you change a locked file**, such as anything in `scripts/`, `skills/` or `.github/`, or `GOVERNANCE.md`, that is a Track-1 change. Update the lock with `python3 scripts/check_assumptions.py --update-spec-lock SPEC_LOCK.sha256 --root .`
 
 ### Gate 2 — Dual-Kernel AnTT Verification + Frozen Theorem Signature Lock (`judge` + Aeneas `proved`)
-Build `antt` and `antt-core` once (takes ~1–3 min depending on CPU; incremental rebuilds are instant):
+Build `antt` and `antt-core` once. That takes 4 to 7 minutes on the 4 cores of GitHub's runners, and 10 to 20 on 2 cores. You only need to repeat it when `antt/` changes:
 ```bash
 cargo build --manifest-path antt/Cargo.toml --bin antt --bin antt-core
 
@@ -89,28 +89,28 @@ Want to verify that Gate 2 truly catches both broken proofs AND hollowed-out the
    mul-le-mul {n₁ = u0} {m₁ = s0} {n₂ = 255} {m₂ = 128} omega omega
    ```
    *(See `verified_libs/rattlex_core/src/QuantMath.antt` for a working example.)*
-2. **Never Edit `SPEC_LOCK.sha256` or `THEOREM_SIGNATURES.lock` in a Track-2 PR**:
-   Track-2 PRs must leave all frozen lock/spec/kernel files untouched so they qualify for zero-human Merge Queue auto-merge. A PR that adds a public theorem or definition does update both files: see [section 6](#6-adding-a-theorem-or-a-public-definition).
+2. **Update a Lock File Only If Your Change Calls for It**:
+   Code, proofs and private lemmas leave `SPEC_LOCK.sha256` and `THEOREM_SIGNATURES.lock` alone, and a new public theorem or definition updates both: see [section 6](#6-adding-a-theorem-or-a-public-definition). If a gate asks for a new lock and your change is neither, you probably changed something that you didn't mean to.
 3. **Always Run Task-Local `verify_task.sh`**:
    Every micro-task kit under [`tasks/`](../tasks/) contains `NorthStar.spec`, `SPEC.spec`, `CONTEXT.md`, and `verify_task.sh`. Run its `verify_task.sh` before pushing.
 
 ---
 
-## 5. Opening Your First Track-2 PR (Step by Step)
+## 5. Opening Your First Pull Request (Step by Step)
 
 ```bash
 # 1. Fork https://github.com/rattlex-org/rattlex and clone your fork
-git checkout -b feat/p1-02a-slice-guard
+git checkout -b feat/p1-01c-ptr-to-slot
 
-# 2. Implement & verify locally (Gates 1–3)
-python3 scripts/check_assumptions.py --ledger TRUST_LEDGER.md --spec-lock SPEC_LOCK.sha256 --root . --strict-tier2
+# 2. Do the task, here P1-01c, and run its check. It includes Gate 1, and Gate 2 for a proof
+./tasks/P1-01-arena-heap/P1-01c-segment-addr/verify_task.sh
 
 # 3. Commit with DCO sign-off (-s is mandatory!)
-git commit -s -m "feat(P1-02a): implement verified TaintedSlice guard and boundary tests"
-git push -u origin feat/p1-02a-slice-guard
+git commit -s -m "feat(P1-01c): prove ptr_to_slot"
+git push -u origin feat/p1-01c-ptr-to-slot
 ```
 
-When opening the PR on GitHub, **double-check that the Base Repository is `rattlex-org/rattlex` (`main`)** (not upstream `anthropics/rattle`). Once **DCO** and **Gates 1–3** pass, your PR enters the **Merge Queue** and lands automatically.
+When opening the PR on GitHub, **double-check that the Base Repository is `rattlex-org/rattlex` (`main`)** (not upstream `anthropics/rattle`). Once **DCO** and **Gates 1–3** pass, a maintainer reviews it, approves it and adds it to the **merge queue**. [`CONTRIBUTING.md`](../CONTRIBUTING.md#1-which-rules-apply-to-your-pull-request) says which changes need an RFC first.
 
 ---
 

@@ -35,8 +35,8 @@ We preserve Rattle's defining breakthrough—a Rust-like systems language paired
 
 | If you are… | Go directly to |
 | :--- | :--- |
-| **New to RattleX** | Read the [2-Minute Local Quickstart](#try-it-in-2-minutes-no-heavy-build-server-needed) & [Capability Matrix](#verification--capability-matrix) below |
-| **Looking for a first PR (human or AI agent)** | Read [`docs/DEVELOPING.md`](./docs/DEVELOPING.md), pick an open [`5h-ai-budget` issue](https://github.com/rattlex-org/rattlex/issues), and inspect [`tasks/`](./tasks/) (see zero-human sample [PR #1](https://github.com/rattlex-org/rattlex/pull/1)) |
+| **New to RattleX** | Read the [2-Minute Local Quickstart](#try-it-locally-no-heavy-build-server-needed) & [Capability Matrix](#verification--capability-matrix) below |
+| **Looking for a first PR (human or AI agent)** | Read [`docs/DEVELOPING.md`](./docs/DEVELOPING.md), then take [`P1-01c`](./tasks/P1-01-arena-heap/P1-01c-segment-addr/CONTEXT.md) or another task from [Good Places to Help](#good-places-to-help) |
 | **Driving an AI coding agent (Claude / Gemini / Codex)** | Point it at [`AGENTS.md`](./AGENTS.md) ([`CLAUDE.md`](./CLAUDE.md) auto-includes it) and [`skills/rattlex/SKILL.md`](./skills/rattlex/SKILL.md) |
 | **Auditing our trusted computing base (TCB)** | Inspect [`TRUST_LEDGER.md`](./TRUST_LEDGER.md) (`ASM-001`–`ASM-005`), [`SPEC_LOCK.sha256`](./SPEC_LOCK.sha256), [`GOVERNANCE.md`](./GOVERNANCE.md), and [`docs/audit_logs/`](./docs/audit_logs/) |
 | **Exploring roadmap & architecture** | Read [`NORTH_STAR.md`](./NORTH_STAR.md), [`BLUEPRINT.md`](./BLUEPRINT.md), and [`rfcs/0001-target-machine-interface.md`](./rfcs/0001-target-machine-interface.md) |
@@ -44,7 +44,7 @@ We preserve Rattle's defining breakthrough—a Rust-like systems language paired
 
 ---
 
-## Try It in 2 Minutes (No Heavy Build Server Needed)
+## Try It Locally (No Heavy Build Server Needed)
 
 A full from-source `rattle/bootstrap.sh` takes **~3.4 hours** on 12 cores (measured peak **`20.33 GiB`** RAM; **`40m 49s` / `8.76 GiB`** RAM using our seeded `build/rattle` from Release [`bootstrap-a88499978`](https://github.com/rattlex-org/rattlex/releases/tag/bootstrap-a88499978)), **and you do not even need a compiler build to verify or contribute to RattleX**. On any standard laptop or x86-64 Linux box:
 
@@ -60,11 +60,12 @@ python3 -I scripts/run_c_suites.py
 python3 -I scripts/run_unittest_guarded.py --root-dir prototypes/ffi_guard_python_demo --min-tests 6 test_adversarial_ffi.py
 
 # 3. Gate 2 (Linux or macOS + Rust/Cargo): check all AnTT proofs with both kernels, against the locked theorems and pending goals
+#    The build takes about 5 minutes on 4 cores, and the check about 4 seconds
 cargo build --manifest-path antt/Cargo.toml --bin antt --bin antt-core
 python3 -I scripts/check_proofs.py
 ```
 
-In CI ([`proof-gate.yml`](./.github/workflows/proof-gate.yml)), Gate 2 checks every theorem through **both** AnTT kernels (`antt-core --kernel both --allow-native-ext nat`: fast `judge` + Aeneas-verified `proved` kernel) AND locks every theorem statement plus its transitively referenced definitions against [`THEOREM_SIGNATURES.lock`](./THEOREM_SIGNATURES.lock) (blocking silent theorem hollowing) in ~21 seconds using exact-hash cached binaries. When `antt/` is modified, Gate 2 also runs AnTT's Rust deserialization & kernel test suites (`cargo test`).
+In CI ([`proof-gate.yml`](./.github/workflows/proof-gate.yml)), Gate 2 checks every theorem through **both** AnTT kernels (`antt-core --kernel both --allow-native-ext nat`: fast `judge` + Aeneas-verified `proved` kernel) AND locks every theorem statement plus its transitively referenced definitions against [`THEOREM_SIGNATURES.lock`](./THEOREM_SIGNATURES.lock) (blocking silent theorem hollowing) in about a minute, with exact-hash cached binaries. When `antt/` is modified, Gate 2 also runs AnTT's Rust deserialization & kernel test suites (`cargo test`).
 
 ---
 
@@ -93,25 +94,26 @@ We keep our verified claims 100% honest and machine-checkable:
 
 ---
 
-## Good Places to Help (5-Hour \$20 AI-Budget Micro-Tasks)
+## Good Places to Help
 
-Every task under [`tasks/`](./tasks/) is intentionally sliced to fit inside a **single 5-hour \$20 AI subscription session** ($\le$ 1,500 LOC context, 50–250 LOC output, < 5s local verification).
+Tasks under [`tasks/`](./tasks/) are cut to fit one 5-hour session of a \$20 AI subscription ($\le$ 1,500 LOC of context, 50–250 LOC of output).
 
-During the `v0.x` Bootstrap Phase, `.github/CODEOWNERS` enforces **Default-Deny (`* @rattlex-org/core-maintainers`)** paired with `Require review from Code Owners`—zero-human auto-merge is intentionally paused until end-to-end `.rt` machine-code verdicts and isolated CI sandboxing are operational. Every PR must still pass DCO + Gates 1–3 before maintainer approval and Merge Queue landing.
+| Task | Can you start today? | Needs the Rattle compiler? | Start here |
+| :--- | :--- | :---: | :--- |
+| **Look up a slot by its address (`P1-01c`)** | **Yes.** The goal is locked, and the answer is one AnTT file of about 80 lines | No | [Task card](./tasks/P1-01-arena-heap/P1-01c-segment-addr/CONTEXT.md) |
+| **New theorems about the models** | Yes, any time | No | [`docs/DEVELOPING.md`, section 6](./docs/DEVELOPING.md#6-adding-a-theorem-or-a-public-definition) |
+| **Reproducing the bootstrap** | Yes, with 32 GiB of memory (cold `20.3 GiB`, seeded `8.8 GiB` in `41m`) | It builds it | [Audit log](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md) |
+| **Tests that Gate 3 lacks (`KD-002` to `KD-004`)** | Soon: ask in [Discussions](https://github.com/rattlex-org/rattlex/discussions) first | No | [`TRUST_LEDGER.md`](./TRUST_LEDGER.md) |
+| **First machine-code proof, `SliceGuard.rt` (`P1-02`)** | Not yet: the maintainer is on it | Yes | [`tasks/P1-02-ffi-guard/`](./tasks/P1-02-ffi-guard/) |
+| **Heap, direct I/O, 8-bit floats, VNNI kernels** | Not yet: each issue says what it waits for | Mostly | [#3](https://github.com/rattlex-org/rattlex/issues/3) · [#6](https://github.com/rattlex-org/rattlex/issues/6) · [#7](https://github.com/rattlex-org/rattlex/issues/7) · [#8](https://github.com/rattlex-org/rattlex/issues/8) |
 
-| Focus Area | Needs Full Compiler Build? | Entry Point |
-| :--- | :---: | :--- |
-| **Arena Heap Core & Integration (`P1-01`)** | No (C + AnTT) | [`tasks/P1-01-arena-heap/`](./tasks/P1-01-arena-heap/) · [Open Issues](https://github.com/rattlex-org/rattlex/issues) |
-| **Guarded FFI & Taint Wrapper (`P1-02`)** | No (C + AnTT) | [`tasks/P1-02-ffi-guard/`](./tasks/P1-02-ffi-guard/) · [Open Issues](https://github.com/rattlex-org/rattlex/issues) |
-| **NUMA Differential & Model Proofs (`P1-03`)** | No (C + AnTT) | [`tasks/P1-03-numa-hints/`](./tasks/P1-03-numa-hints/) · [Open Issues](https://github.com/rattlex-org/rattlex/issues) |
-| **AnTT Formal Proofs & Zero-Axiom Lemmas** | No (`cargo build -p antt`) | [`verified_libs/rattlex_core/`](./verified_libs/rattlex_core/) |
-| **Reproducible Compiler Bootstrap (`rattle/`)** | Optional (cold `20.3 GiB` / seeded `8.8 GiB` in `41m`) | [`docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md`](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md) · [`rattle/bootstrap.sh`](./rattle/bootstrap.sh) |
+During `v0.x`, a maintainer reviews and approves every pull request after DCO and Gates 1–3 pass. Nothing merges on its own.
 
 > [!TIP]
-> **Fork PR Checklist**:
+> **Before you open a pull request from a fork**:
 > 1. Sign commits with DCO (`git commit -s`).
-> 2. When opening a PR from your fork on GitHub, ensure the **base repository** is **`rattlex-org/rattlex` (`main`)**—not upstream `anthropics/rattle`.
-> 3. Track-1 edits (`AGENTS.md`, `CLAUDE.md`, `skills/`, `.spec`, `TRUST_LEDGER.md`, `SPEC_LOCK.sha256`, `THEOREM_SIGNATURES.lock`, `.github/`, `scripts/`, Gate-3 test suites, `models/`, `antt/{kernels,crates,lib}/`, `rattle/{compiler,logic,bootstrap,reference,bazel}/`, `x86-model/`) require an RFC under [`rfcs/`](./rfcs/) and core maintainer sign-off. A PR that only adds theorems needs [a review, but no RFC](./docs/DEVELOPING.md#6-adding-a-theorem-or-a-public-definition).
+> 2. Make sure that the **base repository** is **`rattlex-org/rattlex` (`main`)**, not upstream `anthropics/rattle`.
+> 3. Look up in [`CONTRIBUTING.md`](./CONTRIBUTING.md#1-which-rules-apply-to-your-pull-request) whether your change needs an RFC first. Code, proofs and new theorems don't.
 
 ---
 
