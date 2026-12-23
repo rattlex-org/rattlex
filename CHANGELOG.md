@@ -8,6 +8,10 @@ All notable changes to **RattleX** (forked from `anthropics/rattle` at commit `3
 
 Addresses every gate, TCB-protection, spec-conformance, and scope-honesty finding surfaced by an independent external audit of `v0.1-alpha` + PRs `#15`–`#16`:
 
+### When a Change Needs an RFC (2026-12-23)
+- **`GOVERNANCE.md` now says it itself** ([RFC-0004](./rfcs/0004-when-an-rfc-is-needed.md)): an RFC comes first if a change widens the rules for what counts. New theorems, repairs, and upstream fixes with a reproducer need none, but the last two may not make a gate or a proof kernel accept more. The rule can't be used to change itself.
+- **`NORTH_STAR.md` and the manifesto no longer speak of a limit around 64 GiB.** The goals are the same.
+
 ### One Set of Rules for Contributors (2026-12-23)
 - **`CONTRIBUTING.md` now has one table for all pull requests**: which need an RFC, who updates the lock files, and what a maintainer judges. It used to promise that some merge with no human approval, which `GOVERNANCE.md` rules out during `v0.x`.
 - **Templates no longer ask for two maintainers**, since there is one. From `v1.0` on, Track 1 needs two.

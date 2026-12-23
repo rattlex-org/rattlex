@@ -10,15 +10,15 @@
 
 ## 一、你的 PR 适用哪条规则
 
-**`v0.x` 阶段，每个 PR 都由维护者审批，没有自动合入**（见 [`GOVERNANCE.zh-CN.md`](./GOVERNANCE.zh-CN.md#原则四渐进式去中心化与-v20-后社区治理拒绝独裁) 原则四）。区别只在于你要先做什么，以及维护者要判断什么：
+**`v0.x` 阶段，每个 PR 都由维护者审批，没有自动合入**（见 [`GOVERNANCE.zh-CN.md`](./GOVERNANCE.zh-CN.md#原则四渐进式去中心化与-v20-后社区治理拒绝独裁) 原则四）。区别只在于你要先做什么，以及维护者要判断什么。何时需要 RFC 由 [`GOVERNANCE.zh-CN.md`](./GOVERNANCE.zh-CN.md#何时需要-rfc) 规定，表格不清楚时以它为准：
 
 | 你的改动 | 轨道 | 先提 RFC？ | 锁文件 | 维护者判断什么 |
 | :--- | :---: | :---: | :--- | :--- |
 | 代码、证明、私有引理、文档，或[待证目标](./docs/DEVELOPING.md#7-where-proofs-go-and-how-to-prove-a-pending-goal)的 `Proof.antt` | 2 | 不用 | 不要碰 | 有没有做到该做的事。证明的对错由门禁判定 |
 | 新增公开定理或定义 | 1 | 不用 | [由你更新](./docs/DEVELOPING.md#6-adding-a-theorem-or-a-public-definition) | 新的陈述有没有用 |
 | 修补上锁的文件：测试、任务卡、门禁脚本，或 `TRUST_LEDGER.md` 里的记录 | 1 | 不用，前提是门禁不会因此放过以前拒绝的东西 | 由你更新 `SPEC_LOCK.sha256` | 是不是只做了修补。堵上门禁漏洞时，还要在 [`docs/audit_logs/`](./docs/audit_logs/) 留一份记录 |
-| 修 `antt/`、`rattle/` 或 `x86-model/` 里的缺陷 | 1 | 附上可复现的反例就不用 | 按需更新 | [通道 B](./GOVERNANCE.zh-CN.md#原则三社区独立审计的快披露严合入双通道) 的三个条件 |
-| 改规则：`GOVERNANCE.md`、`NORTH_STAR.md`、`.spec`、已上锁的陈述或目标、外部假设、门禁接受什么，以及对上面三个上游目录的其他改动 | 1 | [要](./rfcs/0000-template.md) | RFC 通过后更新 | RFC 本身 |
+| 修 `antt/`、`rattle/` 或 `x86-model/` 里的缺陷 | 1 | 附上可复现的反例就不用，除非证明内核或证明器会因此接受以前拒绝的东西 | 按需更新 | [通道 B](./GOVERNANCE.zh-CN.md#原则三社区独立审计的快披露严合入双通道) 的三个条件 |
+| 改规则：`GOVERNANCE.md`、`NORTH_STAR.md`、这张表、`.spec`、已上锁的陈述或目标、外部假设、门禁接受什么，以及对上面三个上游目录的其他改动 | 1 | [要](./rfcs/0000-template.md) | RFC 通过后更新 | RFC 本身 |
 
 - **怎样合入**：DCO 和 Gate 1–3 通过后，由维护者审阅、批准，再放进合并队列。你第一次提 PR 时，GitHub 可能要等维护者点头才会运行检查。
 - **维护者自己的改动**：目前只有[一位维护者](./MAINTAINERS.md)，而 GitHub 不允许任何人批准自己的 PR。这类改动通过同样的门禁后，用管理员权限绕过审批合入，并留下公开记录。从 `v1.0` 起取消这项权限，轨道 1 须由两位维护者签字。
