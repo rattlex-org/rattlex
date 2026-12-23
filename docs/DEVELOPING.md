@@ -17,7 +17,7 @@
 
 ## 2. Running All Three Gates Locally
 
-### Gate 1 — Frozen `SPEC_LOCK.sha256` & Assumption/Hole Scan (~0.05s)
+### Gate 1 — Frozen `SPEC_LOCK.sha256` & Assumption/Hole Scan (~1s)
 ```bash
 python3 scripts/check_assumptions.py \
   --ledger TRUST_LEDGER.md \
@@ -25,9 +25,12 @@ python3 scripts/check_assumptions.py \
   --root . \
   --strict-tier2
 
-# Run the proof-gate & signature-lock unit test suites
-python3 -m unittest discover -s scripts -p "test_*.py" -v
+# Run the unit tests of the gate scripts
+python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 41 \
+  test_check_assumptions.py test_check_theorem_signatures.py test_run_unittest_guarded.py
 ```
+- **If it flags a word in a comment**: a comment that also holds a quotation mark, or the start or end of a block comment, counts as code. Reword it.
+- **If you change a locked file**, such as anything in `scripts/`, `skills/` or `.github/`, or `GOVERNANCE.md`, that is a Track-1 change. Update the lock with `python3 scripts/check_assumptions.py --update-spec-lock SPEC_LOCK.sha256 --root .`
 
 ### Gate 2 — Dual-Kernel AnTT Verification + Frozen Theorem Signature Lock (`judge` + Aeneas `proved`)
 Build `antt` and `antt-core` once (takes ~1–3 min depending on CPU; incremental rebuilds are instant):
@@ -58,12 +61,20 @@ python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 6 gate
 
 ### Gate 3 — Real-Kernel, CPU Differential & Guarded FFI Suites (~3s on Linux x86-64)
 ```bash
-gcc -O2 -Wall -Wextra -Werror models/diff_fuzz/test_numa_kernel_diff.c -o /tmp/t_numa && /tmp/t_numa
-gcc -O2 -Wall -Wextra -Werror runtime/arena_heap/bench/vma_128gib_stress.c -o /tmp/t_vma && /tmp/t_vma
-gcc -O2 -Wall -Wextra -Werror -Iruntime/ffi_guard runtime/ffi_guard/test_slice_guard.c -o /tmp/t_slice && /tmp/t_slice
-gcc -O2 -Wall -Wextra -Werror verified_libs/safetensors/test_safetensors_mmap.c -o /tmp/t_st && /tmp/t_st
-gcc -O2 -Wall -Wextra -Werror -mavx2 verified_libs/quant_kernels/test_quant_vnni_diff.c -o /tmp/t_vnni && /tmp/t_vnni
-python3 -m unittest prototypes/ffi_guard_python_demo/test_adversarial_ffi.py -v
+python3 -I scripts/run_c_suites.py             # all C suites, or name some: bitmap64 slice_guard numa ...
+python3 -I scripts/run_c_suites.py --sanitize  # as CI runs it, with gcc's sanitizers (needs libasan and libubsan)
+python3 -I scripts/run_unittest_guarded.py --root-dir prototypes/ffi_guard_python_demo --min-tests 6 test_adversarial_ffi.py
+```
+
+The tests are locked, but the headers that they test, `bitmap64.h` and `slice_guard.h`, are for you to change. Such a header:
+- includes only `<limits.h>`, `<stdbool.h>`, `<stddef.h>` and `<stdint.h>`, and calls nothing outside it;
+- defines only `static` functions and variables, whose names begin with `rx_`;
+- defines only macros that are constants, whose names begin with `RX_` or `RATTLEX_`;
+- uses no attributes, assembly or pragmas.
+
+After a change to `run_c_suites.py` itself, also run its tests:
+```bash
+python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 8 gate3_end_to_end.py
 ```
 
 ---

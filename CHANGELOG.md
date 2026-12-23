@@ -8,6 +8,13 @@ All notable changes to **RattleX** (forked from `anthropics/rattle` at commit `3
 
 Addresses every gate, TCB-protection, spec-conformance, and scope-honesty finding surfaced by an independent external audit of `v0.1-alpha` + PRs `#15`–`#16`:
 
+### Four Gate Bypasses Closed (2026-12-23)
+- **Hidden words (`SEC-01`)**: Gate 1 no longer takes code after a block comment or a string for a comment, and also refuses Bazel's `unproved = [...]`.
+- **Skipped Python tests (`SEC-02`)**: a file that shadows a module, committed bytecode, or tested code that exits can no longer pass for a success.
+- **Skipped C tests (`SEC-04`)**: the new `scripts/run_c_suites.py` runs all C suites with one command. A header under test can't end the test, change its macros or reach outside itself. Gate 3 also runs these tests with sanitizers.
+- **Unlocked files (`SEC-05`)**: `SPEC_LOCK.sha256` now covers governance and license files, all of `.github/`, `scripts/` and `skills/`, and every `AGENTS.md`, `CLAUDE.md` and `GEMINI.md`. Gate 1 refuses committed symbolic links, bytecode, build output and settings of AI tools.
+- See the [audit log](./docs/audit_logs/2026-12-23-gate-bypasses.md) for the attacks, the tests and what isn't covered.
+
 ### Corrections to the Public Record (2026-12-23)
 - **The compiler's own verdict is conditional, and now says so**: all 307 `//compiler:proved` tests pass, but the verdict of `//compiler/cli/rattle` covers its MIR, not its executable, and assumes 141 axioms about AnTT. This is upstream's design. `TRUST_LEDGER.md` now lists that interface in the TCB.
 - **`62.89 GiB` isn't a fixed limit of the upstream heap**: repeated runs show that under `max_map_count = 65,530` any alternating pattern of large blocks can fail after about 65,520 blocks, and that the result varies from run to run.

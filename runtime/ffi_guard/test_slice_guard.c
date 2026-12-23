@@ -11,6 +11,12 @@
 
 #include "slice_guard.h"
 
+/* The checks below compare results with the header's own names, so those need fixed, distinct values */
+_Static_assert(RX_OK == 0 && RX_ERR_NULL_PTR == -1 && RX_ERR_MISALIGNED == -2 &&
+                   RX_ERR_LEN_OVERFLOW == -3 && RX_ERR_ADDR_WRAP == -4 && RX_ERR_OVERLAP == -5 &&
+                   RX_ERR_INVALID_META == -6,
+               "status codes");
+
 static uint64_t xorshift64(uint64_t *state) {
     uint64_t x = *state;
     x ^= x << 13;

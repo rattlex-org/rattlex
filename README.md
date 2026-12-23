@@ -56,13 +56,8 @@ cd rattlex
 python3 -I scripts/check_assumptions.py --ledger TRUST_LEDGER.md --spec-lock SPEC_LOCK.sha256 --root . --strict-tier2
 
 # 2. Gate 3 (~3s, gcc + isolated Python 3 on Linux x86-64): real-kernel bitmap64, VMA stress, mmap F_SEAL_WRITE, NUMA, Guarded FFI & AVX2/VNNI suites
-gcc -O2 -Wall -Wextra -Werror -Iruntime/arena_heap runtime/arena_heap/tests/test_bitmap64.c -o /tmp/t_bm64 && /tmp/t_bm64
-gcc -O2 -Wall -Wextra -Werror runtime/arena_heap/bench/vma_128gib_stress.c -o /tmp/t_vma && /tmp/t_vma
-gcc -O2 -Wall -Wextra -Werror -Iruntime/ffi_guard runtime/ffi_guard/test_slice_guard.c -o /tmp/t_slice && /tmp/t_slice
-gcc -O2 -Wall -Wextra -Werror verified_libs/safetensors/test_safetensors_mmap.c -o /tmp/t_st && /tmp/t_st
-gcc -O2 -Wall -Wextra -Werror -mavx2 verified_libs/quant_kernels/test_quant_vnni_diff.c -o /tmp/t_vnni && /tmp/t_vnni
-gcc -O2 -Wall -Wextra -Werror models/diff_fuzz/test_numa_kernel_diff.c -o /tmp/t_numa && /tmp/t_numa
-python3 -I scripts/run_unittest_guarded.py --root-dir prototypes/ffi_guard_python_demo --min-tests 5 test_adversarial_ffi.py
+python3 -I scripts/run_c_suites.py
+python3 -I scripts/run_unittest_guarded.py --root-dir prototypes/ffi_guard_python_demo --min-tests 6 test_adversarial_ffi.py
 
 # 3. Gate 2 (Linux or macOS + Rust/Cargo): check verified_libs/rattlex_core/ + dual-kernel Theorem Signature & unlisted-theorem Lock
 cargo build --manifest-path antt/Cargo.toml --bin antt --bin antt-core
@@ -87,7 +82,7 @@ We keep our verified claims 100% honest and machine-checkable:
 
 | Pillar | Governance / AnTT Proof (Gate 1–2) | Real-Kernel / Hardware Suite (Gate 3) | `.rt` Machine-Code `verdict` |
 | :--- | :---: | :---: | :---: |
-| **Frozen Spec & Signature Lock** (`SPEC_LOCK.sha256`, `THEOREM_SIGNATURES.lock`, Default-Deny `CODEOWNERS`) | 🟢 51 locked files + Default-Deny + every public name locked with its meaning (`159`) | 🟢 37/37 guarded scanner, symlink `.cargo`, RCE & anti-hollowing tests | — |
+| **Frozen Spec & Signature Lock** (`SPEC_LOCK.sha256`, `THEOREM_SIGNATURES.lock`, Default-Deny `CODEOWNERS`) | 🟢 72 locked files + Default-Deny + every public name locked with its meaning (`159`) | 🟢 55/55 guarded scanner, symlink `.cargo`, RCE & anti-hollowing tests | — |
 | **Dual-Kernel AnTT Checking** (`judge` + Aeneas `proved`) | 🟢 **39 substantive theorems** + 2 boundary stubs (0 axioms; Tier 0.5 models) | 🟢 Exact-hash CI cache + `cargo test` on `antt/` diffs (incl. `books.rs`/`rows.rs` fixes) | 🔵 Independent 3rd checker (`P4-01`) |
 | **Compiler Bootstrap & Proofs** (`rattle/`, `a88499978`) | 🟢 Cold (`6d4bbcbae`) + Incremental (`a88499978`) `Stage 4 === Stage 5` ([audit log](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md)) | 🟢 `//tests/programs/cat` + `6/6` `library/heap` tests + 17-case real `.rt` VMA probe | 🟢 **307/307** `//compiler:proved` tests + 20/20 `//compiler:verdicts` PASS (`51m 17s`, `18.67 GiB`). The compiler's own verdict is conditional: it covers its MIR, not its executable, and [assumes 141 axioms](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md#what-these-results-cover) about AnTT |
 | **>128 GiB Arena Heap** (`Bitmap64`, `SegmentAddr`, `vma_128gib_stress`) | 🟢 14 theorems (`P1-01b/c`, Tier 0.5) | 🟢 Real `.rt` `library/heap` VMA probe (one mapping per alternating `>= 1.50 MiB` block, so allocation [can fail after ~65,520 blocks](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md#whether-an-allocation-fails-varies-from-run-to-run-added-2026-12-23) at `max_map_count=65,530`) + C `test_bitmap64.c` | 🔵 Scoped after `SliceGuard.rt` (Issue `#3`) |
