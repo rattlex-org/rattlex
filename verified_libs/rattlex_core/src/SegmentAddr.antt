@@ -2,24 +2,38 @@
 -- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 -- P1-01c: Formal Segment Address Refinement, Bounds, and Disjointness Proofs (AnTT).
--- Target-independent per RFC-0001. Zero custom axioms.
+-- Target-independent per RFC-0001. RFC-0002 explains the layout. Zero custom axioms.
 
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from native.Nat use mul-le-mul_right
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from native.Nat use add-mul-mod_self_right, mul-le-mul_right
 from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
-from std.Path use ◌≡◌
+from std.Path use refl, ◌∙◌, ◌≡◌
 
 abbrev pub U64_LIMIT : ℕ
 U64_LIMIT = 2 ^ 64
 
+-- The same as `IsPowerOfTwo` in Rattle's `core`, so that a contract about `.rt` code can meet it.
+abbrev pub IsPowerOfTwo : ℕ → Type 0
+IsPowerOfTwo x = (exponent : ℕ) × (x ≡ 2 ^ exponent)
+
+-- `valid_segment` of P1-01c/SPEC.spec, clause by clause.
 pub record SegmentLayout : Type 0 where
   pub base_addr : ℕ
   pub block_size : ℕ
   pub seg_size : ℕ
+  pub block_pow2 : IsPowerOfTwo block_size
   pub block_ge_16 : 16 ≤ block_size
   pub seg_eq : seg_size ≡ 64 * block_size
   pub base_nz : 0 < base_addr
-  pub no_wrap : base_addr + seg_size ≤ U64_LIMIT
+  pub base_aligned : base_addr % block_size ≡ 0
+  pub no_wrap : base_addr + seg_size < U64_LIMIT
+
+-- Such layouts exist: 64 blocks of 512 KiB, which is a segment of 32 MiB.
+abbrev example_segment : SegmentLayout
+example_segment = record {
+  base_addr = 2 ^ 46; block_size = 2 ^ 19; seg_size = 2 ^ 25;
+  block_pow2 = (19, refl); block_ge_16 = omega; seg_eq = refl;
+  base_nz = omega; base_aligned = refl; no_wrap = omega }
 
 abbrev pub slot_ptr : SegmentLayout → ℕ → ℕ
 slot_ptr s idx = s.base_addr + idx * s.block_size
@@ -33,7 +47,7 @@ slot_ptr_in_bounds s idx h =
 
 -- 2. Every valid slot byte interval stays strictly below 2^64 (zero u64 wraparound).
 pub slot_ptr_no_overflow : (s : SegmentLayout) (idx : ℕ) → idx < 64
-    → slot_ptr s idx + s.block_size ≤ U64_LIMIT
+    → slot_ptr s idx + s.block_size < U64_LIMIT
 slot_ptr_no_overflow s idx h =
     let b = slot_ptr_in_bounds s idx h
     in omega (b.1, s.no_wrap)
@@ -51,3 +65,7 @@ distinct_slots_disjoint s i j hi hj hneq =
           let step : (j + 1) * s.block_size ≤ i * s.block_size = mul-le-mul_right s.block_size omega
           in inr (omega step)
       ]
+
+-- 4. Every slot is aligned to the block size.
+pub slot_ptr_aligned : (s : SegmentLayout) (idx : ℕ) → slot_ptr s idx % s.block_size ≡ 0
+slot_ptr_aligned s idx = add-mul-mod_self_right s.base_addr idx s.block_size ∙ s.base_aligned

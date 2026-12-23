@@ -28,7 +28,7 @@ if [ ! -f "${MODEL_FILE}" ]; then
   echo "[FAIL] Missing required artifact: verified_libs/rattlex_core/src/SegmentAddr.antt" >&2
   exit 1
 fi
-for thm in slot_ptr_in_bounds slot_ptr_no_overflow distinct_slots_disjoint; do
+for thm in slot_ptr_in_bounds slot_ptr_no_overflow distinct_slots_disjoint slot_ptr_aligned; do
   if ! grep -q "rattlex_core.SegmentAddr.${thm}" "${REPO_ROOT}/THEOREM_SIGNATURES.lock"; then
     echo "[FAIL] Missing locked theorem rattlex_core.SegmentAddr.${thm} in THEOREM_SIGNATURES.lock" >&2
     exit 1

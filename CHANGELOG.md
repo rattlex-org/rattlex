@@ -8,6 +8,11 @@ All notable changes to **RattleX** (forked from `anthropics/rattle` at commit `3
 
 Addresses every gate, TCB-protection, spec-conformance, and scope-honesty finding surfaced by an independent external audit of `v0.1-alpha` + PRs `#15`–`#16`:
 
+### Segment Layout Matches Its Spec (2026-12-23)
+- **`SegmentLayout` (`P1-01c`) now states all of `valid_segment`**: a power-of-two block size and an aligned base were missing, and the segment could end at `2^64` itself. See [RFC-0002](./rfcs/0002-segment-layout.md).
+- **`slot_ptr_aligned` is new, and `slot_ptr_no_overflow` now gives `< 2^64`**: `rattlex_core` has 40 substantive theorems.
+- **The two goals for `ptr_to_slot` are final, and not proved yet.** The RFC shows that they fix every result of the function.
+
 ### Four Gate Bypasses Closed (2026-12-23)
 - **Hidden words (`SEC-01`)**: Gate 1 no longer takes code after a block comment or a string for a comment, and also refuses Bazel's `unproved = [...]`.
 - **Skipped Python tests (`SEC-02`)**: a file that shadows a module, committed bytecode, or tested code that exits can no longer pass for a success.
