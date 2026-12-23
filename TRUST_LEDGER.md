@@ -43,7 +43,7 @@
 | :--- | :--- | :--- | :---: | :--- |
 | `P0-01` | `rattle/`（编译器自举与自身证明基线） | `Verified Baseline (307/307；编译器本体判定有条件)` | `0` | 冷自举 `6d4bbcbae` (`b3ca61e7...`, `204m59s`, `20.33 GiB`) + 增量自举 `a88499978` (`b60672d0...`, `40m49s`, `8.76 GiB`) 均过 `Stage 4 === Stage 5`；`//tests/programs/cat`、`6/6` `library/heap` 测试、**307/307** `//compiler:proved` 测试及 20/20 `//compiler:verdicts` 全部通过。其中编译器本体 `//compiler/cli/rattle` 的判定只到 MIR，并以 141 条 AnTT 接口公理为条件（[审计记录](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md#what-these-results-cover)） |
 | `P1-01b` | `verified_libs/rattlex_core/src/Bitmap64.antt` | `Tier 0.5（独立 AnTT 双核模型 · 11 实质定理，签名锁保护）` | `0` | Gate 2 CI (`antt-core --kernel both` + 零未登记公开定理) + Gate 3 `test_bitmap64.c` |
-| `P1-01c` | `verified_libs/rattlex_core/src/SegmentAddr.antt` | `Tier 0.5（独立 AnTT 双核模型 · 3 实质定理，待补全规格义务）` | `0` | Gate 2 CI（缺 `ptr_to_slot` / 对齐 / `< 2^64`，见已知缺陷） |
+| `P1-01c` | `verified_libs/rattlex_core/src/SegmentAddr.antt` | `Tier 0.5（独立 AnTT 双核模型 · 4 实质定理，待证 `ptr_to_slot`）` | `0` | Gate 2 CI；布局前提已与规格一致（[RFC-0002](./rfcs/0002-segment-layout.md)），`ptr_to_slot` 的两条目标已定稿、尚未证明 |
 | `P1-02a` | `verified_libs/rattlex_core/src/SliceGuard.antt` + `runtime/ffi_guard/` | `Tier 0.5（独立 AnTT 双核模型 · 10 实质定理）+ Tier 0（C/Python 原型）` | `0` | Gate 2 + Gate 3（首个目标 `.rt` 机器码 `verdict` 候选） |
 | `P1-03a` | `verified_libs/rattlex_core/src/NumaModel.antt` | `Tier 0.5（独立 AnTT 双核模型 · 4 实质定理 + 1 条 ASM-003 定义桩）` | `0` | Gate 2 CI（严格 `< 2^64` 边界；下游将直接复用上游 `X86User.Linux.Mm.Mlock.mbind`） |
 | `P1-01d` | `runtime/arena_heap/bench/vma_128gib_stress.c` + 真实 `.rt` 堆 VMA 探针 | `Tier 0（C 原型模拟 + 真实 .rt 实测完成，alloc.rt 未改造）` | `0` | 已于 `a88499978` 完成 17 组真实 `.rt` `library/heap` VMA 实测（`max_map_count=1,048,576` 与 `65,530`，见 [审计记录](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md)） |
@@ -65,7 +65,7 @@
 | `KD-002` | `prototypes/ffi_guard_python_demo/rattlex_bridge.py` | High | 使用 `ctypes.CDLL` 会释放 Python GIL，导致多线程并发改写 `bytearray` 违反 `ASM-004`；且默认把 `.so` 编译到可预测 `/tmp/rattlex_ffi_guard_build/` 路径（CWE-377/426） | P2（切换 `ctypes.PyDLL` 或不可变快照 + `mkdtemp` 隔离） |
 | `KD-003` | `models/diff_fuzz/test_numa_kernel_diff.c` | High | `EFAULT`/`EINVAL` 被折叠为 `RX_NUMA_ERR_UNSUPPORTED` 并放行，极端情况下会掩盖错误 syscall 参数 | P2（显式拒绝 `EFAULT`/`EINVAL` 并补强变异测试） |
 | `KD-004` | `verified_libs/safetensors/test_safetensors_mmap.c` | High | 原型拒绝 Hugging Face 标准 `__metadata__`，硬编码 64 张量/63 字符上限，静默接受重复 JSON 键/张量名，且未校验张量数据对齐（自带用例产出未对齐 F32/BF16 指针） | P2（拆分加载器与测试，补齐校验与对齐检查） |
-| `KD-005` | `verified_libs/rattlex_core/src/{SegmentAddr,SafeTensors,SliceGuard,NumaModel,QuantMath}.antt` | Medium | `SegmentAddr`/`SafeTensors` 仍用 `≤ 2^64`（规格要求 `< 2^64`）；`SegmentAddr` 缺 `ptr_to_slot` 与对齐证明；`SliceGuard`/`NumaModel` 缺 `is_power_of_two` 谓词；`SafeTensors` 无可执行解析器；`QuantMath` 缺 IEEE-754 浮点与有符号 `i32` 语义 | P2（Track-1 补齐规格义务 + Gate 3 接入 AnTT 求值对拍 C） |
+| `KD-005` | `verified_libs/rattlex_core/src/{SegmentAddr,SafeTensors,SliceGuard,NumaModel,QuantMath}.antt` | Medium | `SafeTensors` 仍用 `≤ 2^64`（规格要求 `< 2^64`）；`SegmentAddr` 缺 `ptr_to_slot`（目标见 [RFC-0002](./rfcs/0002-segment-layout.md)）；`SliceGuard`/`NumaModel` 缺 `is_power_of_two` 谓词；`SafeTensors` 无可执行解析器；`QuantMath` 缺 IEEE-754 浮点与有符号 `i32` 语义 | P2（Track-1 补齐规格义务 + Gate 3 接入 AnTT 求值对拍 C） |
 | `KD-006` | `antt/` 上游遗留健全性清单 | High | 上游文档已列出的其余 AnTT 待修健全性问题（见 Issue `#11`），尚未全部写入 `tests/soundness_regressions/known_fail/` | 持续按 `P0-04` / `U1-02` 分批登记并消债 |
 
 ### 4.2 已闭环缺陷（Channel B — Fixed & Verified）

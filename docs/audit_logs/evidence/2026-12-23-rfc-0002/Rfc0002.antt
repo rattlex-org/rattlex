@@ -1,0 +1,99 @@
+-- Copyright 2026 The RattleX Contributors
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+-- Evidence for RFC-0002. It is no part of `rattlex_core`: the RFC says how to check it.
+
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from native.Bits use two-pow-le-two-pow
+from std.Logic use inl, inr, ◌≢◌, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from rattlex_core.SegmentAddr use IsPowerOfTwo, SegmentLayout, U64_LIMIT, distinct_slots_disjoint, slot_ptr
+
+-- Part 1. The layout before the RFC, and three of its values that `valid_segment` rejects.
+record OldLayout : Type 0 where
+  base_addr : ℕ
+  block_size : ℕ
+  seg_size : ℕ
+  block_ge_16 : 16 ≤ block_size
+  seg_eq : seg_size ≡ 64 * block_size
+  base_nz : 0 < base_addr
+  no_wrap : base_addr + seg_size ≤ U64_LIMIT
+
+abbrev misaligned : OldLayout
+misaligned = record {
+  base_addr = 17; block_size = 16; seg_size = 1024;
+  block_ge_16 = omega; seg_eq = refl; base_nz = omega; no_wrap = omega }
+
+misaligned_slot : (misaligned.base_addr + 0 * misaligned.block_size) % misaligned.block_size ≢ 0
+misaligned_slot = omega
+
+abbrev at_the_top : OldLayout
+at_the_top = record {
+  base_addr = 2 ^ 64 - 1024; block_size = 16; seg_size = 1024;
+  block_ge_16 = omega; seg_eq = refl; base_nz = omega; no_wrap = omega }
+
+ends_at_the_limit : at_the_top.base_addr + at_the_top.seg_size ≡ U64_LIMIT
+ends_at_the_limit = refl
+
+abbrev odd_size : OldLayout
+odd_size = record {
+  base_addr = 48; block_size = 48; seg_size = 3072;
+  block_ge_16 = omega; seg_eq = refl; base_nz = omega; no_wrap = omega }
+
+not_a_power : (k : ℕ) → odd_size.block_size ≢ 2 ^ k
+not_a_power k h =
+    let cases : (k ≤ 5) ⊎ (6 ≤ k) = omega
+    in elim cases
+      [ inl low ↦ let small : 2 ^ k ≤ 32 = two-pow-le-two-pow k 5 low in omega (small, h)
+      | inr high ↦ let large : 64 ≤ 2 ^ k = two-pow-le-two-pow 6 k high in omega (large, h)
+      ]
+
+-- With the three missing facts, an old layout is a new one, so the RFC adds nothing else.
+completed : (l : OldLayout) → IsPowerOfTwo l.block_size → l.base_addr % l.block_size ≡ 0
+    → l.base_addr + l.seg_size < U64_LIMIT → SegmentLayout
+completed l power aligned below = record {
+  base_addr = l.base_addr; block_size = l.block_size; seg_size = l.seg_size;
+  block_pow2 = power; block_ge_16 = l.block_ge_16; seg_eq = l.seg_eq;
+  base_nz = l.base_nz; base_aligned = aligned; no_wrap = below }
+
+-- Part 2. What the two goals say of a lookup. They fix all its results.
+abbrev Sound : (SegmentLayout → ℕ → Option ℕ) → Type 0
+Sound f = (s : SegmentLayout) (ptr idx : ℕ) → f s ptr ≡ some idx → (idx < 64) × (slot_ptr s idx ≡ ptr)
+
+abbrev Complete : (SegmentLayout → ℕ → Option ℕ) → Type 0
+Complete f = (s : SegmentLayout) (ptr : ℕ) → f s ptr ≡ none → (k : ℕ) → k < 64 → slot_ptr s k ≢ ptr
+
+same_slot : (s : SegmentLayout) (i j : ℕ) → i < 64 → j < 64 → slot_ptr s i ≡ slot_ptr s j → i ≡ j
+same_slot s i j hi hj h =
+    let cases : (i ≡ j) ⊎ (i ≢ j) = omega
+    in elim cases
+      [ inl e ↦ e
+      | inr n ↦ elim (distinct_slots_disjoint s i j hi hj n)
+          [ inl a ↦ omega (a, h, s.block_ge_16)
+          | inr b ↦ omega (b, h, s.block_ge_16)
+          ]
+      ]
+
+only_one_lookup : (f g : SegmentLayout → ℕ → Option ℕ) → Sound f → Complete f → Sound g → Complete g
+    → (s : SegmentLayout) (ptr : ℕ) → f s ptr ≡ g s ptr
+only_one_lookup f g sf cf sg cg s ptr = go (f s ptr) (g s ptr) refl refl
+  where
+    go : (a b : Option ℕ) → f s ptr ≡ a → g s ptr ≡ b → f s ptr ≡ g s ptr
+    go none none ha hb = ha ∙ sym hb
+    go none (some j) ha hb = absurd (cf s ptr ha j (sg s ptr j hb).0 (sg s ptr j hb).1)
+    go (some i) none ha hb = absurd (cg s ptr hb i (sf s ptr i ha).0 (sf s ptr i ha).1)
+    go (some i) (some j) ha hb =
+        let same = same_slot s i j (sf s ptr i ha).0 (sg s ptr j hb).0 ((sf s ptr i ha).1 ∙ sym (sg s ptr j hb).1)
+        in ha ∙ ap (λ n. some n) same ∙ sym hb
+
+-- What `free` needs: the address of a slot leads back to that slot.
+round_trip : (f : SegmentLayout → ℕ → Option ℕ) → Sound f → Complete f
+    → (s : SegmentLayout) (i : ℕ) → i < 64 → f s (slot_ptr s i) ≡ some i
+round_trip f sf cf s i hi = go (f s (slot_ptr s i)) refl
+  where
+    go : (r : Option ℕ) → f s (slot_ptr s i) ≡ r → f s (slot_ptr s i) ≡ some i
+    go none h = absurd (cf s (slot_ptr s i) h i hi refl)
+    go (some j) h =
+        let found = sf s (slot_ptr s i) j h
+        in h ∙ ap (λ n. some n) (same_slot s j i found.0 hi found.1)

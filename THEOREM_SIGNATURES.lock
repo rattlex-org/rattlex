@@ -9,7 +9,7 @@
 kernel: both
 allow_native_ext: nat
 axioms: none
-substantive_count: 39
+substantive_count: 40
 boundary_stub_count: 2
 
 [substantive rattlex_core.Bitmap64.set_slot_marks_live]
@@ -57,15 +57,15 @@ block_sha256: 822180b3e1cb5091ceb9d3e76af0ffbaec10bc69554f4adf8d869b52432a78d4
 statement: "rattlex_core.Bitmap64.alloc_none_iff_full" : (bm : "Prim.Native.Nat.ℕ") → "std.Logic.◌↔◌" {0, 0} ("std.Path.◌≡◌" {0} ("std.Option.Option" {0} ("Prim.Native.Nat.ℕ" × "Prim.Native.Nat.ℕ")) ("rattlex_core.Bitmap64.alloc_slot" bm) "std.Option.none") ("std.Path.◌≡◌" {0} "Prim.Native.Nat.ℕ" ("rattlex_core.Bitmap64.live_count" bm) (\nat 64))
 
 [substantive rattlex_core.SegmentAddr.slot_ptr_in_bounds]
-block_sha256: 142c872434be80b5486170dfbb901dd30f783800df1855b51a4efae2bd6261fb
+block_sha256: 65ef2b61bd25fd96a2f2093980561062cdfaf6a62e21256d2e27c0fefe2d8971
 statement: "rattlex_core.SegmentAddr.slot_ptr_in_bounds" : (s : "rattlex_core.SegmentAddr.SegmentLayout") → (idx : "Prim.Native.Nat.ℕ") → "Prim.Native.Nat.◌<◌" idx (\nat 64) → "Prim.Native.Nat.◌≤◌" s.base_addr ("rattlex_core.SegmentAddr.slot_ptr" s idx) × "Prim.Native.Nat.◌≤◌" ("Prim.Native.Nat.◌+◌" ("rattlex_core.SegmentAddr.slot_ptr" s idx) s.block_size) ("Prim.Native.Nat.◌+◌" s.base_addr s.seg_size)
 
 [substantive rattlex_core.SegmentAddr.slot_ptr_no_overflow]
-block_sha256: a2687f89669efe4b287a188eecf12c26831052899718b115941f3ba6bfedb9ec
-statement: "rattlex_core.SegmentAddr.slot_ptr_no_overflow" : (s : "rattlex_core.SegmentAddr.SegmentLayout") → (idx : "Prim.Native.Nat.ℕ") → "Prim.Native.Nat.◌<◌" idx (\nat 64) → "Prim.Native.Nat.◌≤◌" ("Prim.Native.Nat.◌+◌" ("rattlex_core.SegmentAddr.slot_ptr" s idx) s.block_size) "rattlex_core.SegmentAddr.U64_LIMIT"
+block_sha256: f2eb3966d3d86352370b242edc9e4aedaffe497532df92c1abf49b97dc3ed6e2
+statement: "rattlex_core.SegmentAddr.slot_ptr_no_overflow" : (s : "rattlex_core.SegmentAddr.SegmentLayout") → (idx : "Prim.Native.Nat.ℕ") → "Prim.Native.Nat.◌<◌" idx (\nat 64) → "Prim.Native.Nat.◌<◌" ("Prim.Native.Nat.◌+◌" ("rattlex_core.SegmentAddr.slot_ptr" s idx) s.block_size) "rattlex_core.SegmentAddr.U64_LIMIT"
 
 [substantive rattlex_core.SegmentAddr.distinct_slots_disjoint]
-block_sha256: 99011a565165502756834d482e2e0cd45886fc1ef2843d2c8a6ab03e82c36e28
+block_sha256: 67e2809ea8a0778e6276cd53fe54f8b5ee036f7d38a24309d9970abb5b5dbde6
 statement: "rattlex_core.SegmentAddr.distinct_slots_disjoint" : (s : "rattlex_core.SegmentAddr.SegmentLayout") → (i : "Prim.Native.Nat.ℕ") → (j : "Prim.Native.Nat.ℕ") → "Prim.Native.Nat.◌<◌" i (\nat 64) → "Prim.Native.Nat.◌<◌" j (\nat 64) → "std.Logic.◌≢◌" {0} "Prim.Native.Nat.ℕ" i j → "std.Logic.◌⊎◌" {0, 0} ("Prim.Native.Nat.◌≤◌" ("Prim.Native.Nat.◌+◌" ("rattlex_core.SegmentAddr.slot_ptr" s i) s.block_size) ("rattlex_core.SegmentAddr.slot_ptr" s j)) ("Prim.Native.Nat.◌≤◌" ("Prim.Native.Nat.◌+◌" ("rattlex_core.SegmentAddr.slot_ptr" s j) s.block_size) ("rattlex_core.SegmentAddr.slot_ptr" s i))
 
 [substantive rattlex_core.SliceGuard.slice_no_wrap]
@@ -176,6 +176,10 @@ statement: "rattlex_core.NumaModel.numa_hint_preserves_memory" {ℓ} : (Mem : Ty
 block_sha256: f85a9bfed533519fe7fce43cf8523d90c4771a13ce565d905610ab6345e4ef41
 statement: "rattlex_core.SafeTensors.readonly_mmap_preserves_view" {ℓ} : (View : Type ℓ) → (v : View) → (off : "Prim.Native.Nat.ℕ") → "std.Path.◌≡◌" {ℓ} View ("rattlex_core.SafeTensors.ro_mmap_read_view" {ℓ} View v off) v
 
+[substantive rattlex_core.SegmentAddr.slot_ptr_aligned]
+block_sha256: 83a90790c9fda62f5a4c628a8922d331d0b6a2acbcc6d93b62d6ce8538d4b611
+statement: "rattlex_core.SegmentAddr.slot_ptr_aligned" : (s : "rattlex_core.SegmentAddr.SegmentLayout") → (idx : "Prim.Native.Nat.ℕ") → "std.Path.◌≡◌" {0} "Prim.Native.Nat.ℕ" ("Prim.Native.Nat.◌%◌" ("rattlex_core.SegmentAddr.slot_ptr" s idx) s.block_size) (\nat 0)
+
 [public_surface rattlex_core.Bitmap64]
 | def U64_BOUND
 | def alloc_slot
@@ -285,17 +289,21 @@ statement: "rattlex_core.SafeTensors.readonly_mmap_preserves_view" {ℓ} : (View
 | sealed tensor_mmap_ptr_in_bounds
 
 [public_surface rattlex_core.SegmentAddr]
+| def IsPowerOfTwo
 | def U64_LIMIT
 | def slot_ptr
 | field SegmentLayout.base_addr
+| field SegmentLayout.base_aligned
 | field SegmentLayout.base_nz
 | field SegmentLayout.block_ge_16
+| field SegmentLayout.block_pow2
 | field SegmentLayout.block_size
 | field SegmentLayout.no_wrap
 | field SegmentLayout.seg_eq
 | field SegmentLayout.seg_size
 | record SegmentLayout
 | sealed distinct_slots_disjoint
+| sealed slot_ptr_aligned
 | sealed slot_ptr_in_bounds
 | sealed slot_ptr_no_overflow
 
