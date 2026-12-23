@@ -44,8 +44,16 @@ export ANTT_CACHE_DIR="${CACHE_DIR}"
 python3 scripts/check_theorem_signatures.py \
   --antt-core ./antt/target/debug/antt-core \
   --cache-dir "${CACHE_DIR}" \
+  --src-dir verified_libs/rattlex_core/src \
   --lock THEOREM_SIGNATURES.lock
 ```
+> **Public surface lock**: the lock also lists every public name of `rattlex_core`, as `antt` itself reports them, and Gate 2 fails if one is added, removed or changed. Each name also needs a locked meaning: it is a locked theorem, or a locked theorem's statement uses it. Comments, proofs, private lemmas and the order of declarations are free to change. To add something public, see [section 6](#6-adding-a-theorem-or-a-public-definition).
+
+After a change to the check itself, also run its tests against the real `antt` (about 40 s):
+```bash
+python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 6 gate2_end_to_end.py
+```
+
 > **Exact-hash CI note**: `.github/workflows/proof-gate.yml` runs `antt-core --kernel both` against `THEOREM_SIGNATURES.lock` (itself SHA-256 locked in `SPEC_LOCK.sha256`), rejecting any custom axiom, `?hole`, weakened theorem statement, or mutated referenced definition. When `antt/` files change, Gate 2 also runs AnTT's Rust unit test suite (`cargo test`).
 
 ### Gate 3 — Real-Kernel, CPU Differential & Guarded FFI Suites (~3s on Linux x86-64)
@@ -80,7 +88,7 @@ Want to verify that Gate 2 truly catches both broken proofs AND hollowed-out the
    ```
    *(See `verified_libs/rattlex_core/src/QuantMath.antt` for a working example.)*
 2. **Never Edit `SPEC_LOCK.sha256` or `THEOREM_SIGNATURES.lock` in a Track-2 PR**:
-   Track-2 PRs must leave all frozen lock/spec/kernel files untouched so they qualify for zero-human Merge Queue auto-merge.
+   Track-2 PRs must leave all frozen lock/spec/kernel files untouched so they qualify for zero-human Merge Queue auto-merge. A PR that adds a public theorem or definition does update both files: see [section 6](#6-adding-a-theorem-or-a-public-definition).
 3. **Always Run Task-Local `verify_task.sh`**:
    Every micro-task kit under [`tasks/`](../tasks/) contains `NorthStar.spec`, `SPEC.spec`, `CONTEXT.md`, and `verify_task.sh`. Run its `verify_task.sh` before pushing.
 
@@ -101,3 +109,43 @@ git push -u origin feat/p1-02a-slice-guard
 ```
 
 When opening the PR on GitHub, **double-check that the Base Repository is `rattlex-org/rattlex` (`main`)** (not upstream `anthropics/rattle`). Once **DCO** and **Gates 1–3** pass, your PR enters the **Merge Queue** and lands automatically.
+
+---
+
+## 6. Adding a Theorem or a Public Definition
+
+What a change to `verified_libs/rattlex_core/` needs:
+
+| Change | Lock files | What the maintainer reviews |
+| :--- | :--- | :--- |
+| Proofs, comments, private lemmas, private modules | Untouched | No statement, since none changes |
+| A new public theorem | You update them | The statement |
+| A new public definition or type | You update them, with a theorem whose statement uses it | Both |
+| A change to a locked statement, or to a definition that one uses | Updated after an RFC | The RFC, as [`CONTRIBUTING.md`](../CONTRIBUTING.md) describes |
+
+A public definition needs a theorem because the lock covers a definition only through the statements that use it.
+
+### For contributors
+
+1. Write the theorem, for example in `QuantMath.antt`:
+   ```antt
+   pub bf16_fits_in_fp32 : total_bits BF16 < total_bits FP32
+   bf16_fits_in_fp32 = omega
+   ```
+2. Run the commands of [Gate 2](#gate-2--dual-kernel-antt-verification--frozen-theorem-signature-lock-judge--aeneas-proved) up to and including `antt check src`, with a new `CACHE_DIR`. `antt` must accept everything.
+3. Lock the theorem by its whole name, then refresh the hash of the lock. Repeat `--add` for each new theorem.
+   ```bash
+   python3 scripts/check_theorem_signatures.py --cache-dir "${CACHE_DIR}" --update \
+     --add rattlex_core.QuantMath.bf16_fits_in_fp32
+   python3 scripts/check_assumptions.py --update-spec-lock SPEC_LOCK.sha256 --root .
+   ```
+4. Read the `[REVIEW]` lines of the first command. A new theorem gives `NEW LOCKED THEOREM` and `UNLISTED PUBLIC NAME`. If a line says `CHANGED`, your edit reached something that was already locked: undo that part, or start an RFC for it.
+5. Run Gates 1 and 2 again. Both must pass now.
+6. Open the PR, tick Track 1 in the template, and paste the `[REVIEW]` lines into it. If another PR changes the lock first, rebase and repeat steps 2 to 5.
+
+### For the reviewing maintainer
+
+The kernels have checked the proof, so you don't need to read it. Read the diff of `THEOREM_SIGNATURES.lock`:
+
+- Except for `substantive_count`, it should only add lines. A removed line means that a locked entry changed, which needs an RFC.
+- Read each new statement in full. Does it say something useful? Can its hypotheses hold at the same time? A theorem such as `f ≡ f` locks what `f` is, but proves nothing about it.
