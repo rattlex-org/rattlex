@@ -107,13 +107,13 @@ class TestCheckAssumptions(unittest.TestCase):
 
     def test_only_what_is_surely_a_comment_is_skipped(self) -> None:
         code = {
-            "a.antt": ["{- -- -} axiom f : A", "{-\n-- -} axiom f : A", "-- «\n-- » sorry", 'x = "\n-- " sorry'],
+            "a.antt": ["{- -- -} axiom f : A", "{-\n-- -} axiom f : A", "-- «\n-- » sorry", 'x = "\n-- " sorry', "mod x--y where axiom f : A"],
             "a.lean": ["/- -- -/ axiom f : A", "def t := {x // sorry}"],
             "a.rt": ["/* // */ sorry", "/*\n// */ sorry", 'let s = "\n// "; sorry', "x -- sorry"],
             "a.h": ["/* // */ assume(x);"],
         }
         comments = {
-            "a.antt": ["-- no axiom here, and it isn't sorry", "x = 1 -- (assume) a < b // c"],
+            "a.antt": ["-- no axiom here, and it isn't sorry", "x = 1 -- (assume) a < b // c", "x = (y)-- no axiom"],
             "a.lean": ["-- no axiom here"],
             "a.rt": ["// no axiom -- none", 'let s = "//"; // we assume that'],
             "a.h": ["// we assume that x < y"],
