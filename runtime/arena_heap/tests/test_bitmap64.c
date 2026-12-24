@@ -47,7 +47,11 @@ int main(void) {
     /* 2. Full bitmap -> 65th allocation returns false and preserves u64::MAX */
     uint8_t dummy = 99U;
     assert_or_die(!rx_bitmap64_alloc_slot(&bm, &dummy), "full bitmap must reject 65th alloc");
-    assert_or_die(bm.bits == 0xFFFFFFFFFFFFFFFFULL, "full bitmap bits unchanged");
+    assert_or_die(bm.bits == 0xFFFFFFFFFFFFFFFFULL && dummy == 99U, "full bitmap and output unchanged");
+
+    for (unsigned idx = 0; idx < 256U; idx++) {
+        assert_or_die(rx_bitmap64_is_allocated(bm, (uint8_t)idx) == (idx < 64U), "only slots 0..63 can be live");
+    }
 
     /* 3. Free edges (0, 31, 63) and re-allocate without disturbing other 61 slots */
     const uint8_t edges[3] = {0U, 31U, 63U};

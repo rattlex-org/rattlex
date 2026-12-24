@@ -2,7 +2,8 @@
  * Copyright 2026 The RattleX Contributors
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  *
- * P1-02a: Exhaustive boundary & 10,000-trial symmetry test suite for slice_guard.h.
+ * P1-02a: tests slice_guard.h at its boundaries, for symmetry, and against the plain definitions of
+ * the same checks in 128-bit arithmetic, where nothing wraps around.
  */
 
 #include <assert.h>
@@ -139,10 +140,115 @@ static void test_randomized_symmetry(void) {
            disjoint_count, overlap_count);
 }
 
+/* The checks as SPEC.spec writes them, in the order in which the header makes them */
+static int32_t expected_status(rx_raw_tainted_slice_t r) {
+    unsigned __int128 bytes = (unsigned __int128)r.elem_count * r.elem_size;
+    int bits_in_align = 0;
+    for (int i = 0; i < 64; ++i) {
+        bits_in_align += (int)(r.align >> i & 1u);
+    }
+    return r.elem_size == 0u || bits_in_align != 1 ? RX_ERR_INVALID_META
+           : r.elem_count == 0u                    ? RX_OK
+           : r.ptr == 0u                           ? RX_ERR_NULL_PTR
+           : r.ptr % r.align != 0u                 ? RX_ERR_MISALIGNED
+           : bytes > UINT64_MAX                    ? RX_ERR_LEN_OVERFLOW
+           : r.ptr + bytes > UINT64_MAX            ? RX_ERR_ADDR_WRAP
+                                                   : RX_OK;
+}
+
+static int is_slice(rx_verified_slice_t v, uint64_t ptr, uint64_t elem_count, uint64_t byte_len) {
+    return v.ptr == ptr && v.elem_count == elem_count && v.byte_len == byte_len;
+}
+
+static int is_checked(rx_verified_slice_t v, rx_raw_tainted_slice_t r) {
+    return is_slice(v, r.ptr, r.elem_count, r.elem_count * r.elem_size);
+}
+
+/* Where 64-bit arithmetic goes wrong, if anywhere */
+static const uint64_t EDGES[] = {
+    0u, 1u, 2u, 3u, 4u, 5u, 7u, 8u, 9u, 16u, 24u, 64u, 4096u,
+    (1ULL << 32) - 1u, 1ULL << 32, (1ULL << 32) + 1u,
+    (1ULL << 61) - 1u, 1ULL << 61, (1ULL << 61) + 1u,
+    (1ULL << 62) - 1u, 1ULL << 62, (1ULL << 63) - 1u, 1ULL << 63, (1ULL << 63) + 1u,
+    UINT64_MAX / 3u, UINT64_MAX / 5u,
+    UINT64_MAX - 16u, UINT64_MAX - 15u, UINT64_MAX - 8u, UINT64_MAX - 7u, UINT64_MAX - 1u, UINT64_MAX,
+};
+enum { EDGE_COUNT = sizeof(EDGES) / sizeof(EDGES[0]) };
+
+static void test_all_edges(void) {
+    size_t by_status[7] = {0};
+    for (size_t i = 0; i < (size_t)EDGE_COUNT * EDGE_COUNT * EDGE_COUNT * EDGE_COUNT; ++i) {
+        rx_raw_tainted_slice_t r = {EDGES[i % EDGE_COUNT], EDGES[i / EDGE_COUNT % EDGE_COUNT],
+                                    EDGES[i / EDGE_COUNT / EDGE_COUNT % EDGE_COUNT],
+                                    EDGES[i / EDGE_COUNT / EDGE_COUNT / EDGE_COUNT]};
+        rx_verified_slice_t out = {11, 22, 33};
+        int32_t status = rx_validate_slice(r, &out);
+        assert(status == expected_status(r));
+        assert(status == RX_OK ? is_checked(out, r) : is_slice(out, 11, 22, 33));
+        ++by_status[-status];
+    }
+    for (int i = 0; i < 7; ++i) {
+        assert(i == -RX_ERR_OVERLAP ? by_status[i] == 0u : by_status[i] > 100u);
+    }
+    printf("  Slices at the edges of 64-bit arithmetic : %zu\n",
+           (size_t)EDGE_COUNT * EDGE_COUNT * EDGE_COUNT * EDGE_COUNT);
+}
+
+/* A slice of random numbers that is near another one, or near either end of the address space */
+static rx_raw_tainted_slice_t random_slice(uint64_t *seed) {
+    static const uint64_t BASES[] = {0x10000u, 0x10000u, 0x10000u, 0u, UINT64_MAX - 63u};
+    uint64_t size = 1u + xorshift64(seed) % 8u;
+    rx_raw_tainted_slice_t r = {BASES[xorshift64(seed) % 5u] + xorshift64(seed) % 64u, xorshift64(seed) % 8u,
+                                size, 1ULL << xorshift64(seed) % 3u};
+    if (xorshift64(seed) % 8u == 0u) { /* One field with nothing to do with the others */
+        uint64_t *fields[] = {&r.ptr, &r.elem_count, &r.elem_size, &r.align};
+        *fields[xorshift64(seed) % 4u] = EDGES[xorshift64(seed) % EDGE_COUNT];
+    }
+    return r;
+}
+
+static void test_random_pairs(void) {
+    enum { TRIALS = 1000000 };
+    uint64_t seed = 0x2026122347415445ULL;
+    size_t by_status[7] = {0};
+    for (size_t i = 0; i < TRIALS; ++i) {
+        rx_raw_tainted_slice_t src = random_slice(&seed), dst = random_slice(&seed);
+        int32_t expected = expected_status(src) != RX_OK ? expected_status(src) : expected_status(dst);
+        if (expected == RX_OK && src.elem_count != 0u && dst.elem_count != 0u) {
+            unsigned __int128 src_end = src.ptr + (unsigned __int128)src.elem_count * src.elem_size;
+            unsigned __int128 dst_end = dst.ptr + (unsigned __int128)dst.elem_count * dst.elem_size;
+            expected = src.ptr < dst_end && dst.ptr < src_end ? RX_ERR_OVERLAP : RX_OK;
+        }
+        rx_verified_slice_t vs = {11, 22, 33}, vd = {44, 55, 66};
+        int32_t status = rx_validate_disjoint_pair(src, dst, &vs, &vd);
+        assert(status == expected);
+        if (status == RX_OK) {
+            assert(is_checked(vs, src) && is_checked(vd, dst));
+        } else {
+            assert(is_slice(vs, 11, 22, 33) && is_slice(vd, 44, 55, 66));
+        }
+        ++by_status[-status];
+    }
+    for (int i = 0; i < 7; ++i) {
+        assert(by_status[i] > 100u);
+    }
+
+    /* Nowhere to put one of the results */
+    rx_raw_tainted_slice_t a = {0x2000u, 64u, 1u, 1u}, b = {0x2040u, 64u, 1u, 1u};
+    rx_verified_slice_t out = {11, 22, 33};
+    assert(rx_validate_disjoint_pair(a, b, NULL, &out) == RX_ERR_INVALID_META);
+    assert(rx_validate_disjoint_pair(a, b, &out, NULL) == RX_ERR_INVALID_META);
+    assert(rx_validate_disjoint_pair(a, b, NULL, NULL) == RX_ERR_INVALID_META);
+    assert(is_slice(out, 11, 22, 33));
+    printf("  Random pairs of slices                   : %d\n", TRIALS);
+}
+
 int main(void) {
     test_empty_slices();
     test_error_boundaries();
     test_disjoint_and_overlap_cases();
+    test_all_edges();
+    test_random_pairs();
     test_randomized_symmetry();
     return 0;
 }

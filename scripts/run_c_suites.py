@@ -15,7 +15,7 @@ with 0 before it tests anything, or switch its checks off. So, for such a header
 3. Compiles that text on its own, and checks the names in the object file: the header may define only
    its own static names, and call nothing outside it.
 
-What is left to a header is to compute, return and access memory. `--sanitize` also runs the test
+What is left to a header is to compute, return and access memory. `--sanitize` also runs each test
 with gcc's address and undefined behavior sanitizers, as Gate 3 does, to catch wrong accesses.
 """
 
@@ -42,14 +42,18 @@ TIMEOUT_SECONDS = 900
 class Suite:
     test: str
     header: str | None = None  # The header that it tests, if that is a file of its own
+    sanitize: bool = True  # Whether it can run with the sanitizers
 
 
 SUITES = {
     "bitmap64": Suite("runtime/arena_heap/tests/test_bitmap64.c", "runtime/arena_heap/bitmap64.h"),
     "slice_guard": Suite("runtime/ffi_guard/test_slice_guard.c", "runtime/ffi_guard/slice_guard.h"),
     "numa": Suite("models/diff_fuzz/test_numa_kernel_diff.c"),
-    "vma_stress": Suite("runtime/arena_heap/bench/vma_128gib_stress.c"),
-    "safetensors": Suite("verified_libs/safetensors/test_safetensors_mmap.c"),
+    # This one maps more memory than the address sanitizer leaves room for
+    "vma_stress": Suite("runtime/arena_heap/bench/vma_128gib_stress.c", sanitize=False),
+    "safetensors": Suite(
+        "verified_libs/safetensors/test_safetensors_mmap.c", "runtime/safetensors/safetensors_header.h"
+    ),
     "quant_vnni": Suite("verified_libs/quant_kernels/test_quant_vnni_diff.c"),
 }
 
@@ -63,6 +67,7 @@ SAFE_RESERVED_RE = re.compile(
     r"_Bool|_Alignof|_Static_assert|__int128|__extension__"
     r"|__builtin_(popcount|parity|ctz|clz|ffs)(l|ll)?"
     r"|__builtin_(bswap(16|32|64)|expect|(add|sub|mul)_overflow)"
+    r"|__metadata__"  # Not gcc's, but a key in `safetensors` files
 )
 WORD_RE = re.compile(r"[A-Za-z_$][\w$]*")
 MACRO_RE = re.compile(r"#define (?P<name>\w+)(?P<parameters>\(.*?\))? ?(?P<body>.*)")
@@ -170,6 +175,7 @@ def run_suite(suite: Suite, flags: List[str], root: Path = ROOT) -> None:
         shutil.copy(root / suite.test, test)
         if suite.header is not None:
             header = Path(directory) / suite.header
+            header.parent.mkdir(parents=True, exist_ok=True)
             content = (root / suite.header).read_text(encoding="utf-8")
             try:
                 check_header(test, header, content, flags)
@@ -190,7 +196,7 @@ def main(argv: List[str] | None = None) -> int:
     parser.add_argument(
         "--sanitize",
         action="store_true",
-        help="also run the suites that test a header with gcc's sanitizers (needs libasan and libubsan)",
+        help="also run the suites with gcc's sanitizers, where they can (needs libasan and libubsan)",
     )
     args = parser.parse_args(argv)
     unknown = sorted(set(args.suites) - set(SUITES))
@@ -200,7 +206,7 @@ def main(argv: List[str] | None = None) -> int:
     runs: List[Tuple[str, List[str]]] = []
     for name in args.suites or SUITES:
         runs.append((name, []))
-        if args.sanitize and SUITES[name].header is not None:
+        if args.sanitize and SUITES[name].sanitize:
             runs.append((name, SANITIZERS))
     for name, flags in runs:
         print(f"=== {name}{' with sanitizers' if flags else ''} ===", flush=True)

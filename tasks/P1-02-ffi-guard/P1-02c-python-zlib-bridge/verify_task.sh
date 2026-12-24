@@ -29,7 +29,7 @@ if [ ! -f "${REPO_ROOT}/prototypes/ffi_guard_python_demo/test_adversarial_ffi.py
 fi
 python3 -I "${REPO_ROOT}/scripts/run_unittest_guarded.py" \
   --root-dir "${REPO_ROOT}/prototypes/ffi_guard_python_demo" \
-  --min-tests 6 \
+  --min-tests 13 \
   test_adversarial_ffi.py
 
 echo "=== [P1-02c] PASS ==="

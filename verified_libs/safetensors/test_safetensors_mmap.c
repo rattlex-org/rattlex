@@ -2,17 +2,17 @@
  * Copyright 2026 The RattleX Contributors
  * SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
  *
- * P2-01 + P2-03: Zero-Copy Read-Only mmap `safetensors` Loader & Adversarial Security Suite.
- * Directly validates the formal invariants proven in
- * `verified_libs/rattlex_core/src/SafeTensors.antt` against real Linux read-only `mmap`
- * (`PROT_READ | MAP_PRIVATE`), optionally hardened with `memfd_create` + `F_SEAL_WRITE`
- * (enforcing ASM-002 at the Linux kernel level).
+ * P2-01 + P2-03: loads `safetensors` files in place through a read-only `mmap` on a real Linux kernel,
+ * and tries hostile headers on `runtime/safetensors/safetensors_header.h`.
+ *
+ * The file is sealed with F_SEAL_WRITE where the kernel can do that, which makes ASM-002 hold: nobody
+ * can change its bytes while they are mapped. With RATTLEX_REQUIRE_KERNEL set, as in CI, a kernel that
+ * can't fails this test. `test_safetensors_parser.py` tries many more headers.
  */
 
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
-#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,441 +20,310 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#define RX_ST_MAX_HEADER_LEN 100000000ULL /* 100 MB cap matching SafeTensors.antt */
-#define RX_ST_MAX_TENSORS    64
+#include "../../runtime/safetensors/safetensors_header.h"
 
-typedef enum {
-    RX_ST_OK = 0,
-    RX_ST_ERR_TRUNCATED = 1,
-    RX_ST_ERR_HEADER_TOO_LARGE = 2,
-    RX_ST_ERR_HEADER_OOB = 3,
-    RX_ST_ERR_BAD_JSON = 4,
-    RX_ST_ERR_BAD_DTYPE = 5,
-    RX_ST_ERR_SHAPE_OVERFLOW = 6,
-    RX_ST_ERR_INVERTED_OFFSETS = 7,
-    RX_ST_ERR_TENSOR_OOB = 8,
-    RX_ST_ERR_LEN_MISMATCH = 9,
-    RX_ST_ERR_OVERLAP = 10,
-    RX_ST_ERR_IO = 11,
-} RxStError;
+/* The checks below compare results with the header's own names, so those need fixed, distinct values */
+_Static_assert(RX_ST_OK == 0 && RX_ST_ERR_TRUNCATED == 1 && RX_ST_ERR_HEADER_TOO_LARGE == 2 &&
+                   RX_ST_ERR_HEADER_OOB == 3 && RX_ST_ERR_BAD_JSON == 4 && RX_ST_ERR_BAD_DTYPE == 5 &&
+                   RX_ST_ERR_SHAPE_OVERFLOW == 6 && RX_ST_ERR_INVERTED_OFFSETS == 7 &&
+                   RX_ST_ERR_TENSOR_OOB == 8 && RX_ST_ERR_LEN_MISMATCH == 9 && RX_ST_ERR_OVERLAP == 10 &&
+                   RX_ST_ERR_HOLE == 11 && RX_ST_ERR_MISALIGNED == 12 && RX_ST_ERR_DUPLICATE_NAME == 13 &&
+                   RX_ST_ERR_ESCAPED_NAME == 14 && RX_ST_ERR_TOO_MANY_TENSORS == 15,
+               "error codes");
+_Static_assert(RX_ST_MAX_HEADER_LEN == 100000000, "the format's cap");
 
-typedef struct {
-    char name[64];
-    uint64_t dtype_bytes;
-    uint64_t elem_count;
-    uint64_t rel_start;
-    uint64_t rel_end;
-    const uint8_t *data_ptr; /* zero-copy pointer directly into read-only mmap */
-} RxTensorView;
+#define CAPACITY 8
 
-typedef struct {
-    const uint8_t *map_base;
-    uint64_t file_size;
-    uint64_t header_len;
-    uint64_t data_base;
-    uint64_t data_size;
-    size_t tensor_count;
-    RxTensorView tensors[RX_ST_MAX_TENSORS];
-} RxSafeTensors;
-
-static uint64_t read_le_u64(const uint8_t *p) {
-    return ((uint64_t)p[0])
-         | ((uint64_t)p[1] << 8)
-         | ((uint64_t)p[2] << 16)
-         | ((uint64_t)p[3] << 24)
-         | ((uint64_t)p[4] << 32)
-         | ((uint64_t)p[5] << 40)
-         | ((uint64_t)p[6] << 48)
-         | ((uint64_t)p[7] << 56);
-}
-
-static void write_le_u64(uint8_t *p, uint64_t v) {
-    for (int i = 0; i < 8; i++) p[i] = (uint8_t)((v >> (i * 8)) & 0xFFU);
-}
-
-static uint64_t dtype_size_bytes(const char *dt) {
-    if (strcmp(dt, "F64") == 0 || strcmp(dt, "I64") == 0 || strcmp(dt, "U64") == 0) return 8;
-    if (strcmp(dt, "F32") == 0 || strcmp(dt, "I32") == 0 || strcmp(dt, "U32") == 0) return 4;
-    if (strcmp(dt, "F16") == 0 || strcmp(dt, "BF16") == 0 || strcmp(dt, "I16") == 0 || strcmp(dt, "U16") == 0) return 2;
-    if (strcmp(dt, "F8_E4M3") == 0 || strcmp(dt, "F8_E5M2") == 0 || strcmp(dt, "I8") == 0 || strcmp(dt, "U8") == 0 || strcmp(dt, "BOOL") == 0) return 1;
-    return 0;
-}
-
-static void skip_ws(const char **p, const char *end) {
-    while (*p < end && (**p == ' ' || **p == '\t' || **p == '\r' || **p == '\n')) (*p)++;
-}
-
-static int parse_json_string(const char **p, const char *end, char *out, size_t cap) {
-    skip_ws(p, end);
-    if (*p >= end || **p != '"') return 0;
-    (*p)++;
-    size_t n = 0;
-    while (*p < end && **p != '"') {
-        if (**p == '\\' || (unsigned char)**p < 0x20) return 0;
-        if (n + 1 >= cap) return 0;
-        out[n++] = *(*p)++;
-    }
-    if (*p >= end || **p != '"') return 0;
-    (*p)++;
-    out[n] = '\0';
-    return 1;
-}
-
-static int parse_json_u64(const char **p, const char *end, uint64_t *out) {
-    skip_ws(p, end);
-    if (*p >= end || **p < '0' || **p > '9') return 0;
-    uint64_t v = 0;
-    while (*p < end && **p >= '0' && **p <= '9') {
-        uint64_t d = (uint64_t)(**p - '0');
-        if (v > (UINT64_MAX - d) / 10ULL) return 0;
-        v = v * 10ULL + d;
-        (*p)++;
-    }
-    *out = v;
-    return 1;
-}
-
-static int expect_char(const char **p, const char *end, char ch) {
-    skip_ws(p, end);
-    if (*p >= end || **p != ch) return 0;
-    (*p)++;
-    return 1;
-}
-
-static int cmp_tensor_start(const void *a, const void *b) {
-    const RxTensorView *ta = (const RxTensorView *)a;
-    const RxTensorView *tb = (const RxTensorView *)b;
-    if (ta->rel_start < tb->rel_start) return -1;
-    if (ta->rel_start > tb->rel_start) return 1;
-    if (ta->rel_end < tb->rel_end) return -1;
-    if (ta->rel_end > tb->rel_end) return 1;
-    return 0;
-}
-
-static void rx_safetensors_close(RxSafeTensors *st) {
-    if (st->map_base != NULL && st->file_size > 0) {
-        munmap((void *)st->map_base, (size_t)st->file_size);
-    }
-    memset(st, 0, sizeof(*st));
-}
-
-/*
- * Zero-copy read-only mmap loader matching `SafeTensors.antt` invariants.
- * ASSUME_ID(ASM-002)
- */
-static RxStError rx_safetensors_open_fd(int fd, RxSafeTensors *out) {
-    memset(out, 0, sizeof(*out));
-    struct stat sb;
-    if (fstat(fd, &sb) != 0 || sb.st_size < 0) return RX_ST_ERR_IO;
-    uint64_t file_size = (uint64_t)sb.st_size;
-    if (file_size < 8ULL) return RX_ST_ERR_TRUNCATED;
-
-    void *mapped = mmap(NULL, (size_t)file_size, PROT_READ, MAP_PRIVATE, fd, 0);
-    if (mapped == MAP_FAILED) return RX_ST_ERR_IO;
-
-    out->map_base = (const uint8_t *)mapped;
-    out->file_size = file_size;
-
-    uint64_t header_len = read_le_u64(out->map_base);
-    if (header_len > RX_ST_MAX_HEADER_LEN) {
-        rx_safetensors_close(out);
-        return RX_ST_ERR_HEADER_TOO_LARGE;
-    }
-    if (header_len > file_size - 8ULL) {
-        rx_safetensors_close(out);
-        return RX_ST_ERR_HEADER_OOB;
-    }
-
-    out->header_len = header_len;
-    out->data_base = 8ULL + header_len;
-    out->data_size = file_size - out->data_base;
-
-    const char *p = (const char *)(out->map_base + 8ULL);
-    const char *end = p + header_len;
-
-    if (!expect_char(&p, end, '{')) { rx_safetensors_close(out); return RX_ST_ERR_BAD_JSON; }
-    skip_ws(&p, end);
-    if (p < end && *p == '}') {
-        p++;
-        skip_ws(&p, end);
-        if (p != end) { rx_safetensors_close(out); return RX_ST_ERR_BAD_JSON; }
-        return RX_ST_OK;
-    }
-
-    while (1) {
-        if (out->tensor_count >= RX_ST_MAX_TENSORS) { rx_safetensors_close(out); return RX_ST_ERR_BAD_JSON; }
-        RxTensorView *tv = &out->tensors[out->tensor_count];
-        memset(tv, 0, sizeof(*tv));
-
-        if (!parse_json_string(&p, end, tv->name, sizeof(tv->name)) || !expect_char(&p, end, ':')) {
-            rx_safetensors_close(out);
-            return RX_ST_ERR_BAD_JSON;
-        }
-        if (!expect_char(&p, end, '{')) { rx_safetensors_close(out); return RX_ST_ERR_BAD_JSON; }
-
-        int has_dtype = 0, has_shape = 0, has_offsets = 0;
-        while (1) {
-            char key[32];
-            if (!parse_json_string(&p, end, key, sizeof(key)) || !expect_char(&p, end, ':')) {
-                rx_safetensors_close(out);
-                return RX_ST_ERR_BAD_JSON;
-            }
-            if (strcmp(key, "dtype") == 0) {
-                char dt[32];
-                if (!parse_json_string(&p, end, dt, sizeof(dt))) { rx_safetensors_close(out); return RX_ST_ERR_BAD_JSON; }
-                tv->dtype_bytes = dtype_size_bytes(dt);
-                if (tv->dtype_bytes == 0) { rx_safetensors_close(out); return RX_ST_ERR_BAD_DTYPE; }
-                has_dtype = 1;
-            } else if (strcmp(key, "shape") == 0) {
-                if (!expect_char(&p, end, '[')) { rx_safetensors_close(out); return RX_ST_ERR_BAD_JSON; }
-                uint64_t elems = 1;
-                skip_ws(&p, end);
-                if (p < end && *p == ']') {
-                    p++;
-                } else {
-                    while (1) {
-                        uint64_t dim = 0;
-                        if (!parse_json_u64(&p, end, &dim)) { rx_safetensors_close(out); return RX_ST_ERR_BAD_JSON; }
-                        if (dim != 0 && elems > UINT64_MAX / dim) {
-                            rx_safetensors_close(out);
-                            return RX_ST_ERR_SHAPE_OVERFLOW;
-                        }
-                        elems *= dim;
-                        skip_ws(&p, end);
-                        if (p < end && *p == ',') { p++; continue; }
-                        if (p < end && *p == ']') { p++; break; }
-                        rx_safetensors_close(out);
-                        return RX_ST_ERR_BAD_JSON;
-                    }
-                }
-                tv->elem_count = elems;
-                has_shape = 1;
-            } else if (strcmp(key, "data_offsets") == 0) {
-                if (!expect_char(&p, end, '[')
-                    || !parse_json_u64(&p, end, &tv->rel_start)
-                    || !expect_char(&p, end, ',')
-                    || !parse_json_u64(&p, end, &tv->rel_end)
-                    || !expect_char(&p, end, ']')) {
-                    rx_safetensors_close(out);
-                    return RX_ST_ERR_BAD_JSON;
-                }
-                has_offsets = 1;
-            } else {
-                rx_safetensors_close(out);
-                return RX_ST_ERR_BAD_JSON;
-            }
-            skip_ws(&p, end);
-            if (p < end && *p == ',') { p++; continue; }
-            if (p < end && *p == '}') { p++; break; }
-            rx_safetensors_close(out);
-            return RX_ST_ERR_BAD_JSON;
-        }
-
-        if (!has_dtype || !has_shape || !has_offsets) {
-            rx_safetensors_close(out);
-            return RX_ST_ERR_BAD_JSON;
-        }
-        if (tv->rel_start > tv->rel_end) {
-            rx_safetensors_close(out);
-            return RX_ST_ERR_INVERTED_OFFSETS;
-        }
-        if (tv->rel_end > out->data_size) {
-            rx_safetensors_close(out);
-            return RX_ST_ERR_TENSOR_OOB;
-        }
-        if (tv->elem_count > UINT64_MAX / tv->dtype_bytes) {
-            rx_safetensors_close(out);
-            return RX_ST_ERR_SHAPE_OVERFLOW;
-        }
-        uint64_t expected_bytes = tv->elem_count * tv->dtype_bytes;
-        if (tv->rel_end - tv->rel_start != expected_bytes) {
-            rx_safetensors_close(out);
-            return RX_ST_ERR_LEN_MISMATCH;
-        }
-
-        tv->data_ptr = out->map_base + out->data_base + tv->rel_start;
-        out->tensor_count++;
-
-        skip_ws(&p, end);
-        if (p < end && *p == ',') { p++; continue; }
-        if (p < end && *p == '}') { p++; break; }
-        rx_safetensors_close(out);
-        return RX_ST_ERR_BAD_JSON;
-    }
-
-    skip_ws(&p, end);
-    if (p != end) { rx_safetensors_close(out); return RX_ST_ERR_BAD_JSON; }
-
-    /* Verify strict pairwise non-overlapping offsets across all tensors (O(N log N)) */
-    if (out->tensor_count > 1) {
-        RxTensorView sorted[RX_ST_MAX_TENSORS];
-        memcpy(sorted, out->tensors, out->tensor_count * sizeof(RxTensorView));
-        qsort(sorted, out->tensor_count, sizeof(RxTensorView), cmp_tensor_start);
-        for (size_t i = 1; i < out->tensor_count; i++) {
-            if (sorted[i - 1].rel_end > sorted[i].rel_start) {
-                rx_safetensors_close(out);
-                return RX_ST_ERR_OVERLAP;
-            }
-        }
-    }
-
-    return RX_ST_OK;
-}
-
-static void assert_or_die(int cond, const char *msg) {
-    if (!cond) {
-        fprintf(stderr, "[FAIL] %s\n", msg);
+static void check(int holds, const char *what) {
+    if (!holds) {
+        fprintf(stderr, "[FAIL] %s\n", what);
         exit(1);
     }
 }
 
-/* Create a sealed in-memory Linux file (enforcing ASM-002 immutability via F_SEAL_WRITE!) */
-static int make_sealed_memfd(const uint8_t *bytes, size_t len, int *sealed_ok) {
-    *sealed_ok = 0;
-#ifdef MFD_ALLOW_SEALING
+typedef struct {
+    const uint8_t *base;
+    size_t size;
+    rx_st_file_t file;
+    rx_st_tensor_t tensors[CAPACITY];
+} loaded_t;
+
+/* Maps a file read-only and reads its header. ASSUME_ID(ASM-002) */
+static rx_st_error_t load(int fd, loaded_t *out) {
+    struct stat status;
+    check(fstat(fd, &status) == 0 && status.st_size > 0, "fstat");
+    out->size = (size_t)status.st_size;
+    void *mapped = mmap(NULL, out->size, PROT_READ, MAP_PRIVATE, fd, 0);
+    check(mapped != MAP_FAILED, "mmap");
+    out->base = mapped;
+    return rx_st_parse(out->base, out->size, out->tensors, CAPACITY, &out->file);
+}
+
+/* What the kernel says of the mapping at `address`, such as "r--p". */
+static void permissions_of(const void *address, char permissions[5]) {
+    FILE *maps = fopen("/proc/self/maps", "r");
+    check(maps != NULL, "open /proc/self/maps");
+    char line[4096];
+    unsigned long start, end;
+    int found = 0;
+    while (!found && fgets(line, sizeof(line), maps) != NULL) {
+        found = sscanf(line, "%lx-%lx %4s", &start, &end, permissions) == 3 &&
+                start <= (unsigned long)address && (unsigned long)address < end;
+    }
+    fclose(maps);
+    check(found, "find the mapping in /proc/self/maps");
+}
+
+/* A file in memory with a header, spaces after it up to `padded_to` bytes, and `data_len` bytes of data. */
+static int make_file(uint64_t declared, const char *json, size_t padded_to, size_t data_len) {
     int fd = memfd_create("rattlex_st_test", MFD_CLOEXEC | MFD_ALLOW_SEALING);
-#else
-    int fd = -1;
-#endif
-    if (fd < 0) {
-        char tmpl[] = "/tmp/rattlex_st.XXXXXX";
-        fd = mkstemp(tmpl);
-        assert_or_die(fd >= 0, "mkstemp fallback");
-        unlink(tmpl);
+    check(fd >= 0, "memfd_create");
+    size_t json_len = strlen(json), header_len = json_len < padded_to ? padded_to : json_len;
+    size_t size = 8 + header_len + data_len;
+    uint8_t *bytes = malloc(size);
+    check(bytes != NULL, "malloc");
+    memset(bytes, ' ', size);
+    for (int i = 0; i < 8; i++) {
+        bytes[i] = (uint8_t)(declared >> (8 * i));
     }
-    size_t off = 0;
-    while (off < len) {
-        ssize_t w = write(fd, bytes + off, len - off);
-        assert_or_die(w > 0, "write test safetensors payload");
-        off += (size_t)w;
+    memcpy(bytes + 8, json, json_len);
+    for (size_t i = 0; i < data_len; i++) {
+        bytes[8 + header_len + i] = (uint8_t)(0xA0 + i);
     }
-#ifdef F_SEAL_WRITE
-    if (fcntl(fd, F_ADD_SEALS, F_SEAL_WRITE | F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL) == 0) {
-        *sealed_ok = 1;
-    }
-#endif
+    check(write(fd, bytes, size) == (ssize_t)size, "write the test file");
+    free(bytes);
     return fd;
 }
 
-static RxStError test_raw_image(const uint8_t *bytes, size_t len) {
-    int sealed = 0;
-    int fd = make_sealed_memfd(bytes, len, &sealed);
-    RxSafeTensors st;
-    RxStError err = rx_safetensors_open_fd(fd, &st);
-    if (err == RX_ST_OK) rx_safetensors_close(&st);
+static void test_loading_in_place(int require_kernel) {
+    /* Out of order, with all that a real file may have */
+    const char *json =
+        "{\"__metadata__\":{\"format\":\"pt\",\"note\":\"a \\\"quoted\\\" \\u00e9\"},"
+        "\"w.fp8\":{\"dtype\":\"F8_E4M3\",\"shape\":[8],\"data_offsets\":[24,32]},"
+        "\"empty\":{\"dtype\":\"I64\",\"shape\":[3,0],\"data_offsets\":[16,16]},"
+        "\"w.f32\":{\"shape\":[2,2],\"data_offsets\":[0,16],\"dtype\":\"F32\"},"
+        "\"w.bf16\": { \"dtype\" : \"BF16\" , \"shape\" : [ 4 , 1 ] , \"data_offsets\" : [ 16 , 24 ] } }";
+    size_t header_len = (strlen(json) + 7) / 8 * 8;
+    int fd = make_file(header_len, json, header_len, 32);
+    int seals = F_SEAL_WRITE | F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL;
+    int sealed = fcntl(fd, F_ADD_SEALS, seals) == 0;
+    check(sealed || !require_kernel, "this kernel can't seal a file, and RATTLEX_REQUIRE_KERNEL is set");
+
+    loaded_t st;
+    check(load(fd, &st) == RX_ST_OK, "a valid file loads");
+    check(st.file.header_len == header_len && st.file.data_base == 8 + header_len && st.file.data_size == 32,
+          "where the data is");
+    const struct { const char *name; uint64_t dtype_bytes, elem_count, start, end; } expected[] = {
+        {"w.f32", 4, 4, 0, 16}, {"empty", 8, 0, 16, 16}, {"w.bf16", 2, 4, 16, 24}, {"w.fp8", 1, 8, 24, 32},
+    };
+    check(st.file.tensor_count == 4, "the number of tensors");
+    for (size_t i = 0; i < 4; i++) {
+        const rx_st_tensor_t *t = &st.tensors[i];
+        check(t->name_len == strlen(expected[i].name) && memcmp(t->name, expected[i].name, t->name_len) == 0,
+              "a tensor's name, in the order of their bytes");
+        check(t->name > st.base && t->name < st.base + st.file.data_base, "a name lies in the header");
+        check(t->dtype_bytes == expected[i].dtype_bytes && t->elem_count == expected[i].elem_count &&
+                  t->rel_start == expected[i].start && t->rel_end == expected[i].end,
+              "a tensor's fields");
+        const uint8_t *data = st.base + st.file.data_base + t->rel_start;
+        check((uintptr_t)data % t->dtype_bytes == 0 || t->elem_count == 0, "a tensor is aligned in memory");
+        for (uint64_t k = 0; k < t->rel_end - t->rel_start; k++) {
+            check(data[k] == (uint8_t)(0xA0 + t->rel_start + k), "a tensor's bytes, read in place");
+        }
+    }
+
+    char permissions[5];
+    permissions_of(st.base, permissions);
+    check(strcmp(permissions, "r--p") == 0, "the mapping is private and read-only");
+    if (sealed) {
+        uint8_t zero = 0;
+        errno = 0;
+        check(pwrite(fd, &zero, 1, 0) == -1 && errno == EPERM, "a sealed file refuses a write");
+        errno = 0;
+        check(ftruncate(fd, 0) == -1 && errno == EPERM, "a sealed file refuses to shrink");
+        check(mmap(NULL, st.size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0) == MAP_FAILED && errno == EPERM,
+              "a sealed file refuses a writable mapping");
+    }
+    munmap((void *)st.base, st.size);
     close(fd);
-    return err;
+    printf("  The kernel seals the file against writes : %s\n", sealed ? "yes (EPERM)" : "UNAVAILABLE HERE");
 }
 
-static uint8_t *build_st_image(uint64_t declared_header_len, const char *json, const uint8_t *data, size_t data_len, size_t *out_len) {
-    size_t jlen = strlen(json);
-    *out_len = 8 + jlen + data_len;
-    uint8_t *buf = calloc(1, *out_len);
-    assert_or_die(buf != NULL, "calloc image");
-    write_le_u64(buf, declared_header_len);
-    memcpy(buf + 8, json, jlen);
-    if (data && data_len > 0) memcpy(buf + 8 + jlen, data, data_len);
-    return buf;
+#define TENSOR(name, dtype, shape, offsets) \
+    "\"" name "\":{\"dtype\":\"" dtype "\",\"shape\":[" shape "],\"data_offsets\":[" offsets "]}"
+#define ONE(dtype, shape, offsets) "{" TENSOR("t", dtype, shape, offsets) "}"
+#define TWO(first, second) "{" first "," second "}"
+
+typedef struct {
+    rx_st_error_t expected;
+    const char *json;
+    size_t data_len;
+} case_t;
+
+/* Each has one thing wrong, or lies right beside something that is. Headers are padded to 8 bytes. */
+static const case_t CASES[] = {
+    {RX_ST_OK, "{}", 0},
+    {RX_ST_OK, "{ } \t\r\n", 0},
+    {RX_ST_OK, "{\"__metadata__\":{}}", 0},
+    {RX_ST_OK, ONE("U8", "", "0,1"), 1}, /* No dimensions are one element */
+    {RX_ST_OK, ONE("U8", "4,2,1", "0,8"), 8},
+    {RX_ST_OK, ONE("F64", "1", "0,8"), 8},
+    {RX_ST_OK, ONE("U8", "0,18446744073709551615,18446744073709551615", "0,0"), 0},
+    /* The space for data */
+    {RX_ST_ERR_TENSOR_OOB, ONE("U8", "9", "0,9"), 8},
+    {RX_ST_ERR_HOLE, ONE("U8", "7", "0,7"), 8},
+    {RX_ST_ERR_HOLE, ONE("U8", "7", "1,8"), 8},
+    {RX_ST_ERR_HOLE, "{}", 1},
+    {RX_ST_ERR_INVERTED_OFFSETS, ONE("U8", "4", "8,4"), 8},
+    {RX_ST_ERR_LEN_MISMATCH, ONE("F32", "4", "0,8"), 8},
+    {RX_ST_ERR_LEN_MISMATCH, ONE("U8", "7", "0,8"), 8},
+    {RX_ST_ERR_LEN_MISMATCH, ONE("U8", "9", "0,8"), 8},
+    /* Two tensors, also in the other order */
+    {RX_ST_OK, TWO(TENSOR("a", "U8", "4", "0,4"), TENSOR("b", "U8", "4", "4,8")), 8},
+    {RX_ST_OK, TWO(TENSOR("a", "U8", "4", "4,8"), TENSOR("b", "U8", "4", "0,4")), 8},
+    {RX_ST_ERR_OVERLAP, TWO(TENSOR("a", "U8", "5", "0,5"), TENSOR("b", "U8", "4", "4,8")), 8},
+    {RX_ST_ERR_OVERLAP, TWO(TENSOR("a", "U8", "4", "4,8"), TENSOR("b", "U8", "5", "0,5")), 8},
+    {RX_ST_ERR_OVERLAP, TWO(TENSOR("a", "U8", "8", "0,8"), TENSOR("b", "U8", "8", "0,8")), 8},
+    {RX_ST_ERR_HOLE, TWO(TENSOR("a", "U8", "3", "0,3"), TENSOR("b", "U8", "4", "4,8")), 8},
+    {RX_ST_ERR_DUPLICATE_NAME, TWO(TENSOR("a", "U8", "4", "0,4"), TENSOR("a", "U8", "4", "4,8")), 8},
+    {RX_ST_OK, TWO(TENSOR("a", "U8", "4", "0,4"), TENSOR("a.b", "U8", "4", "4,8")), 8},
+    /* Alignment */
+    {RX_ST_ERR_MISALIGNED, TWO(TENSOR("a", "U8", "1", "0,1"), TENSOR("b", "F16", "2", "1,5")), 5},
+    {RX_ST_ERR_MISALIGNED, TWO(TENSOR("a", "U8", "4", "0,4"), TENSOR("b", "F64", "1", "4,12")), 12},
+    {RX_ST_OK, TWO(TENSOR("a", "U8", "4", "0,4"), TENSOR("b", "F32", "1", "4,8")), 8},
+    /* Numbers of 64 bits, where a wrong reader would wrap around to something that fits */
+    {RX_ST_ERR_SHAPE_OVERFLOW, ONE("U8", "4294967296,4294967296", "0,0"), 0},
+    {RX_ST_ERR_SHAPE_OVERFLOW, ONE("F32", "4611686018427387904", "0,0"), 0},
+    {RX_ST_ERR_SHAPE_OVERFLOW, ONE("I64", "2305843009213693953", "0,8"), 8},
+    {RX_ST_ERR_LEN_MISMATCH, ONE("I64", "2305843009213693951", "0,8"), 8}, /* 2^64 - 8 bytes */
+    {RX_ST_ERR_BAD_JSON, ONE("U8", "18446744073709551616", "0,0"), 0},
+    {RX_ST_ERR_BAD_JSON, ONE("U8", "8", "18446744073709551616,8"), 8},
+    {RX_ST_ERR_TENSOR_OOB, ONE("U8", "18446744073709551615", "0,18446744073709551615"), 8},
+    {RX_ST_ERR_BAD_JSON, ONE("U8", "08", "0,8"), 8},
+    {RX_ST_ERR_BAD_JSON, ONE("U8", "-8", "0,8"), 8},
+    {RX_ST_ERR_BAD_JSON, ONE("U8", "8.0", "0,8"), 8},
+    /* Fields */
+    {RX_ST_ERR_BAD_DTYPE, ONE("U9", "8", "0,8"), 8},
+    {RX_ST_ERR_BAD_DTYPE, ONE("U", "8", "0,8"), 8},
+    {RX_ST_ERR_BAD_DTYPE, ONE("U88", "8", "0,8"), 8},
+    {RX_ST_ERR_BAD_JSON, "{\"t\":{\"dtype\":\"U8\",\"shape\":[8]}}", 8},
+    {RX_ST_ERR_BAD_JSON, "{\"t\":{\"dtype\":\"U8\",\"data_offsets\":[0,8]}}", 8},
+    {RX_ST_ERR_BAD_JSON, "{\"t\":{\"shape\":[8],\"data_offsets\":[0,8]}}", 8},
+    {RX_ST_ERR_BAD_JSON, "{\"t\":{\"dtype\":\"U8\",\"dtype\":\"U8\",\"shape\":[8],\"data_offsets\":[0,8]}}", 8},
+    {RX_ST_ERR_BAD_JSON, "{\"t\":{\"dtype\":\"U8\",\"shape\":[8],\"shape\":[8],\"data_offsets\":[0,8]}}", 8},
+    {RX_ST_ERR_BAD_JSON, "{\"t\":{\"dtype\":\"U8\",\"shape\":[8],\"data_offsets\":[0,8],\"data_offsets\":[0,8]}}", 8},
+    {RX_ST_ERR_BAD_JSON, "{\"t\":{\"dtype\":\"U8\",\"shape\":[8],\"data_offsets\":[0,8],\"more\":1}}", 8},
+    {RX_ST_ERR_BAD_JSON, "{\"t\":{\"more\":,\"dtype\":\"U8\",\"shape\":[8],\"data_offsets\":[0,8]}}", 8},
+    {RX_ST_ERR_BAD_JSON, "{\"t\":{\"dtype\":\"U8\",\"shape\":,\"data_offsets\":[0,1]}}", 1},
+    {RX_ST_ERR_BAD_JSON, "{\"t\":}", 0},
+    /* JSON */
+    {RX_ST_ERR_BAD_JSON, " {}", 0},
+    {RX_ST_ERR_BAD_JSON, "{", 0},
+    {RX_ST_ERR_BAD_JSON, "{}}", 0},
+    {RX_ST_ERR_BAD_JSON, "{},", 0},
+    {RX_ST_ERR_BAD_JSON, "[]", 0},
+    {RX_ST_ERR_BAD_JSON, "{" TENSOR("t", "U8", "8", "0,8") ",}", 8},
+    {RX_ST_ERR_BAD_JSON, ONE("U8", "8,", "0,8"), 8},
+    {RX_ST_ERR_BAD_JSON, "{\"__metadata__\":{\"a\":1}}", 0},
+    {RX_ST_ERR_BAD_JSON, "{\"__metadata__\":{\"a\":{\"b\":\"c\"}}}", 0},
+    {RX_ST_ERR_BAD_JSON, "{\"__metadata__\":}", 0},
+    {RX_ST_OK, "{\"__metadata__\":{\"a\":\"\\b\\f\\n\\r\\t\\/\\\\\\\"\"}}", 0},
+    {RX_ST_OK, "{\"__metadata__\":{\"a\":\"\\u0123\\u4567\\u89ab\\ucdef\\uABCD\\uEF00\"}}", 0},
+    {RX_ST_ERR_BAD_JSON, "{\"__metadata__\":{\"a\":\"\\x\"}}", 0},
+    {RX_ST_ERR_BAD_JSON, "{\"__metadata__\":{\"a\":\"\\u123g\"}}", 0},
+    {RX_ST_ERR_BAD_JSON, "{\"__metadata__\":{\"a\":\"\\u123\"}}", 0},
+    {RX_ST_ERR_BAD_JSON, "{\"__metadata__\":{\"a\":\"\n\"}}", 0},
+    {RX_ST_ERR_DUPLICATE_NAME, "{\"__metadata__\":{},\"__metadata__\":{}}", 0},
+    {RX_ST_ERR_ESCAPED_NAME, "{" TENSOR("\\u0074", "U8", "8", "0,8") "}", 8},
+};
+
+static void test_headers(void) {
+    char what[64];
+    for (size_t i = 0; i < sizeof(CASES) / sizeof(CASES[0]); i++) {
+        size_t padded = (strlen(CASES[i].json) + 7) / 8 * 8;
+        int fd = make_file(padded, CASES[i].json, padded, CASES[i].data_len);
+        loaded_t st;
+        rx_st_error_t found = load(fd, &st);
+        snprintf(what, sizeof(what), "case %zu gives %d, and not %d", i, (int)CASES[i].expected, (int)found);
+        check(found == CASES[i].expected, what);
+        munmap((void *)st.base, st.size);
+        close(fd);
+    }
+    printf("  Headers at the edges of the rules         : %zu, each with the right answer\n",
+           sizeof(CASES) / sizeof(CASES[0]));
+}
+
+static void test_the_length_field(void) {
+    uint8_t *bytes = calloc(1, 8 + 100000001);
+    check(bytes != NULL, "calloc");
+    bytes[8] = '{';
+    bytes[9] = '}';
+    memset(bytes + 10, ' ', 100000001 - 2);
+    rx_st_file_t file;
+    for (size_t size = 0; size < 8; size++) {
+        check(rx_st_parse(bytes, size, NULL, 0, &file) == RX_ST_ERR_TRUNCATED, "a file shorter than 8 bytes");
+    }
+    const struct { uint64_t declared, size; rx_st_error_t expected; } lengths[] = {
+        {0, 8, RX_ST_ERR_BAD_JSON},
+        {1, 8, RX_ST_ERR_HEADER_OOB},
+        {1, 9, RX_ST_ERR_BAD_JSON},
+        {2, 9, RX_ST_ERR_HEADER_OOB},
+        {2, 10, RX_ST_OK},
+        {100000000, 8 + 100000000 - 1, RX_ST_ERR_HEADER_OOB},
+        {100000000, 8 + 100000000, RX_ST_OK},
+        {100000001, 8 + 100000001, RX_ST_ERR_HEADER_TOO_LARGE},
+        {UINT64_MAX, 10, RX_ST_ERR_HEADER_TOO_LARGE},
+        {(uint64_t)2 << 56, 10, RX_ST_ERR_HEADER_TOO_LARGE},
+    };
+    for (size_t i = 0; i < sizeof(lengths) / sizeof(lengths[0]); i++) {
+        for (int k = 0; k < 8; k++) {
+            bytes[k] = (uint8_t)(lengths[i].declared >> (8 * k));
+        }
+        check(rx_st_parse(bytes, lengths[i].size, NULL, 0, &file) == lengths[i].expected, "a header's length");
+    }
+    free(bytes);
+}
+
+/* A hostile header with many tensors must not take time that grows with their square. */
+static void test_many_tensors(void) {
+    enum { COUNT = 200000, ENTRY = 80 };
+    size_t header_len = 1 + (size_t)COUNT * ENTRY;
+    uint8_t *bytes = malloc(8 + header_len + COUNT);
+    rx_st_tensor_t *tensors = malloc(COUNT * sizeof(*tensors));
+    check(bytes != NULL && tensors != NULL, "malloc");
+    for (int i = 0; i < 8; i++) {
+        bytes[i] = (uint8_t)(header_len >> (8 * i));
+    }
+    bytes[8] = '{';
+    for (int i = 0; i < COUNT; i++) { /* Their bytes run backwards */
+        char entry[ENTRY + 1];
+        int start = COUNT - 1 - i;
+        int length = snprintf(entry, sizeof(entry), "\"%06d\":{\"dtype\":\"U8\",\"shape\":[],\"data_offsets\":[%d,%d]}",
+                              (int)(i * 7919LL % COUNT), start, start + 1);
+        check(length < ENTRY, "an entry fits");
+        memset(entry + length, ' ', (size_t)(ENTRY - length));
+        entry[ENTRY - 1] = i == COUNT - 1 ? '}' : ',';
+        memcpy(bytes + 9 + (size_t)i * ENTRY, entry, ENTRY);
+    }
+    rx_st_file_t file;
+    check(rx_st_parse(bytes, 8 + header_len + COUNT, tensors, COUNT, &file) == RX_ST_OK, "many tensors load");
+    check(file.tensor_count == COUNT, "none of many tensors is lost");
+    for (uint64_t i = 0; i < COUNT; i++) {
+        check(tensors[i].rel_start == i && tensors[i].rel_end == i + 1, "many tensors are in order");
+    }
+    check(rx_st_parse(bytes, 8 + header_len + COUNT, tensors, COUNT - 1, &file) == RX_ST_ERR_TOO_MANY_TENSORS,
+          "one tensor too many for the caller");
+    free(tensors);
+    free(bytes);
+    printf("  Tensors in one header, in the worst order : %d\n", COUNT);
 }
 
 int main(void) {
-    /* 1. Valid multi-dtype zero-copy read-only mmap test (F32 + BF16 + F8_E4M3) */
-    const char *valid_json =
-        "{\"w_f32\":{\"dtype\":\"F32\",\"shape\":[2,2],\"data_offsets\":[0,16]},"
-        "\"w_bf16\":{\"dtype\":\"BF16\",\"shape\":[4],\"data_offsets\":[16,24]},"
-        "\"w_fp8\":{\"dtype\":\"F8_E4M3\",\"shape\":[8],\"data_offsets\":[24,32]}}";
-    uint8_t payload[32];
-    for (int i = 0; i < 32; i++) payload[i] = (uint8_t)(0xA0 + i);
-
-    size_t valid_len = 0;
-    uint8_t *valid_img = build_st_image(strlen(valid_json), valid_json, payload, sizeof(payload), &valid_len);
-    int sealed_ok = 0;
-    int fd = make_sealed_memfd(valid_img, valid_len, &sealed_ok);
-
-    RxSafeTensors st;
-    assert_or_die(rx_safetensors_open_fd(fd, &st) == RX_ST_OK, "valid multi-dtype safetensors must open");
-    assert_or_die(st.tensor_count == 3, "must parse 3 tensors");
-    assert_or_die(memcmp(st.tensors[0].data_ptr, payload, 16) == 0, "w_f32 zero-copy bytes match");
-    assert_or_die(memcmp(st.tensors[1].data_ptr, payload + 16, 8) == 0, "w_bf16 zero-copy bytes match");
-    assert_or_die(memcmp(st.tensors[2].data_ptr, payload + 24, 8) == 0, "w_fp8 zero-copy bytes match");
-
-    /* Verify F_SEAL_WRITE actually blocks mutation on the fd (kernel-enforced ASM-002!) */
-    if (sealed_ok) {
-        uint8_t z = 0;
-        ssize_t w = pwrite(fd, &z, 1, 0);
-        assert_or_die(w == -1 && errno == EPERM, "sealed memfd must reject writes with EPERM");
-    }
-    rx_safetensors_close(&st);
-    close(fd);
-    free(valid_img);
-
-    /* 2. Adversarial Security Attack Matrix (8 attack vectors -> 0 crashes, exact error codes) */
-    {
-        /* Attack 1: Truncated file (< 8 bytes) */
-        uint8_t tiny[4] = {1, 2, 3, 4};
-        assert_or_die(test_raw_image(tiny, sizeof(tiny)) == RX_ST_ERR_TRUNCATED, "Attack 1: truncated rejected");
-    }
-    {
-        /* Attack 2: Header DoS (header_len = UINT64_MAX > 100 MB cap) */
-        size_t len = 0;
-        uint8_t *img = build_st_image(UINT64_MAX, "{}", NULL, 0, &len);
-        assert_or_die(test_raw_image(img, len) == RX_ST_ERR_HEADER_TOO_LARGE, "Attack 2: header DoS rejected");
-        free(img);
-    }
-    {
-        /* Attack 3: Header OOB (header_len = 500 > file_size - 8) */
-        size_t len = 0;
-        uint8_t *img = build_st_image(500, "{}", NULL, 0, &len);
-        assert_or_die(test_raw_image(img, len) == RX_ST_ERR_HEADER_OOB, "Attack 3: header OOB rejected");
-        free(img);
-    }
-    {
-        /* Attack 4: Inverted tensor offsets (rel_start > rel_end) */
-        const char *j = "{\"t\":{\"dtype\":\"U8\",\"shape\":[4],\"data_offsets\":[8,4]}}";
-        size_t len = 0;
-        uint8_t *img = build_st_image(strlen(j), j, payload, 16, &len);
-        assert_or_die(test_raw_image(img, len) == RX_ST_ERR_INVERTED_OFFSETS, "Attack 4: inverted offsets rejected");
-        free(img);
-    }
-    {
-        /* Attack 5: Tensor OOB (rel_end > data_size) */
-        const char *j = "{\"t\":{\"dtype\":\"U8\",\"shape\":[64],\"data_offsets\":[0,64]}}";
-        size_t len = 0;
-        uint8_t *img = build_st_image(strlen(j), j, payload, 16, &len);
-        assert_or_die(test_raw_image(img, len) == RX_ST_ERR_TENSOR_OOB, "Attack 5: tensor OOB rejected");
-        free(img);
-    }
-    {
-        /* Attack 6: Overlapping tensor payloads ([0, 16) overlaps [8, 24)) */
-        const char *j =
-            "{\"a\":{\"dtype\":\"U8\",\"shape\":[16],\"data_offsets\":[0,16]},"
-            "\"b\":{\"dtype\":\"U8\",\"shape\":[16],\"data_offsets\":[8,24]}}";
-        size_t len = 0;
-        uint8_t *img = build_st_image(strlen(j), j, payload, 32, &len);
-        assert_or_die(test_raw_image(img, len) == RX_ST_ERR_OVERLAP, "Attack 6: overlapping tensors rejected");
-        free(img);
-    }
-    {
-        /* Attack 7: Shape * dtype length mismatch */
-        const char *j = "{\"t\":{\"dtype\":\"F32\",\"shape\":[4],\"data_offsets\":[0,8]}}";
-        size_t len = 0;
-        uint8_t *img = build_st_image(strlen(j), j, payload, 32, &len);
-        assert_or_die(test_raw_image(img, len) == RX_ST_ERR_LEN_MISMATCH, "Attack 7: length mismatch rejected");
-        free(img);
-    }
-    {
-        /* Attack 8: Shape product u64 overflow */
-        const char *j = "{\"t\":{\"dtype\":\"F32\",\"shape\":[1000000000,1000000000,1000],\"data_offsets\":[0,4]}}";
-        size_t len = 0;
-        uint8_t *img = build_st_image(strlen(j), j, payload, 16, &len);
-        assert_or_die(test_raw_image(img, len) == RX_ST_ERR_SHAPE_OVERFLOW, "Attack 8: shape u64 overflow rejected");
-        free(img);
-    }
-
-    printf("[PASS] P2-01 + P2-03 Zero-Copy Read-Only mmap `safetensors` Suite\n");
-    printf("  Valid multi-dtype load   : F32 + BF16 + F8_E4M3 zero-copy exact match\n");
-    printf("  Kernel F_SEAL_WRITE lock : %s (enforces ASM-002 immutability)\n",
-           sealed_ok ? "ENFORCED (write rejected with EPERM)" : "unavailable in env");
-    printf("  Adversarial attacks      : 8/8 rejected cleanly (0 crashes, 0 UB)\n");
+    printf("P2-01 + P2-03 safetensors files, loaded in place:\n");
+    test_loading_in_place(getenv("RATTLEX_REQUIRE_KERNEL") != NULL);
+    test_headers();
+    test_the_length_field();
+    test_many_tensors();
+    printf("[PASS] P2-01 + P2-03 safetensors suite\n");
     return 0;
 }

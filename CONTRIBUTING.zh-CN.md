@@ -32,9 +32,9 @@
 2. **Gate 2：全部 AnTT 证明**（CI 约 1 分钟；构建好 `antt` 之后，本地约 4 秒）：
    `python3 -I scripts/check_proofs.py`
    快核 `judge` 与经 Aeneas 验证的 `proved` 两个内核都接受每一条证明，零公理，且已上锁的陈述含义不变。
-3. **Gate 3：真实内核与 CPU 上的测试**（CI 约 25 秒）：
+3. **Gate 3：真实内核与 CPU 上的测试**（CI 不到 1 分钟）：
    `python3 -I scripts/run_c_suites.py`
-   在 Linux x86-64 上测试位图、FFI 守卫、`mbind`、>128 GiB 映射、`safetensors` 文件和 AVX2/VNNI，不允许编译警告，另外测试 Python 桥接。
+   在 Linux x86-64 上测试位图、FFI 守卫、`mbind`、>128 GiB 映射、`safetensors` 文件和 AVX2/VNNI，不允许编译警告；另有 Python 桥接和 `safetensors` 解析器的 Python 测试。
 4. **Gate 4：证明到机器码的 Rattle 程序**（2 核机器首次约 20 分钟，之后不到半分钟；改动不涉及它读取的文件时，CI 会跳过）：
    `python3 -I scripts/check_verdicts.py --work ~/.cache/rattlex-verdicts`
    用自举得到的编译器证明标准库和 `verified_libs/` 里的每个程序，零公理，然后运行它们自带的测试。

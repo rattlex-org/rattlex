@@ -49,7 +49,7 @@ static inline bool rx_is_power_of_two(uint64_t x) {
 /*
  * Pure validator corresponding to `validate_slice` in P1-02a SPEC.spec.
  * Never dereferences `r.ptr`; establishes all preconditions of `VerifiedSlice`
- * in `verified_libs/rattlex_core/src/SliceGuard.antt`.
+ * in `verified_libs/rattlex_core/src/SliceGuard.antt`. On an error, `*out` stays as it was.
  */
 static inline int32_t rx_validate_slice(
     rx_raw_tainted_slice_t r,
@@ -103,7 +103,7 @@ static inline bool rx_slices_disjoint(rx_verified_slice_t a, rx_verified_slice_t
 
 /*
  * Validate an input/output pair and guarantee non-overlapping byte intervals.
- * Corresponds to `validate_disjoint_pair` in P1-02a SPEC.spec.
+ * Corresponds to `validate_disjoint_pair` in P1-02a SPEC.spec. On an error, both outputs stay as they were.
  */
 static inline int32_t rx_validate_disjoint_pair(
     rx_raw_tainted_slice_t src,
