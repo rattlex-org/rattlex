@@ -63,7 +63,7 @@ RattleX is founded to belong to the open-source community, not to any single com
 
 1. **`v0.x` (Bootstrap Phase — Solo Maintainer, Default-Deny Review)**:
    - `.github/CODEOWNERS` enforces **Default-Deny** (`* @rattlex-org/core-maintainers`) paired with GitHub `Require review from Code Owners`: **zero-human auto-merge is disabled during `v0.x`** until end-to-end `.rt` machine-code verdicts and fully sandboxed CI runners are operational.
-   - Because `Bus Factor = 1` during early bootstrap (see [`MAINTAINERS.md`](./MAINTAINERS.md)), the founder acts as single maintainer for Track-1 spec/TCB updates and Channel B semantic sign-off, accompanied by public audit records and Gate 1–3 CI verification.
+   - Because `Bus Factor = 1` during early bootstrap (see [`MAINTAINERS.md`](./MAINTAINERS.md)), the founder acts as single maintainer for Track-1 spec/TCB updates and Channel B semantic sign-off, accompanied by public audit records and Gates 1–4 CI verification.
    - Security fixes absorbed from upstream/forks should be cherry-picked verbatim first for auditability, with RattleX adaptations landed in a separate commit.
 2. **`v1.0` (Multi-Maintainer Phase)**:
    - Onboard independent external contributors with proven proof/review track records into `@rattlex-org/core-maintainers` per the objective promotion ladder and **1/3 single-organization neutrality cap** in [`MAINTAINERS.md`](./MAINTAINERS.md).

@@ -8,6 +8,10 @@ All notable changes to **RattleX** (forked from `anthropics/rattle` at commit `3
 
 Addresses every gate, TCB-protection, spec-conformance, and scope-honesty finding surfaced by an independent external audit of `v0.1-alpha` + PRs `#15`–`#16`:
 
+### Upstream Baseline Audit (`U0-01`) & `v0.1` Scope Alignment (2026-12-25)
+- **Published [`docs/UPSTREAM_AUDIT_BASELINE.md`](./docs/UPSTREAM_AUDIT_BASELINE.md)** (closes `U0-01` / Issue `#12`): machine-counted inventory of all 523 Bazel `proved = False` targets, 12 production stdlib `unproved` modules, non-test LOC breakdown of `antt/kernels/{judge,proved}` and `antt/crates/antt-native/`, production axiom counts, and verified 0 `sorry`/0 `axiom` in `x86-model/`.
+- **Updated [`TRUST_LEDGER.md`](./TRUST_LEDGER.md) & docs for 100% factual accuracy**: registered `antt/crates/antt-native/` (`nat`, `char`, `string`) as an explicit TCB boundary, corrected `proved` kernel LOC breakdown (`20,168` non-test LOC across wrapper/Aeneas core/`unsafe` store), clarified 64 MiB Arena pooling as $O(W/S)$ (~64× fewer VMAs, not asymptotic $O(1)$), clarified AVX2 vs. AVX-512 VNNI host coverage and Step 3 (`46m 29s`) vs. total (`51m 17s`) proof timings, synced `GOVERNANCE.md` (`Gates 1–4`), replaced "\$20 / 5-hour" phrasing with objective LOC/verification-time budgets, and aligned [`BLUEPRINT.md`](./BLUEPRINT.md) / `tasks/` so heavy compiler/heap rewrites (`P1-01`, `P1-02b`, `P1-03`) target `v0.2`.
+
 ### Both Kernels Recheck `slice_guard` (2026-12-25)
 - **[`slice_guard`](./verified_libs/slice_guard/) is the first program at `Tier 2`.** A new job in CI takes its proofs from Gate 4, and trusts nothing else that the compiler made. On a machine of its own, it has both of AnTT's kernels check all of them, those of the standard library too, and compiles the proved code with the backend that is proved in AnTT. See the [audit log](./docs/audit_logs/2026-12-25-recheck-with-both-kernels.md).
 - **New scripts**: [`recheck_verdicts.py`](./scripts/recheck_verdicts.py), and `check_verdicts.py --caches`, which leaves the proofs for it. The work is done by Rattle's own `bootstrap/recheck`, whose claims are now locked.
