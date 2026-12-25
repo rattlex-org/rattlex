@@ -8,6 +8,10 @@ All notable changes to **RattleX** (forked from `anthropics/rattle` at commit `3
 
 Addresses every gate, TCB-protection, spec-conformance, and scope-honesty finding surfaced by an independent external audit of `v0.1-alpha` + PRs `#15`–`#16`:
 
+### Both Kernels Recheck `slice_guard` (2026-12-25)
+- **[`slice_guard`](./verified_libs/slice_guard/) is the first program at `Tier 2`.** A new job in CI takes its proofs from Gate 4, and trusts nothing else that the compiler made. On a machine of its own, it has both of AnTT's kernels check all of them, those of the standard library too, and compiles the proved code with the backend that is proved in AnTT. See the [audit log](./docs/audit_logs/2026-12-25-recheck-with-both-kernels.md).
+- **New scripts**: [`recheck_verdicts.py`](./scripts/recheck_verdicts.py), and `check_verdicts.py --caches`, which leaves the proofs for it. The work is done by Rattle's own `bootstrap/recheck`, whose claims are now locked.
+
 ### Gate 3 Header Hardening (2026-12-25)
 - **Closed C23 attribute, `__LINE__` divergence, nested-function, and ELF section/symbol gaps in [`run_c_suites.py`](./scripts/run_c_suites.py)**: Gate 3 now compiles the exact checked expansion (matching with and without sanitizers), builds headers on their own with `-std=c17 -pedantic-errors -Wtrampolines` (removing `__extension__`), and checks the resulting `.o` against a strict ELF section and symbol-type allowlist (`readelf -SW` / `-sW`). See the [audit log](./docs/audit_logs/2026-12-25-gate3-header-hardening.md).
 - **Regression tests (`gate3_end_to_end.py`) expanded from 8 to 13**, covering every gap and verified against 11 deliberate weakenings of `run_c_suites.py`.
