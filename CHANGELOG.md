@@ -12,6 +12,21 @@ Addresses every gate, TCB-protection, spec-conformance, and scope-honesty findin
 - **Closed C23 attribute, `__LINE__` divergence, nested-function, and ELF section/symbol gaps in [`run_c_suites.py`](./scripts/run_c_suites.py)**: Gate 3 now compiles the exact checked expansion (matching with and without sanitizers), builds headers on their own with `-std=c17 -pedantic-errors -Wtrampolines` (removing `__extension__`), and checks the resulting `.o` against a strict ELF section and symbol-type allowlist (`readelf -SW` / `-sW`). See the [audit log](./docs/audit_logs/2026-12-25-gate3-header-hardening.md).
 - **Regression tests (`gate3_end_to_end.py`) expanded from 8 to 13**, covering every gap and verified against 11 deliberate weakenings of `run_c_suites.py`.
 
+### Texts That AnTT Misread (2026-12-24)
+- **AnTT could take a statement for another one**, and accepted "1 is 0" that way. The kernels can't notice, since they check only what AnTT hands them. No theorem of RattleX was affected. Four such faults were tried here and are closed, with tests in Gate 2. See the [audit log](./docs/audit_logs/2026-12-24-antt-readings.md).
+- **Gate 2 refuses notation that is easily misread** in `rattlex_core` and in goals: operators and blocks of their own, `use *`, renamed imports, names such as `x+1`, a `⊥`, `+` or `Path` of their own, and characters that look like others. [`docs/DEVELOPING.md`](./docs/DEVELOPING.md#notation) has the rule. All present texts pass it.
+- **Gate 1 sees an axiom behind a name such as `x--y`.** It took the rest of the line for a comment. Gate 2 did refuse such an axiom.
+- **The fixes for `antt/` come from [Open Rattle](https://github.com/openrattleorg/rattle)**, another fork of the same upstream. [`NOTICE`](./NOTICE) has the full hashes.
+  - manelsen and AlxcBTW: `package` and a block `«package»` are told apart (E302: `c357dcf1`, `47a81ebe`)
+  - manelsen: a fixity in a `mutual` block for an operator from outside is refused (R89: `1a2efd7b`, `e1e4bbb8`), and so is one operator with two fixities (E172: `b3b025db`)
+  - manelsen and noler-projects: a path that can't be read is an error (E291: `fb3ab8e2`, `814ad811`, `ad594c0a`)
+  - Yassir-aykhlf: a check stops if it can't remove old results (C125: `5cb84d30`)
+  - Akhtar shah and noler-projects: the kernel `proved` refuses counts of 2^32 or more (`91fbd90c`, `83297308`)
+  - Mohammad Movahedi: shared values stay alive while they are written (`82894a16`)
+  - Bhanu Prakash Bathini and noler-projects: an archive with two parts of one name is refused (`43780959`), sealed definitions are listed (`5bfe84dd`), and equal sets of reads are equal bytes (`8aa959e5`, `fc5e649e`)
+  - Artem MELNYK: a char literal is exactly one char (`e12d9b5c`)
+  - minchopa: a bool is written as 0 or 1 (`6331d99e`)
+
 ### Tests That Notice Mistakes (2026-12-23)
 - **Of 50 mistakes planted in the code that Gate 3 tests, the old tests caught 31. The new ones catch all 50**, and all but the harmless ones of 1,229 more that a script made. See the [audit log](./docs/audit_logs/2026-12-23-planted-mistakes.md).
 - **`safetensors` files now have a parser of their own (`KD-004`)**, [`safetensors_header.h`](./runtime/safetensors/safetensors_header.h), with no limit on tensors or names. It takes `__metadata__`, and refuses duplicate names and fields, bytes that belong to no tensor, and tensors that aren't aligned. It agrees with a second reader on 179,000 files, and reads the same tensors as the official library.

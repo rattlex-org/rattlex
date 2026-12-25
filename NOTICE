@@ -21,3 +21,27 @@ Every upstream file modified by RattleX retains its original copyright and licen
 and carries a prominent modification notice referencing RattleX (Apache-2.0 Section 4(b)).
 Newly authored runtime and verified-library components under `runtime/` and `verified_libs/`
 may additionally include the LLVM Exception (`runtime/LLVM-EXCEPTION.txt`).
+
+Fixes from Open Rattle
+Open Rattle (https://github.com/openrattleorg/rattle) is another community fork of
+`anthropics/rattle`, under the Apache License 2.0. These commits of Open Rattle were adapted for
+`antt/`, with the authors that they name:
+
+  c357dcf18ccc726ec07a6c9b30ca50d2d86f8eaa  manelsen               E302: `package` and `«package»`
+  47a81ebe67d320243063b164661f063c02ea6d4b  AlxcBTW                E302: tests and record
+  1a2efd7b44e1f8556a0a585fedff958da2e82849  manelsen               R89: fixities in `mutual` blocks
+  e1e4bbb83a8f6de5fe0b3ff9d36af35f2b364274  manelsen               R89: follow-up
+  b3b025db756d5d924cc76bb02dc46723141e918a  manelsen               E172: one operator, two fixities
+  fb3ab8e287dff2c090f2458dcf326c1529a39d0a  manelsen               E291: paths that can't be read
+  814ad81171723814acf379da36abe4aaf31a3cb5  manelsen               E291: follow-up
+  ad594c0aaf92555c2d2ca59eaad36057077e1efb  noler-projects         E291: record
+  5cb84d302a87171a74bde91eef84b95ec56f6af6  Yassir-aykhlf          C125: old results that stay
+  91fbd90c438637d05ee75ab50f2abcc7b282093e  Akhtar shah            counts of 2^32 in kernel `proved`
+  83297308c40d3c945a204a09c8c2fe45390eec27  noler-projects         formatting of the same
+  82894a168b1f75bffdd8cc1aa44a4fb94fddbdf1  Mohammad Movahedi      shared values while writing
+  43780959e9459e3302c3c82fd174f732513fed32  Bhanu Prakash Bathini  two parts of one name
+  5bfe84ddf669a12d3f2a7528e82940bb9f7443f6  Bhanu Prakash Bathini  names of sealed definitions
+  8aa959e5736769419440c0a42d77e6c290e1aa89  Bhanu Prakash Bathini  order of reads
+  fc5e649ea5232e5b39807b83ee0cd4e96040585d  noler-projects         order of reads: follow-up
+  e12d9b5c6bbe90a63d587e12026a70985674fe33  Artem MELNYK           char literals
+  6331d99eb55a53f2146e25a7f8f891ea16fb529f  minchopa               bytes of a bool
