@@ -141,7 +141,7 @@ class Prover:
             encoding="utf-8",
             errors="replace",
         )
-        if not self.keep_caches:
+        if not self.keep_caches or done.returncode != 0:
             shutil.rmtree(cache, ignore_errors=True)
         if done.returncode != 0:
             shutil.rmtree(output, ignore_errors=True) if output.is_dir() else output.unlink(missing_ok=True)
@@ -154,6 +154,7 @@ class Prover:
         finished = output.with_name(output.name + ".finished")
         lacks_cache = self.keep_caches and step in CACHED_STEPS and not output.with_name(output.name + ".cache").is_dir()
         if not finished.exists() or lacks_cache:
+            finished.unlink(missing_ok=True)  # Do not leave a stale marker if an interrupted re-run leaves a partial cache
             shutil.rmtree(output, ignore_errors=True)  # What a run left that was stopped, if it is a folder
             self.step(step, crate, output, *options)
             finished.touch()

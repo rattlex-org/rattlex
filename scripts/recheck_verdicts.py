@@ -44,6 +44,8 @@ def caches_of(program: str, folder: Path) -> List[Path]:
     if not order.is_file():
         raise Refused(f"there are no proofs of {program} in {folder}: make them with check_verdicts.py --caches")
     names = order.read_text(encoding="utf-8").splitlines()
+    if not names:
+        raise Refused(f"{order} lists no proof folders")
     for name in names:
         if not NAME_RE.fullmatch(name) or not (folder / name).is_dir() or (folder / name).is_symlink():
             raise Refused(f"{order} lists {name!r}, which isn't a folder beside it")

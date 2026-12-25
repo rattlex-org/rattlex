@@ -95,6 +95,9 @@ class TestRecheckVerdicts(unittest.TestCase):
     def test_proofs_come_only_from_their_folder(self) -> None:
         (self.root / "elsewhere").mkdir()
         (self.caches / "link").symlink_to(self.root / "elsewhere")
+        with self.assertRaisesRegex(Refused, "lists no proof folders"):
+            self.write("caches/toy.order", "")
+            caches_of("toy", self.caches)
         for name in ("../elsewhere", str(self.root / "elsewhere"), "link", "missing", "", ".", "-x"):
             with self.subTest(name), self.assertRaisesRegex(Refused, "isn't a folder beside it"):
                 self.write("caches/toy.order", f"with_core\n{name}\n")
@@ -131,6 +134,24 @@ class TestRecheckVerdicts(unittest.TestCase):
             again = [("theorem", "core")] if keep_caches else []
             self.assertEqual(proved, [*again, ("theorem", "os")])
             (self.root / "made" / "os.theorem.finished").unlink()
+        # An interrupted re-run under --caches must not leave a stale `.finished` marker behind
+        prover = Prover(self.root, Path("rattle"), self.root / "made", keep_caches=True)
+        (self.root / "made" / "core.theorem.finished").write_text("", encoding="utf-8")
+        def fail_with_partial_cache(step: str, crate: str, output: Path, *options: object) -> None:
+            output.with_name(output.name + ".cache").mkdir(parents=True, exist_ok=True)
+            raise Refused("interrupted")
+        prover.step = fail_with_partial_cache  # type: ignore[method-assign]
+        with self.assertRaisesRegex(Refused, "interrupted"):
+            prover.step_once("theorem", "core", prover.out / "core.theorem")
+        self.assertFalse((self.root / "made" / "core.theorem.finished").exists())
+        # And `step()` itself removes any partial `.cache` if the compiler fails under keep_caches=True
+        fake = self.write("fake_compiler.sh", '#!/bin/sh\nmkdir -p "$5.cache"\nexit 1\n')
+        fake.chmod(0o755)
+        (self.root / "rattle").mkdir(exist_ok=True)
+        failing = Prover(self.root, fake, self.root / "fail_out", keep_caches=True)
+        with self.assertRaisesRegex(Refused, "failed"):
+            failing.step("theorem", "core", failing.out / "core.theorem")
+        self.assertFalse((failing.out / "core.theorem.cache").exists())
 
 
 if __name__ == "__main__":

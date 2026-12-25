@@ -56,7 +56,7 @@ This is said of the program in `verified_libs/slice_guard/` only. The C and Pyth
 
 ## What it doesn't cover
 
-- **That status 0 is only for two safe slices** is a theorem of its own, `zero_is_safe`. It is about the spec, and the executable's claim doesn't cite it. Both kernels check its proof, but the recheck doesn't compare its statement with the source, as it does for the claim. That was done by hand here: the specs in the compiler's files are the same as those made from source, and so is the statement.
+- **That status 0 is only for two safe slices** is a theorem of its own, `zero_is_safe`. It is about the spec, and the executable's claim doesn't cite it. Both kernels check its proof, but the recheck doesn't compare its statement with the source, as it does for the claim, and `recheck.sh` checks `axioms: none` only for `Listing.claim` and `Final.is_proved` (Gate 4 and Gate 2 check that `zero_is_safe` and `rattlex_core` use no classical axioms). That comparison was done by hand here: the specs in the compiler's files are the same as those made from source, and so is the statement.
 - **Both kernels could be wrong in the same way.** They were written apart, and `proved` has a theorem about its core rules, but that doesn't cover all of what it does. A third checker is planned as `P4-01`.
 - **`antt` itself is trusted** to read the claim and the specs as they are written, and to run the backend. So are the model of x86-64 and Linux, and the CPU and kernel below it. [Rattle's list](../../rattle/bootstrap/recheck/README.md#what-is-trusted) has all of it.
 - **The claim is written twice**, in `proofs/Guarantee.antt` and in `claims/slice_guard.antt`. If only one changes, the recheck fails, so they can't drift apart unnoticed.
