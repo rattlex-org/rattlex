@@ -8,6 +8,10 @@ All notable changes to **RattleX** (forked from `anthropics/rattle` at commit `3
 
 Addresses every gate, TCB-protection, spec-conformance, and scope-honesty finding surfaced by an independent external audit of `v0.1-alpha` + PRs `#15`–`#16`:
 
+### Gate 3 Header Hardening (2026-12-25)
+- **Closed C23 attribute, `__LINE__` divergence, nested-function, and ELF section/symbol gaps in [`run_c_suites.py`](./scripts/run_c_suites.py)**: Gate 3 now compiles the exact checked expansion (matching with and without sanitizers), builds headers on their own with `-std=c17 -pedantic-errors -Wtrampolines` (removing `__extension__`), and checks the resulting `.o` against a strict ELF section and symbol-type allowlist (`readelf -SW` / `-sW`). See the [audit log](./docs/audit_logs/2026-12-25-gate3-header-hardening.md).
+- **Regression tests (`gate3_end_to_end.py`) expanded from 8 to 13**, covering every gap and verified against 11 deliberate weakenings of `run_c_suites.py`.
+
 ### Tests That Notice Mistakes (2026-12-23)
 - **Of 50 mistakes planted in the code that Gate 3 tests, the old tests caught 31. The new ones catch all 50**, and all but the harmless ones of 1,229 more that a script made. See the [audit log](./docs/audit_logs/2026-12-23-planted-mistakes.md).
 - **`safetensors` files now have a parser of their own (`KD-004`)**, [`safetensors_header.h`](./runtime/safetensors/safetensors_header.h), with no limit on tensors or names. It takes `__metadata__`, and refuses duplicate names and fields, bytes that belong to no tensor, and tensors that aren't aligned. It agrees with a second reader on 179,000 files, and reads the same tensors as the official library.
