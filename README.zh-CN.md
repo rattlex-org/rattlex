@@ -83,7 +83,7 @@ python3 -I scripts/check_proofs.py
 | :--- | :---: | :---: | :---: |
 | **冻结契约与签名锁**（`SPEC_LOCK.sha256`、`THEOREM_SIGNATURES.lock`、默认全审 `CODEOWNERS`） | 🟢 114 份锁定文件 + 默认全审 + 全部公开名称及其含义锁定（`163` 个） | 🟢 99/99 受保护扫描器、`.cargo` 软链、防 RCE 与防掏空单测 | — |
 | **AnTT 双核交叉验签**（`judge` + Aeneas `proved`） | 🟢 **40 条实质零公理定理** + 2 条边界定义桩（Tier 0.5 模型） | 🟢 精确哈希缓存 + `antt/` 变更强制 `cargo test`（含 `books.rs`/`rows.rs` 修复） | 🔵 第三独立校验内核（`P4-01`） |
-| **编译器自举与证明**（`rattle/`，`a88499978`） | 🟢 冷自举（`6d4bbcbae`）+ 增量自举（`a88499978`）`Stage 4 === Stage 5`（[审计记录](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md)） | 🟢 `//tests/programs/cat` + `6/6` `library/heap` 测试 + 17 组真实 `.rt` 堆 VMA 实测 | 🟢 **307/307** `//compiler:proved` 测试 + 20/20 `//compiler:verdicts` 通过（`51m 17s`，`18.67 GiB`）。编译器本体的判定是有条件的：只覆盖到 MIR，不覆盖可执行文件，并[假设 141 条公理](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md#what-these-results-cover)（关于 AnTT 接口） |
+| **编译器自举与证明**（`rattle/`，`a88499978`） | 🟢 冷自举（`6d4bbcbae`）+ 增量自举（`a88499978`）`Stage 4 === Stage 5`（[审计记录](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md)） | 🟢 `//tests/programs/cat` + `6/6` `library/heap` 测试 + 17 组真实 `.rt` 堆 VMA 实测 | 🟢 **307/307** `//compiler:proved` 测试 + 20/20 `//compiler:verdicts` 通过（第 3 步单独 `46m 29s`；三步合计 `51m 17s`，峰值 `18.67 GiB`）。编译器本体的判定是有条件的：只覆盖到 MIR，不覆盖可执行文件，并[假设 141 条公理](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md#what-these-results-cover)（关于 AnTT 接口） |
 | **>128 GiB Arena 堆**（`Bitmap64`、`SegmentAddr`、`vma_128gib_stress`） | 🟢 15 条定理（`P1-01b/c`，Tier 0.5） | 🟢 真实 `.rt` `library/heap` VMA 实测（`>= 1.50 MiB` 交替块每块占一个映射，`max_map_count=65,530` 下[约 65,520 块后分配可能失败](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md#whether-an-allocation-fails-varies-from-run-to-run-added-2026-12-23)）+ C `test_bitmap64.c` | 🔵 尚未开始（Issue `#3`） |
 | **受守卫 Python / C `.so` FFI**（`SliceGuard`、`Tainted<T>`） | 🟢 10 条定理（`P1-02a`，Tier 0.5） | 🟡 C `slice_guard.h` + Python RLE (`RXZ1`) 原型 | 🟢 **首个 verdict：[`slice_guard`](./verified_libs/slice_guard/)**，对任意输入都有证明，又由两个内核在不信任编译器的前提下复查过的程序，同时用来测试 C 版守卫（Gate 4，`Tier 2`）。下一步是 `.so` 包装器 |
 | **NUMA `SYS_mbind` 白名单**（`NumaModel`、`ASM-003`） | 🟢 4 条定理（`P1-03a`，严格 `< 2^64`）+ 1 条 `ASM-003` 定义桩 | 🟡 278 组真机用例，逐条读回内核策略，32 MiB 零变更 | 🔵 接入运行时系统调用白名单 |
@@ -97,7 +97,7 @@ python3 -I scripts/check_proofs.py
 
 ## 适合上手的贡献方向
 
-[`tasks/`](./tasks/) 里的任务都按 \$20 AI 套餐的一个 5 小时窗口切分（上下文 $\le$ 1,500 行，产出 50–250 行）。
+[`tasks/`](./tasks/) 里的任务均按原子微任务硬预算切分（必读上下文 $\le$ 1,500 行，预期产出 50–250 行，本地单次验证 `< 5` 秒）。
 
 | 任务 | 今天能开始吗 | 需要 Rattle 编译器吗 | 从这里开始 |
 | :--- | :--- | :---: | :--- |
@@ -130,7 +130,7 @@ python3 -I scripts/check_proofs.py
 | :--- | :--- | :--- |
 | **维护与协作状态** | 官方声明不维护、不接受 PR、未审计 | 社区持续维护、加密 `SPEC_LOCK` + `THEOREM_SIGNATURES.lock`、默认全审 `CODEOWNERS` 与 Proof-Gated CI |
 | **信任与边界模型** | 全有或全无的封闭孤岛（`.so` FFI 须 `proved = False`） | **分层信任（Verified Core + Guarded Boundary）**：`SliceGuard` AnTT 模型、第一个带机器码 `verdict` 的程序，以及边界的 C/Python 原型 |
-| **大内存与现代算力** | `>= 1.50 MiB` 交替常驻块产生 `O(N)` VMA 碎片（`max_map_count=65,530` 下约 65,520 块后分配可能失败）；`os`/`std` 缺安全 `mmap`/`O_DIRECT` 与 MIR 低精度类型 | 确定性 `O(1)` VMA Arena 池化 + NUMA 亲和性（计划中）、只读 `mmap` SafeTensors（原型）、`O_DIRECT`（`P2-02`）及基于上游 `x86-model` 的 VNNI/低精度接线 |
+| **大内存与现代算力** | `>= 1.50 MiB` 交替常驻块产生 `O(N)` VMA 碎片（`max_map_count=65,530` 下约 65,520 块后分配可能失败）；`os`/`std` 缺安全 `mmap`/`O_DIRECT` 与 MIR 低精度类型 | 64 MiB 属性分区 Arena 池化（$O(W/S)$ 映射，VMA 数约缩小 64 倍）+ NUMA 亲和性（`v0.2`）、只读 `mmap` SafeTensors（原型）、`O_DIRECT`（`P2-02`）及基于上游 `x86-model` 的 VNNI/低精度接线 |
 | **公信力与多架构** | 单内核验证、硬绑定 x86-64 Linux | 双核（`judge` + Aeneas `proved`）+ 定理签名锁 CI + 真机差分测试 + `RFC-0001` 多架构接口 |
 
 ---
@@ -140,7 +140,8 @@ python3 -I scripts/check_proofs.py
 - [`verified_libs/`](./verified_libs/)：双核 AnTT 形式化模块（`rattlex_core/`）、证明到机器码的程序（`slice_guard/`）与 Gate 3 C 参比测试套件（边界说明见 [`verified_libs/README.md`](./verified_libs/README.md)）
 - [`prototypes/`](./prototypes/)：未形式化验证的实验原型（如 `ffi_guard_python_demo/` C RLE + Python `memoryview` 守卫边界原型，待编译器自举后再对接真实 `rattle/examples/zlib`）
 - [`runtime/`](./runtime/)：大内存 Arena 堆（`arena_heap/`）、守卫 FFI C 头文件（`ffi_guard/`）与附带 LLVM-exception 的运行时代码
-- [`tasks/`](./tasks/)：5 小时 \$20 AI 套餐自包含微任务包（`NorthStar.spec`、`SPEC.spec`、`CONTEXT.md`、`verify_task.sh`）
+- [`tasks/`](./tasks/)：自包含原子微任务包（上下文 $\le$ 1,500 行、本地验证 `< 5` 秒；`NorthStar.spec`、`SPEC.spec`、`CONTEXT.md`、`verify_task.sh`）
+- [`docs/UPSTREAM_AUDIT_BASELINE.md`](./docs/UPSTREAM_AUDIT_BASELINE.md)：上游 `rattle/`、`antt/`、`x86-model/` `U0-01` 机器盘点基线报告
 - [`models/`](./models/)：系统调用迁移模型与真机内核差分模糊测试套件
 - [`rattle/`](./rattle/)、[`antt/`](./antt/)、[`x86-model/`](./x86-model/)：上游编译器、立方类型论证明助手与形式化 x86-64 处理器模型
 - 治理与规范：[`GOVERNANCE.zh-CN.md`](./GOVERNANCE.zh-CN.md)（[EN](./GOVERNANCE.md)） · [`MAINTAINERS.md`](./MAINTAINERS.md) · [`NORTH_STAR.md`](./NORTH_STAR.md) · [`BLUEPRINT.md`](./BLUEPRINT.md) · [`TRUST_LEDGER.md`](./TRUST_LEDGER.md) · [`CONTRIBUTING.zh-CN.md`](./CONTRIBUTING.zh-CN.md)（[EN](./CONTRIBUTING.md)） · [`docs/DEVELOPING.md`](./docs/DEVELOPING.md) · [`docs/TASK_SLICING_GUIDE.md`](./docs/TASK_SLICING_GUIDE.md) · [`SUPPORT.md`](./SUPPORT.md) · [`SECURITY.md`](./SECURITY.md) · [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md) · [`CHANGELOG.md`](./CHANGELOG.md)

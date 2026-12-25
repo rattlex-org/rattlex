@@ -83,7 +83,7 @@ We keep our verified claims 100% honest and machine-checkable:
 | :--- | :---: | :---: | :---: |
 | **Frozen Spec & Signature Lock** (`SPEC_LOCK.sha256`, `THEOREM_SIGNATURES.lock`, Default-Deny `CODEOWNERS`) | 🟢 114 locked files + Default-Deny + every public name locked with its meaning (`163`) | 🟢 99/99 guarded scanner, symlink `.cargo`, RCE & anti-hollowing tests | — |
 | **Dual-Kernel AnTT Checking** (`judge` + Aeneas `proved`) | 🟢 **40 substantive theorems** + 2 boundary stubs (0 axioms; Tier 0.5 models) | 🟢 Exact-hash CI cache + `cargo test` on `antt/` diffs (incl. `books.rs`/`rows.rs` fixes) | 🔵 Independent 3rd checker (`P4-01`) |
-| **Compiler Bootstrap & Proofs** (`rattle/`, `a88499978`) | 🟢 Cold (`6d4bbcbae`) + Incremental (`a88499978`) `Stage 4 === Stage 5` ([audit log](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md)) | 🟢 `//tests/programs/cat` + `6/6` `library/heap` tests + 17-case real `.rt` VMA probe | 🟢 **307/307** `//compiler:proved` tests + 20/20 `//compiler:verdicts` PASS (`51m 17s`, `18.67 GiB`). The compiler's own verdict is conditional: it covers its MIR, not its executable, and [assumes 141 axioms](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md#what-these-results-cover) about AnTT |
+| **Compiler Bootstrap & Proofs** (`rattle/`, `a88499978`) | 🟢 Cold (`6d4bbcbae`) + Incremental (`a88499978`) `Stage 4 === Stage 5` ([audit log](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md)) | 🟢 `//tests/programs/cat` + `6/6` `library/heap` tests + 17-case real `.rt` VMA probe | 🟢 **307/307** `//compiler:proved` tests + 20/20 `//compiler:verdicts` PASS (`46m 29s` for Step 3; `51m 17s` across Steps 1–3, `18.67 GiB`). The compiler's own verdict is conditional: it covers its MIR, not its executable, and [assumes 141 axioms](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md#what-these-results-cover) about AnTT |
 | **>128 GiB Arena Heap** (`Bitmap64`, `SegmentAddr`, `vma_128gib_stress`) | 🟢 15 theorems (`P1-01b/c`, Tier 0.5) | 🟢 Real `.rt` `library/heap` VMA probe (one mapping per alternating `>= 1.50 MiB` block, so allocation [can fail after ~65,520 blocks](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md#whether-an-allocation-fails-varies-from-run-to-run-added-2026-12-23) at `max_map_count=65,530`) + C `test_bitmap64.c` | 🔵 Not started (Issue `#3`) |
 | **Guarded Python / C `.so` FFI** (`SliceGuard`, `Tainted<T>`) | 🟢 10 theorems (`P1-02a`, Tier 0.5) | 🟡 C `slice_guard.h` + Python RLE (`RXZ1`) prototype | 🟢 **First verdict: [`slice_guard`](./verified_libs/slice_guard/)**, a program that is proved for every input, checked again by both kernels without the compiler, and also tests the C guard (Gate 4, `Tier 2`). Next: the `.so` wrapper |
 | **NUMA `SYS_mbind` Whitelist** (`NumaModel`, `ASM-003`) | 🟢 4 theorems (`P1-03a`, strict `< 2^64`) + 1 `ASM-003` stub | 🟡 278 cases on a real kernel, each policy read back, 32 MiB zero-mutation | 🔵 Wire syscall whitelist into runtime |
@@ -97,7 +97,7 @@ We keep our verified claims 100% honest and machine-checkable:
 
 ## Good Places to Help
 
-Tasks under [`tasks/`](./tasks/) are cut to fit one 5-hour session of a \$20 AI subscription ($\le$ 1,500 LOC of context, 50–250 LOC of output).
+Tasks under [`tasks/`](./tasks/) are cut into bounded atomic micro-tasks ($\le$ 1,500 LOC of context, 50–250 LOC of output, and `< 5 s` local verification).
 
 | Task | Can you start today? | Needs the Rattle compiler? | Start here |
 | :--- | :--- | :---: | :--- |
@@ -143,7 +143,7 @@ We believe technology should empower people rather than gatekeep them. Respectin
 | :--- | :--- | :--- |
 | **Governance & Collaboration** | Unmaintained research snapshot; PRs closed | Community-governed, cryptographic `SPEC_LOCK` + `THEOREM_SIGNATURES.lock`, Default-Deny `CODEOWNERS` & Proof-Gated CI |
 | **Trust & FFI Model** | Closed island (`.so` FFI requires `proved = False`) | **Tiered Trust (`Verified Core + Guarded Boundary`)**: `SliceGuard` in AnTT, a first program with a machine-code `verdict`, and a C/Python prototype of the boundary |
-| **Memory & Modern Compute** | `O(N)` VMA fragmentation on retained `>= 1.50 MiB` alternating blocks (allocation can fail after ~65,520 blocks under `max_map_count = 65,530`); `os`/`std` lacks safe `mmap`/`O_DIRECT` & MIR `fp8`/`bf16` | Deterministic `O(1)` VMA Arena pooling + NUMA locality (planned), read-only `mmap` SafeTensors (prototype), `O_DIRECT` (`P2-02`), & VNNI/low-precision wiring on upstream `x86-model` |
+| **Memory & Modern Compute** | `O(N)` VMA fragmentation on retained `>= 1.50 MiB` alternating blocks (allocation can fail after ~65,520 blocks under `max_map_count = 65,530`); `os`/`std` lacks safe `mmap`/`O_DIRECT` & MIR `fp8`/`bf16` | Attribute-partitioned 64 MiB Arena pooling ($O(W/S)$ mappings, ~64× fewer VMAs) + NUMA locality (`v0.2`), read-only `mmap` SafeTensors (prototype), `O_DIRECT` (`P2-02`), & VNNI/low-precision wiring on upstream `x86-model` |
 | **Verification Assurance** | Single-kernel check; x86-64 Linux only | Dual-kernel (`judge` + Aeneas `proved`) + signature-locked CI + real-kernel diff suites + `RFC-0001` target interface |
 
 **Everyone contributes to one shared foundation; that foundation serves everyone in return.**
@@ -155,7 +155,8 @@ We believe technology should empower people rather than gatekeep them. Respectin
 - [`verified_libs/`](./verified_libs/) — Dual-kernel AnTT formal modules (`rattlex_core/`), programs proved down to machine code (`slice_guard/`), and Gate 3 C differential harnesses (see [`verified_libs/README.md`](./verified_libs/README.md))
 - [`prototypes/`](./prototypes/) — Unverified experimental prototypes (e.g. `ffi_guard_python_demo/` RLE + Python `memoryview` bridge exercising `slice_guard.h` prior to bootstrapped `.rt` `zlib`)
 - [`runtime/`](./runtime/) — Large-memory Arena heap (`arena_heap/`), Guarded FFI C headers (`ffi_guard/`), and LLVM-exception runtime code
-- [`tasks/`](./tasks/) — Self-contained 5-hour \$20 AI-budget micro-task kits (`NorthStar.spec`, `SPEC.spec`, `CONTEXT.md`, `verify_task.sh`)
+- [`tasks/`](./tasks/) — Self-contained bounded micro-task kits ($\le$ 1,500 LOC context, `< 5 s` local verify; `NorthStar.spec`, `SPEC.spec`, `CONTEXT.md`, `verify_task.sh`)
+- [`docs/UPSTREAM_AUDIT_BASELINE.md`](./docs/UPSTREAM_AUDIT_BASELINE.md) — Machine-counted `U0-01` baseline audit of upstream `rattle/`, `antt/`, and `x86-model/`
 - [`models/`](./models/) — Syscall transition models & real-kernel differential fuzz harnesses
 - [`rattle/`](./rattle/), [`antt/`](./antt/), [`x86-model/`](./x86-model/) — Upstream compiler, cubical proof assistant, and formal x86-64 model
 - Governance & Docs: [`GOVERNANCE.md`](./GOVERNANCE.md) · [`MAINTAINERS.md`](./MAINTAINERS.md) · [`NORTH_STAR.md`](./NORTH_STAR.md) · [`BLUEPRINT.md`](./BLUEPRINT.md) · [`TRUST_LEDGER.md`](./TRUST_LEDGER.md) · [`CONTRIBUTING.md`](./CONTRIBUTING.md) · [`docs/DEVELOPING.md`](./docs/DEVELOPING.md) · [`docs/TASK_SLICING_GUIDE.md`](./docs/TASK_SLICING_GUIDE.md) · [`SUPPORT.md`](./SUPPORT.md) · [`SECURITY.md`](./SECURITY.md) · [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md) · [`CHANGELOG.md`](./CHANGELOG.md)

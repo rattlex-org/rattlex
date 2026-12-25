@@ -5,7 +5,7 @@ Welcome to **RattleX**! To keep technical discussions searchable and signal high
 | Need | Where to Go |
 | :--- | :--- |
 | **Questions, roadmap ideas, AnTT proof help, onboarding** | **[GitHub Discussions](https://github.com/rattlex-org/rattlex/discussions)** (see pinned [Discussion #10](https://github.com/rattlex-org/rattlex/discussions/10)) |
-| **Claiming or proposing a 5-hour micro-task** | **[GitHub Issues](https://github.com/rattlex-org/rattlex/issues)** (`5-Hour Micro-Task` template) |
+| **Claiming or proposing a bounded micro-task** | **[GitHub Issues](https://github.com/rattlex-org/rattlex/issues)** (`Micro-Task` template) |
 | **Reporting a reproducible upstream Rattle / AnTT / soundness bug (MRE)** | **[Audit / Soundness MRE Issue Form](https://github.com/rattlex-org/rattlex/issues/new/choose)** -> tracked in pinned [Issue #11 (`P0-04`)](https://github.com/rattlex-org/rattlex/issues/11) |
 | **Proposing a Track-1 `.spec`, TCB, or architecture change** | **[Track-1 Spec RFC Issue Form](https://github.com/rattlex-org/rattlex/issues/new/choose)** + [`rfcs/0000-template.md`](./rfcs/0000-template.md) |
 | **Reporting a private / undisclosed critical security or soundness vulnerability** | **Do NOT open a public issue.** Use [GitHub Private Vulnerability Reporting](https://github.com/rattlex-org/rattlex/security/advisories/new) per [`SECURITY.md`](./SECURITY.md) |

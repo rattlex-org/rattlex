@@ -56,7 +56,7 @@ The gates are:
 
 ## 3. Guidelines for AI-Assisted Contributions
 
-RattleX is designed so any developer on a standard **5-hour \$20 AI subscription** can complete an atomic micro-task under [`tasks/`](./tasks/). Please observe five rules:
+RattleX cuts tasks under [`tasks/`](./tasks/) into bounded atomic micro-tasks ($\le$ 1,500 LOC of required context, 50–250 LOC of output, and `< 5 s` local verification) so an individual developer can complete one cleanly without repo-wide exploration. Please observe five rules:
 
 1. **Human accountability**: A human contributor must review the diff, run local verification, and sign the DCO commit. Please disclose the model/tool used in the PR template.
 2. **One PR, one blueprint node**: Keep each PR focused on a single task ID (e.g., `P1-02a-impl` or `P2-02`) without unrelated formatting churn.
