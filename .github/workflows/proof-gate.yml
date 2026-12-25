@@ -193,7 +193,7 @@ jobs:
         run: |
           python3 -I scripts/run_unittest_guarded.py \
             --root-dir scripts \
-            --min-tests 8 \
+            --min-tests 13 \
             gate3_end_to_end.py
 
   gate-4-machine-code:

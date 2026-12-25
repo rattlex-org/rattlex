@@ -65,15 +65,18 @@ Some containers don't allow `mbind` or file seals. The `numa` and `safetensors` 
 
 The tests are locked, but the headers that they test, `bitmap64.h`, `slice_guard.h` and `safetensors_header.h`, are for you to change. Such a header:
 - includes only `<limits.h>`, `<stdbool.h>`, `<stddef.h>` and `<stdint.h>`, and calls nothing outside it;
-- defines only `static` functions and variables, whose names begin with `rx_`;
-- defines only macros that are constants, whose names begin with `RX_` or `RATTLEX_`;
-- uses no attributes, assembly or pragmas.
+- expands to the exact same text with and without sanitizers (the checked expansion is what gets compiled);
+- compiles on its own under strict `-std=c17 -pedantic-errors -Wtrampolines` (no attributes in any spelling, no GNU extensions or nested functions, no `__extension__`, assembly or pragmas);
+- produces only allowlisted ELF sections and symbols (`static` `rx_*` functions in `.text`, `static` `rx_*` objects in `.rodata`/`.data`/`.bss`, a non-executable `.note.GNU-stack`, and no `IFUNC` or custom/init sections);
+- defines only macros that are constants, whose names begin with `RX_` or `RATTLEX_`.
+
+Because a header still runs in the same process as its test, static checks cannot fully stop deliberate in-process forgery on their own; header changes therefore remain subject to human code review (`CODEOWNERS`).
 
 To see whether the tests notice mistakes, make one: turn a `<` into `<=`, or leave out a check. If the header is then wrong and all tests still pass, please open an issue with that change.
 
 After a change to `run_c_suites.py` itself, also run its tests:
 ```bash
-python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 8 gate3_end_to_end.py
+python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 13 gate3_end_to_end.py
 ```
 
 ### Gate 4 — Rattle Programs Proved Down to Machine Code

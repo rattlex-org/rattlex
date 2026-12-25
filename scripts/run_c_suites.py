@@ -10,18 +10,25 @@ with 0 before it tests anything, or switch its checks off. So, for such a header
 
 1. Compiles the test in an empty directory that holds nothing but the test and the header, so that no
    other file of the repository can stand in for a system header.
-2. Lets gcc expand the header where the test includes it, and checks what comes out: no attributes,
-   assembly or pragmas, and no macros but plain constants.
-3. Compiles that text on its own, and checks the names in the object file: the header may define only
-   its own static names, and call nothing outside it.
+2. Lets gcc expand the header where the test includes it (requiring identical expansion with and
+   without sanitizers), checks what comes out (no attributes, assembly, pragmas or non-constant
+   macros), and compiles that exact checked text both on its own and inside the test binary.
+3. Compiles the checked text on its own under strict `-std=c17 -pedantic-errors -Wtrampolines`
+   (refusing C23 `[[...]]` attributes in every spelling, nested functions and GNU extensions), and
+   verifies the resulting ELF object file against a section and symbol-type allowlist (no init/ctor
+   or custom sections, no data in `.text`, no `IFUNC`, no executable stack, only `static` `rx_*`
+   definitions and allowed compiler arithmetic helpers).
 
-What is left to a header is to compute, return and access memory. `--sanitize` also runs each test
-with gcc's address and undefined behavior sanitizers, as Gate 3 does, to catch wrong accesses.
+What is left to a header is to compute, return and access memory. Because a header still runs in the
+same process as its test, static checks raise the bar against shortcuts and accidental or blatant
+bypasses, while header changes remain subject to human code review (`CODEOWNERS`). `--sanitize` also
+runs each test with gcc's address and undefined behavior sanitizers, as Gate 3 does.
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import secrets
 import shutil
@@ -30,12 +37,28 @@ import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List, Tuple
+from typing import Dict, List, Tuple
 
 ROOT = Path(__file__).resolve().parents[1]
-GCC = ["gcc", "-O2", "-Wall", "-Wextra", "-Werror"]
+GCC = ["gcc", "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-implicit-fallthrough"]
+HEADER_GCC = [
+    "gcc",
+    "-std=c17",
+    "-pedantic-errors",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-Wno-unused",
+    "-Wtrampolines",
+    "-Wno-implicit-fallthrough",
+    "-O0",
+    "-fno-stack-protector",
+    "-fkeep-static-functions",
+    "-fkeep-inline-functions",
+]
 SANITIZERS = ["-g", "-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
 TIMEOUT_SECONDS = 900
+C_LOCALE_ENV = {**os.environ, "LC_ALL": "C"}
 
 
 @dataclass(frozen=True)
@@ -63,8 +86,9 @@ SYSTEM_HEADERS = "".join(f"#include <{name}>\n" for name in ALLOWED_HEADERS)
 INCLUDE_RE = re.compile(r"""^\s*#\s*include\s*[<"]([^>"]*)""", re.MULTILINE)
 
 # Names that begin with `__`, or `_` and a capital, are gcc's. These only compute.
+# `__extension__` is deliberately excluded because it silences `-pedantic-errors`.
 SAFE_RESERVED_RE = re.compile(
-    r"_Bool|_Alignof|_Static_assert|__int128|__extension__"
+    r"_Bool|_Alignof|_Static_assert"
     r"|__builtin_(popcount|parity|ctz|clz|ffs)(l|ll)?"
     r"|__builtin_(bswap(16|32|64)|expect|(add|sub|mul)_overflow)"
     r"|__metadata__"  # Not gcc's, but a key in `safetensors` files
@@ -79,13 +103,28 @@ COMPILER_CALLS_RE = re.compile(
     r"|__(popcount|parity|ctz|clz|ffs|bswap|u?div|u?mod|u?divmod|mul)[sdt]i\d"
 )
 
+RODATA_SECTION_RE = re.compile(r"\.rodata(?:\.[A-Za-z0-9_.]+)?")
+RELA_RODATA_SECTION_RE = re.compile(r"\.rela\.rodata(?:\.[A-Za-z0-9_.]+)?")
+DATA_SECTIONS = frozenset({".data", ".data.rel.ro", ".data.rel.ro.local"})
+RELA_SECTIONS = frozenset({".rela.text", ".rela.eh_frame", ".rela.data", ".rela.data.rel.ro", ".rela.data.rel.ro.local"})
+SECTION_LINE_RE = re.compile(
+    r"^\s*\[\s*(?P<idx>\d+)\]\s+"
+    r"(?:(?P<null_type>NULL)|(?P<name>\S+)\s+(?P<type>[A-Z0-9_]+))\s+"
+    r"[0-9a-fA-F]+\s+[0-9a-fA-F]+\s+[0-9a-fA-F]+\s+[0-9a-fA-F]+\s+"
+    r"(?P<flags>[A-Za-z]*)\s+\d+\s+\d+\s+\d+\s*$"
+)
+SYMBOL_LINE_RE = re.compile(
+    r"^\s*(?P<num>\d+):\s+[0-9a-fA-F]+\s+(?:0x)?[0-9a-fA-F]+\s+"
+    r"(?P<type>\S+)\s+(?P<bind>\S+)\s+(?P<vis>\S+)\s+(?P<ndx>\S+)(?:\s+(?P<name>.*?))?\s*$"
+)
+
 
 class Refused(Exception):
     pass
 
 
 def run(command: List[str], failure: str) -> str:
-    done = subprocess.run(command, capture_output=True, text=True, timeout=TIMEOUT_SECONDS)
+    done = subprocess.run(command, capture_output=True, text=True, timeout=TIMEOUT_SECONDS, env=C_LOCALE_ENV)
     if done.returncode != 0:
         raise Refused(f"{failure}:\n{done.stdout}{done.stderr}")
     return done.stdout
@@ -125,25 +164,126 @@ def check_expanded(text: str) -> List[str]:
     return constants
 
 
-def check_names(symbols: str) -> None:
-    """Check the names in an object file, as `nm --format=posix` prints them."""
-    for line in symbols.splitlines():
-        name, kind = line.split()[:2]
-        if kind in "Uvw":
+def is_allowed_section(idx: int, name: str, sec_type: str, flags: str) -> bool:
+    """Strict ELF section allowlist (name, type, and flags) for a header compiled on its own."""
+    if idx == 0:
+        return name == "" and sec_type == "NULL" and flags == ""
+    if name == ".text":
+        return sec_type == "PROGBITS" and set(flags) <= {"A", "X"}
+    if name == ".note.GNU-stack":
+        return sec_type == "PROGBITS" and flags == ""
+    if "X" in flags:
+        return False
+    if RODATA_SECTION_RE.fullmatch(name):
+        return sec_type == "PROGBITS" and "W" not in flags
+    if name in DATA_SECTIONS:
+        return sec_type == "PROGBITS"
+    if name == ".bss":
+        return sec_type == "NOBITS"
+    if name in RELA_SECTIONS or RELA_RODATA_SECTION_RE.fullmatch(name):
+        return sec_type == "RELA" and "W" not in flags
+    if name == ".comment":
+        return sec_type == "PROGBITS" and "W" not in flags
+    if name == ".note.gnu.property":
+        return sec_type == "NOTE" and "W" not in flags
+    if name == ".eh_frame":
+        return sec_type in ("PROGBITS", "X86_64_UNWIND") and "W" not in flags
+    if name == ".symtab":
+        return sec_type == "SYMTAB" and flags == ""
+    if name in (".strtab", ".shstrtab"):
+        return sec_type == "STRTAB" and flags == ""
+    return False
+
+
+def check_sections(output: str) -> Dict[int, str]:
+    """Verify `readelf -SW` output against the section allowlist and return `{index: name}`."""
+    sections: Dict[int, str] = {}
+    has_gnu_stack = False
+    for line in output.splitlines():
+        stripped = line.lstrip()
+        if not stripped.startswith("[") or stripped.startswith("[Nr]"):
+            continue
+        match = SECTION_LINE_RE.match(line)
+        if match is None:
+            raise Refused(f"cannot parse ELF section line: `{stripped}`")
+        idx = int(match["idx"])
+        name = "" if match["null_type"] else match["name"]
+        sec_type = match["null_type"] or match["type"]
+        flags = match["flags"]
+        if not is_allowed_section(idx, name, sec_type, flags):
+            raise Refused(f"disallowed ELF section `{name}` (type `{sec_type}`, flags `{flags or '-'}`)")
+        if name == ".note.GNU-stack":
+            has_gnu_stack = True
+        sections[idx] = name
+    if not sections:
+        raise Refused("readelf reported no ELF sections")
+    if not has_gnu_stack:
+        raise Refused("its object file lacks a non-executable `.note.GNU-stack` section")
+    return sections
+
+
+def check_symbols(output: str, sections: Dict[int, str]) -> None:
+    """Verify `readelf -sW` output against the symbol-type, binding, section, and name allowlist."""
+    sym_count = 0
+    for line in output.splitlines():
+        if not re.match(r"^\s*\d+:", line):
+            continue
+        match = SYMBOL_LINE_RE.match(line)
+        if match is None:
+            raise Refused(f"cannot parse ELF symbol line: `{line.strip()}`")
+        sym_count += 1
+        num = int(match["num"])
+        sym_type, bind, vis, ndx = match["type"], match["bind"], match["vis"], match["ndx"]
+        name = match["name"] or ""
+        if num == 0:
+            if (sym_type, bind, ndx, name) != ("NOTYPE", "LOCAL", "UND", ""):
+                raise Refused(f"unexpected null ELF symbol entry: `{line.strip()}`")
+            continue
+        if vis != "DEFAULT":
+            raise Refused(f"its `{name}` has non-default visibility `{vis}`")
+        if sym_type in ("IFUNC", "GNU_IFUNC") or sym_type.startswith(("OS", "PROC")):
+            raise Refused(f"it may not define indirect or special symbol `{name}` (`{sym_type}`)")
+        if sym_type == "FILE":
+            if bind != "LOCAL" or ndx != "ABS":
+                raise Refused(f"unexpected FILE symbol `{name}` (`{bind}`, `{ndx}`)")
+            continue
+        if sym_type == "SECTION":
+            if bind != "LOCAL" or not ndx.isdigit() or int(ndx) not in sections:
+                raise Refused(f"unexpected SECTION symbol `{name}` (`{bind}`, `{ndx}`)")
+            continue
+        if ndx == "UND":
+            if sym_type not in ("NOTYPE", "FUNC") or bind not in ("GLOBAL", "WEAK"):
+                raise Refused(f"unexpected undefined symbol `{name}` (`{sym_type}`, `{bind}`)")
             if not COMPILER_CALLS_RE.fullmatch(name):
                 raise Refused(f"it may not use `{name}`, which it doesn't define")
-        elif kind.isupper():
+            continue
+        if not ndx.isdigit() or int(ndx) not in sections:
+            raise Refused(f"its `{name}` has disallowed section index `{ndx}` (`{sym_type}`)")
+        if bind != "LOCAL":
             raise Refused(f"its `{name}` has to be `static`")
-        elif not name.startswith(NAME_PREFIX) and "." not in name:
+        sec_name = sections[int(ndx)]
+        if sec_name == ".text":
+            if sym_type != "FUNC":
+                raise Refused(f"its `{name}` in `.text` has type `{sym_type}`, not `FUNC`")
+        elif RODATA_SECTION_RE.fullmatch(sec_name) or sec_name in DATA_SECTIONS or sec_name == ".bss":
+            if sym_type != "OBJECT":
+                raise Refused(f"its `{name}` in `{sec_name}` has type `{sym_type}`, not `OBJECT`")
+        else:
+            raise Refused(f"its `{name}` lies in disallowed section `{sec_name}`")
+        if not name.startswith(NAME_PREFIX) and "." not in name:
             raise Refused(f"the name of its `{name}` has to begin with {NAME_PREFIX}")
+    if sym_count == 0:
+        raise Refused("readelf reported no ELF symbols")
 
 
-def check_header(test: Path, header: Path, content: str, flags: List[str]) -> None:
-    """Check `content` as the header of `test`. This writes it to `header`, between two marks."""
-    for name in INCLUDE_RE.findall(content):  # The checks below would refuse it too, less clearly
-        if name not in ALLOWED_HEADERS:
-            raise Refused(f"it may include only {', '.join(ALLOWED_HEADERS)}, and not {name}")
+def check_object(compiled: Path) -> None:
+    """Check the compiled header's ELF sections and symbol table via `readelf`."""
+    sections = check_sections(run(["readelf", "-SW", str(compiled)], "readelf can't read its sections"))
+    check_symbols(run(["readelf", "-sW", str(compiled)], "readelf can't read its symbols"), sections)
 
+
+def expand_header(test: Path, header: Path, content: str, flags: List[str]) -> str:
+    """Expand `content` where `test` includes `header` and return the text between two unique marks."""
     begin, end = (f"rattlex_{secrets.token_hex(16)}" for _ in range(2))
     header.write_text(f"{SYSTEM_HEADERS}{begin}\n{content}\n{end}\n", encoding="utf-8")
     expanded = run([*GCC, *flags, "-E", "-P", "-dD", str(test)], "gcc can't expand it")
@@ -151,6 +291,26 @@ def check_header(test: Path, header: Path, content: str, flags: List[str]) -> No
     text, mark, after = rest.partition(end)
     if not mark or begin in after or end in after or end in before:
         raise Refused("the test has to include it just once, and it has to leave no comment or `#if` open")
+    return text
+
+
+def check_header(
+    test: Path, header: Path, content: str, flags: List[str], check_sanitizers: bool = True
+) -> str:
+    """Check `content` as the header of `test` and return the exact expanded text to compile."""
+    for name in INCLUDE_RE.findall(content):  # The checks below would refuse it too, less clearly
+        if name not in ALLOWED_HEADERS:
+            raise Refused(f"it may include only {', '.join(ALLOWED_HEADERS)}, and not {name}")
+
+    text = expand_header(test, header, content, flags)
+    reference_sets: List[List[str]] = [[]]
+    if check_sanitizers:
+        reference_sets.append(SANITIZERS)
+    for other in reference_sets:
+        if other != flags:
+            other_text = expand_header(test, header, content, other)
+            if other_text != text:
+                raise Refused("its expanded text differs with and without sanitizers")
     constants = check_expanded(text)
 
     alone = header.with_name("alone.c")
@@ -159,13 +319,13 @@ def check_header(test: Path, header: Path, content: str, flags: List[str]) -> No
         + "".join(f'_Static_assert((({name}) != 0) || 1, "a constant");\n' for name in constants),
         encoding="utf-8",
     )
-    keep_all = ["-O0", "-fno-stack-protector", "-fkeep-static-functions", "-fkeep-inline-functions"]
     compiled = alone.with_suffix(".o")
     run(
-        ["gcc", "-Wall", "-Wextra", "-Werror", "-Wno-unused", *keep_all, "-c", str(alone), "-o", str(compiled)],
-        "it doesn't compile without the test, or one of its macros isn't a constant",
+        [*HEADER_GCC, "-c", str(alone), "-o", str(compiled)],
+        "it doesn't compile under strict C17 without the test, or one of its macros isn't a constant",
     )
-    check_names(run(["nm", "--format=posix", str(compiled)], "nm can't read its object file"))
+    check_object(compiled)
+    return text
 
 
 def run_suite(suite: Suite, flags: List[str], root: Path = ROOT) -> None:
@@ -178,10 +338,10 @@ def run_suite(suite: Suite, flags: List[str], root: Path = ROOT) -> None:
             header.parent.mkdir(parents=True, exist_ok=True)
             content = (root / suite.header).read_text(encoding="utf-8")
             try:
-                check_header(test, header, content, flags)
+                checked_text = check_header(test, header, content, flags, check_sanitizers=suite.sanitize)
             except Refused as refusal:
                 raise Refused(f"{suite.header}: {refusal}") from None
-            header.write_text(f"{SYSTEM_HEADERS}{content}", encoding="utf-8")
+            header.write_text(f"{SYSTEM_HEADERS}{checked_text}\n", encoding="utf-8")
         program = Path(directory) / "program"
         run([*GCC, *flags, str(test), "-o", str(program)], f"{suite.test} doesn't compile")
         output = run([str(program)], f"{suite.test} failed")
