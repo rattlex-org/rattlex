@@ -81,7 +81,7 @@ python3 -I scripts/check_proofs.py
 
 | 核心支柱 | 治理与 AnTT 双核证明（Gate 1–2） | 真机内核与硬件差分（Gate 3） | `.rt` 机器码 `verdict` |
 | :--- | :---: | :---: | :---: |
-| **冻结契约与签名锁**（`SPEC_LOCK.sha256`、`THEOREM_SIGNATURES.lock`、默认全审 `CODEOWNERS`） | 🟢 84 份锁定文件 + 默认全审 + 全部公开名称及其含义锁定（`163` 个） | 🟢 72/72 受保护扫描器、`.cargo` 软链、防 RCE 与防掏空单测 | — |
+| **冻结契约与签名锁**（`SPEC_LOCK.sha256`、`THEOREM_SIGNATURES.lock`、默认全审 `CODEOWNERS`） | 🟢 86 份锁定文件 + 默认全审 + 全部公开名称及其含义锁定（`163` 个） | 🟢 91/91 受保护扫描器、`.cargo` 软链、防 RCE 与防掏空单测 | — |
 | **AnTT 双核交叉验签**（`judge` + Aeneas `proved`） | 🟢 **40 条实质零公理定理** + 2 条边界定义桩（Tier 0.5 模型） | 🟢 精确哈希缓存 + `antt/` 变更强制 `cargo test`（含 `books.rs`/`rows.rs` 修复） | 🔵 第三独立校验内核（`P4-01`） |
 | **编译器自举与证明**（`rattle/`，`a88499978`） | 🟢 冷自举（`6d4bbcbae`）+ 增量自举（`a88499978`）`Stage 4 === Stage 5`（[审计记录](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md)） | 🟢 `//tests/programs/cat` + `6/6` `library/heap` 测试 + 17 组真实 `.rt` 堆 VMA 实测 | 🟢 **307/307** `//compiler:proved` 测试 + 20/20 `//compiler:verdicts` 通过（`51m 17s`，`18.67 GiB`）。编译器本体的判定是有条件的：只覆盖到 MIR，不覆盖可执行文件，并[假设 141 条公理](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md#what-these-results-cover)（关于 AnTT 接口） |
 | **>128 GiB Arena 堆**（`Bitmap64`、`SegmentAddr`、`vma_128gib_stress`） | 🟢 15 条定理（`P1-01b/c`，Tier 0.5） | 🟢 真实 `.rt` `library/heap` VMA 实测（`>= 1.50 MiB` 交替块每块占一个映射，`max_map_count=65,530` 下[约 65,520 块后分配可能失败](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md#whether-an-allocation-fails-varies-from-run-to-run-added-2026-12-23)）+ C `test_bitmap64.c` | 🔵 尚未开始（Issue `#3`） |

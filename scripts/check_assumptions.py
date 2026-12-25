@@ -518,7 +518,8 @@ def strip_line_comment(line: str, marker: str) -> str:
     One line can't show whether it begins inside a block comment or a string, where `marker` means
     nothing: in `{- -- -} axiom`, the axiom is real. But code can only follow on the same line once
     that comment or string ends. So a comment stays if it holds anything that could end one, and the
-    words in it count as code.
+    words in it count as code. So do those after a marker that may be inside a word: `x--y` is a name
+    in AnTT.
     """
     quote: str | None = None
     i = 0
@@ -531,7 +532,7 @@ def strip_line_comment(line: str, marker: str) -> str:
                 quote = None
         elif ch == '"' or (ch == "'" and marker == "#"):
             quote = ch
-        elif line.startswith(marker, i):
+        elif line.startswith(marker, i) and (i == 0 or line[i - 1].isspace() or line[i - 1] in "(){},;"):
             return line if EDGE_RES[marker].search(line, i) else line[:i]
         i += 1
     return line

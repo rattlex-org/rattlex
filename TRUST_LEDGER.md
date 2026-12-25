@@ -64,7 +64,7 @@
 | :--- | :--- | :---: | :--- | :---: |
 | `KD-001` | `verified_libs/rattlex_core/`（RattleX 新增库） | High | 编译器自举与 307/307 编译器证明测试已完成（范围见 `P0-01`），RattleX *新增*模块中只有 `SliceGuard` 有 `.rt` 机器码 `verdict`（[`verified_libs/slice_guard/`](./verified_libs/slice_guard/)）；其余 `.antt` 模型与全部 C/Python 代码尚无机械精化连接 | P2/P3（逐个模块落地） |
 | `KD-005` | `verified_libs/rattlex_core/src/{SegmentAddr,SafeTensors,SliceGuard,NumaModel,QuantMath}.antt` | Medium | `SafeTensors` 仍用 `≤ 2^64`（规格要求 `< 2^64`）；`SegmentAddr` 缺 `ptr_to_slot`（目标见 [RFC-0002](./rfcs/0002-segment-layout.md)）；`SliceGuard`/`NumaModel` 缺 `is_power_of_two` 谓词（`SliceGuard` 的这项检查已写进 `slice_guard` 程序的规格与证明）；`SafeTensors` 无可执行的 AnTT 解析器（C 解析器只经测试）；`QuantMath` 缺 IEEE-754 浮点与有符号 `i32` 语义 | P2（Track-1 补齐规格义务 + Gate 3 接入 AnTT 求值对拍 C） |
-| `KD-006` | `antt/` 上游遗留健全性清单 | High | 上游文档已列出的其余 AnTT 待修健全性问题（见 Issue `#11`），尚未全部写入 `tests/soundness_regressions/known_fail/` | 持续按 `P0-04` / `U1-02` 分批登记并消债 |
+| `KD-006` | `antt/` 上游遗留健全性清单 | High | 上游文档已列出的其余 AnTT 待修健全性问题（见 Issue `#11`），尚未全部写入 `tests/soundness_regressions/known_fail/`。2026-12-24 引入 Open Rattle 的 12 项修复（含 E302、R89、E172、E291、C125），并登记 `E269`；`antt/docs/soundness-record.md` 里仍有 6 条可接受假命题的途径、62 条“文本被读成别的意思”未关闭。Gate 2 对 `rattlex_core` 和待证目标禁用易误读的写法（[审计记录](./docs/audit_logs/2026-12-24-antt-readings.md)） | 持续按 `P0-04` / `U1-02` 分批登记并消债 |
 
 ### 4.2 已闭环缺陷（Channel B — Fixed & Verified）
 

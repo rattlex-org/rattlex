@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): fixes taken from Open Rattle, see NOTICE (P0-04)
 
 //! Expressions, and the items of an application sequence.
 
@@ -1175,7 +1176,7 @@ impl<'a, 't> Scoper<'a, 't> {
                     self.tactic_call(tactic, self.text(*t), span, (before, start), rest)?
                 }
                 Named::Part => SeqItem::Part {
-                    text: self.text(*t).to_string(),
+                    text: self.dotted(*t).to_string(),
                     span,
                 },
             },

@@ -34,8 +34,9 @@ jobs:
         run: |
           python3 -I scripts/run_unittest_guarded.py \
             --root-dir scripts \
-            --min-tests 48 \
+            --min-tests 58 \
             test_check_assumptions.py \
+            test_check_notation.py \
             test_check_proofs.py \
             test_check_theorem_signatures.py \
             test_run_unittest_guarded.py
@@ -137,6 +138,9 @@ jobs:
         run: |
           cd antt
           cargo test -p antt-bytes -p antt-text -p antt-tree -p antt-values -p antt-formats -p antt-judge -p antt-proved
+          cargo test -p antt-elab --test conflicting_import_fixities --test mutual_block_fixities \
+            --test qualified_operators_behind_package --test qualified_operators_in_one_sequence \
+            --test unreadable_module_paths
           RUSTFLAGS="--cfg antt_second_reading" cargo check -p antt-elab
 
       - name: Check all AnTT proofs with both kernels, the Theorem Signature Lock, and pending goals
@@ -148,7 +152,7 @@ jobs:
         run: |
           python3 -I scripts/run_unittest_guarded.py \
             --root-dir scripts \
-            --min-tests 10 \
+            --min-tests 14 \
             gate2_end_to_end.py
 
   gate-3-differential-fuzzing:

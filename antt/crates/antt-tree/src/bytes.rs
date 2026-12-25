@@ -1,6 +1,7 @@
 // Copyright 2026 Anthropic PBC
 // Modified by RattleX Contributors (P0-04: reject LEB128 u64 overflow in <u64 as Bytes>::take, upstream #1446)
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): fixes taken from Open Rattle, see NOTICE (P0-04)
 
 //! Values as bytes and back. Numbers are written seven bits a byte, lowest first.
 
@@ -85,7 +86,7 @@ impl Bytes for bool {
         w.push(u8::from(*self))
     }
     fn take(r: &mut &[u8]) -> Option<bool> {
-        Some(u8::take(r)? != 0)
+        u8::take(r).filter(|n| *n < 2).map(|n| n == 1)
     }
 }
 

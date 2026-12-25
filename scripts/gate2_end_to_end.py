@@ -82,7 +82,91 @@ from std.Path use refl, ◌≡◌
 from toy.Goal use Goal
 
 """
+# AnTT accepts each of these beside GOAL, and `⊥`, `+` or `Path` then isn't what a reader takes it for
+OWN_MEANINGS = (
+    "abbrev ⊥ : Type 0\n⊥ = ℕ",
+    "abbrev ⊥ {ℓ} : Type 0\n(⊥) = ℕ",
+    "pub data ⊥ {ℓ} : Type ℓ where\n  mk : ⊥",
+    "pub record ⊥ {ℓ} : Type ℓ where",
+    "data T : Type 0 where\n  ⊥ : T",
+    "abbrev f : Type 1\nf = (A ⊥ : Type 0) → ⊥",
+    "abbrev f : ℕ → ℕ → ℕ\nf = λ (x : ℕ) ⊥. ⊥",
+    "abbrev f : ℕ → ℕ → ℕ\nf (x) ⊥ = ⊥",
+    "abbrev f : {x : ℕ} → ℕ → ℕ\nf {x} ⊥ = ⊥",
+    "abbrev f : ℕ → ℕ\nf (⊥) = ⊥",
+    "abbrev f : Type 0\nf = let ⊥ = ℕ in ⊥",
+    "abbrev f : ℕ × ℕ → ℕ\nf p = let (x, ⊥) = p in ⊥",
+    "data T : Type 0 where\n  pair : ℕ → ℕ → T\nabbrev f : T → ℕ\nf p = elim p [ pair (x) ⊥ ↦ ⊥ ]",
+    "abbrev f : ℕ → ℕ\nf x = g x where\n  g : ℕ → ℕ\n  g ⊥ = ⊥",
+    "abbrev f : Type 1\nf = (ℕ : Type 0) → ℕ",
+    "abbrev ¬ : Type 0 → Type 0\n(¬) _ = ℕ",
+    "abbrev + : ℕ → ℕ → ℕ\n(+) a b = a",
+    "abbrev * : ℕ → ℕ\n* x = x",
+    "abbrev ← : ℕ → ℕ\n← x = x",
+    "abbrev Path : (A : Type 0) → A → A → Type 0\nPath _ _ _ = ℕ",
+    "abbrev f : Type 1\nf = (Unit : Type 0) → Unit",
+    "abbrev IsProp : Type 0 → Type 0\nIsProp _ = ℕ",
+    "abbrev f : Type 1\nf = (zero : Type 0) → zero",
+    "data T : Type 0 where\n  zero : T",
+)
 ANSWER = IMPORTS + "answer : Goal\nanswer = (λ x. x + 2, λ x. refl)\n"
+
+# Two modules pass on one operator, and only the way in which they group a chain of it differs
+OPERATORS = {
+    "Lib": "pub mod Base\npub mod Raw\npub mod LeftOf\npub mod RightOf\npub mod Left\npub mod Right\npub mod Use\n",
+    "Base": """infix 4 ◌≡◌
+abbrev pub ◌≡◌ {l} : {A : Type l} → A → A → Type l
+◌≡◌ {A = A} x y = Path A x y
+
+abbrev pub refl {l} : {A : Type l} → {x : A} → x ≡ x
+refl {x = x} = λ i. x
+
+pub data T : Type 0 where
+  a : T
+  b : T
+  c : T
+  node : T → T → T
+
+abbrev pub ◌⋆◌ : T → T → T
+◌⋆◌ x y = node x y
+""",
+    "Raw": "from toy.Base use T\nmod Raw (k : T) where\npub from toy.Base use ◌⋆◌\n",
+    "LeftOf": "from toy.Base use T\nmod LeftOf (k : T) where\npub from toy.Raw k use ◌⋆◌\ninfixl 6 ◌⋆◌\n",
+    "RightOf": "from toy.Base use T\nmod RightOf (k : T) where\npub from toy.Raw k use ◌⋆◌\ninfixr 6 ◌⋆◌\n",
+    "Left": "from toy.Base use a\npub from toy.LeftOf a use ◌⋆◌\n",
+    "Right": "from toy.Base use a\npub from toy.RightOf a use ◌⋆◌\n",
+}
+LEFT, RIGHT = "from toy.Left use ◌⋆◌\n", "from toy.Right use ◌⋆◌\n"
+AS_LEFT, AS_RIGHT = (
+    f"from toy.Base use a, b, c, node, ◌≡◌, refl\n{{}}\np : a ⋆ b ⋆ c ≡ {tree}\np = refl\n"
+    for tree in ("node (node a b) c", "node a (node b c)")
+)
+# `package.toy` is this library, and `«package».toy` is a block, where 1 + 1 is 0
+PACKAGE = {
+    "Lib": "pub mod Nat\npub mod Use\n",
+    "Nat": """pub data ℕ : Type 0 where
+  zero : ℕ
+  suc : ℕ → ℕ
+
+infixl 6 ◌+◌
+abbrev pub ◌+◌ : ℕ → ℕ → ℕ
+zero + m = m
+suc n + m = suc (n + m)
+""",
+    "Use": """use toy.Nat
+from toy.Nat use ℕ, zero, suc
+
+mod «package» where
+  pub mod toy where
+    pub mod Nat where
+      infixl 6 ◌+◌
+      abbrev pub ◌+◌ : ℕ → ℕ → ℕ
+      a + b = zero
+
+p : Path ℕ (suc zero «package».toy.Nat.+ suc zero package.toy.Nat.+ suc zero) (RESULT)
+p = λ i. RESULT
+""",
+}
 
 
 class TestGate2EndToEnd(unittest.TestCase):
@@ -231,9 +315,7 @@ class TestPendingGoals(unittest.TestCase):
         self.root = Path(temp.name)
         shutil.copytree(ROOT / LIBRARY, self.root / LIBRARY)
         shutil.copy(ROOT / "THEOREM_SIGNATURES.lock", self.root)
-        (self.root / "antt" / "target").mkdir(parents=True)
-        (self.root / "antt" / "lib").symlink_to(ROOT / "antt" / "lib")
-        (self.root / "antt" / "target" / "debug").symlink_to(BINARIES)
+        (self.root / "antt").symlink_to(ROOT / "antt")
         self.goal = self.root / "tasks" / "P0-00" / "P0-00a" / "goal"
         (self.goal / "src").mkdir(parents=True)
         (self.goal / "antt-project.json").write_text(PROJECT, encoding="utf-8")
@@ -306,6 +388,44 @@ class TestPendingGoals(unittest.TestCase):
         self.goal.rename(self.goal.with_name("gone"))
         self.refuses("GOALS.lock lists ['toy'], and tasks/ has []")
 
+    def test_a_goal_must_be_easy_to_read(self) -> None:
+        from_nat = "from Prim.Native.Nat use ℕ, ◌+◌\n"
+        own_plus = "\n\ninfixl 6 ◌+◌\nabbrev ◌+◌ : ℕ → ℕ → ℕ\nx + y = x\n\n"
+        block = "mod _ (never : ℕ) where\n  " + GOAL.split("\n\n", 1)[1].replace("\n", "\n  ").rstrip() + "\n"
+        cases = {
+            "minus as plus": (GOAL.replace("◌+◌", "◌-◌ as ◌+◌"), "1: an import must be"),
+            "a path": (GOAL.replace("f x ≡ x + step", "std.Path.Path ℕ (f x) (x + step)"), "no paths through"),
+            "a plus of its own": (
+                GOAL.replace(from_nat, "from Prim.Native.Nat use ℕ\n").replace("\n\n", own_plus, 1),
+                "no operators of its own",
+            ),
+            "a premise far above": (GOAL.split("\n\n", 1)[0] + "\n\n" + block, "4: no blocks"),
+            "the same, by another word": (GOAL.split("\n\n", 1)[0] + "\n\n" + block.replace("mod", "module"), "4: no blocks"),
+            "a comment in an import": (GOAL.replace("ℕ, ◌+◌", "ℕ, {-\n-}◌+◌"), "1: no block comments"),
+            "a path from the package": (GOAL.replace("from std", "from package.std"), "2: no paths through `package`"),
+            "an operator by a path": (GOAL.replace("std.Path use ", "std use Path."), "2: an import must be"),
+            "a name that looks like a sum": (  # `x+1` is always 2 here
+                GOAL.replace("step : ℕ\nstep = 2", "x+1 : ℕ\nx+1 = 2").replace("x + step", "x+1"),
+                "`x+1` is a single name",
+            ),
+        }
+        for label, (text, expected) in cases.items():
+            with self.subTest(label):
+                self.write("Goal", text)
+                self.refuses("antt accepts tasks/P0-00/P0-00a/goal, but its text is easily misread")
+                self.refuses(expected)
+        goal = GOAL.replace("use ℕ", "use zero, ℕ", 1)
+        for declared in OWN_MEANINGS:
+            with self.subTest(declared):
+                self.write("Goal", f"{goal}\n{declared}\n")
+                self.refuses("antt accepts tasks/P0-00/P0-00a/goal, but its text is easily misread")
+                self.refuses("may not have a meaning of its own")
+        # A proof may use it all, since the gate compares what it proves with `Goal`
+        self.write("Goal", GOAL)
+        helpers = "\nmod _ (n : ℕ) where\n  infixl 6 ◌⊕◌\n  ◌⊕◌ : ℕ → ℕ → ℕ\n  x ⊕ y = n\n"
+        self.write("Proof", ANSWER + helpers)
+        self.accepts("[PASS] proved: goal toy", "--require", "toy")
+
     def test_the_library_is_checked_too(self) -> None:
         status, out = self.check(core=True)
         self.assertEqual(status, 0, out)
@@ -314,6 +434,7 @@ class TestPendingGoals(unittest.TestCase):
         cases = {
             "\nbad : 1 ≤ 0\nbad = omega\n": "antt refused verified_libs/rattlex_core",
             "\npub unlisted : 1 ≤ 2\nunlisted = omega\n": "doesn't match THEOREM_SIGNATURES.lock",
+            "\nmutual\n  f : ℕ → ℕ\n  f x = x\n": "but its text is easily misread",
         }
         for text, expected in cases.items():
             with self.subTest(text):
@@ -321,6 +442,52 @@ class TestPendingGoals(unittest.TestCase):
                 status, out = self.check(core=True)
                 self.assertEqual(status, 1, out)
                 self.assertIn(expected, out)
+
+
+class TestReadingOfTexts(unittest.TestCase):
+    """AnTT used to accept texts that say something false (tests/soundness_regressions/fixed/)."""
+
+    def antt(self, texts: dict[str, str]) -> tuple[int, str]:
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "src"
+            source.mkdir()
+            (source.parent / "antt-project.json").write_text('{"name": "toy"}', encoding="utf-8")
+            for module, text in texts.items():
+                (source / f"{module}.antt").write_text(text, encoding="utf-8")
+            command = [str(BINARIES / "antt"), "check", "src", "--no-cache"]
+            checked = subprocess.run(
+                command, cwd=source.parent, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8"
+            )
+        return checked.returncode, checked.stdout
+
+    def reads(self, texts: dict[str, str], expected: str | None) -> None:
+        """`antt` must refuse the texts with these words, or accept them if there are none."""
+        status, out = self.antt(texts)
+        self.assertEqual(status, 0 if expected is None else 1, out)
+        self.assertIn(expected or " 0 not", out)
+
+    def test_one_operator_has_one_grouping(self) -> None:
+        grouping = {LEFT: (AS_LEFT, AS_RIGHT), RIGHT: (AS_RIGHT, AS_LEFT)}
+        for line, (right, wrong) in grouping.items():
+            with self.subTest(line):
+                self.reads({**OPERATORS, "Use": right.format(line)}, None)
+                self.reads({**OPERATORS, "Use": wrong.format(line)}, "TypeMismatch")
+        for lines in (LEFT + RIGHT, RIGHT + LEFT):
+            for text in (AS_LEFT, AS_RIGHT):
+                with self.subTest(lines + text):  # E172: the first line won
+                    self.reads({**OPERATORS, "Use": text.format(lines)}, "one name has only one fixity")
+
+    def test_a_fixity_in_a_mutual_block_is_not_dropped(self) -> None:
+        for text in (AS_LEFT, AS_RIGHT):
+            head, claim = text.format(LEFT).split("\n\n")
+            block = "mutual\n  infixr 6 ◌⋆◌\n  " + claim.rstrip().replace("\n", "\n  ")
+            with self.subTest(block):  # R89: the text says "from the right", and AnTT read it from the left
+                self.reads({**OPERATORS, "Use": f"{head}\n\n{block}\n"}, "is not declared in this block")
+
+    def test_a_block_named_package_is_not_the_package(self) -> None:
+        for result, expected in (("suc zero", None), ("zero", "BoundaryMismatch")):
+            with self.subTest(result):  # E302: 0 + 1 was 0
+                self.reads({**PACKAGE, "Use": PACKAGE["Use"].replace("RESULT", result)}, expected)
 
 
 if __name__ == "__main__":
