@@ -14,6 +14,9 @@ Its proofs may cite `verified_libs/rattlex_core`, which Gate 2 checks on its own
 The steps and their options are those of `rattle/bazel/proofs.bzl`. The first run takes about 20
 minutes on two processors, and up to 6 GiB of memory. With `--work DIR` the library's proofs stay in that
 folder, for later runs on the same machine. CI starts from nothing each time.
+
+The kernel here is the compiler's own. With `--caches DIR`, the checked proofs stay in that folder, and
+recheck_verdicts.py checks them again with both of AnTT's kernels and without the compiler.
 """
 
 from __future__ import annotations
@@ -46,11 +49,19 @@ COMPILER_SHA256 = "b60672d0bc654f29e964e549c9766d07a33ba55ccc137c56ed0d574c39768
 
 LIBRARY_BELOW_PROGRAMS = "std"
 MOST_THREADS = 4  # Each one takes more memory, and with these the library fits in 8 GiB
+CACHED_STEPS = ("contracts", "theorem")  # Those that leave what antt checked for a crate of the library
 MALLOC_TUNING = "glibc.malloc.top_pad=67108864:glibc.malloc.hugetlb=1:glibc.malloc.tcache_count=1000"
 
 
 class Refused(Exception):
     pass
+
+
+def link_or_copy(source: str, target: str) -> None:
+    try:
+        os.link(source, target)
+    except OSError:  # They may be on two file systems
+        shutil.copyfile(source, target)
 
 
 def sha256_of(path: Path) -> str:
@@ -101,11 +112,12 @@ def antt_files(folder: Path) -> List[Tuple[str, Path]]:
 class Prover:
     """Runs the compiler's steps in `rattle/`, with their outputs in a folder."""
 
-    def __init__(self, root: Path, compiler: Path, out: Path) -> None:
+    def __init__(self, root: Path, compiler: Path, out: Path, keep_caches: bool = False) -> None:
         self.rattle, self.compiler, self.out = root / "rattle", compiler, out
         self.core = root / PROGRAMS / CORE
         self.threads = str(min(MOST_THREADS, os.cpu_count() or 1))
         self.crates: List[str] = []  # Those of the library, each after those that it needs
+        self.keep_caches = keep_caches
         out.mkdir(parents=True, exist_ok=True)
 
     def shell(self, command: str, *words: str) -> str:
@@ -129,7 +141,8 @@ class Prover:
             encoding="utf-8",
             errors="replace",
         )
-        shutil.rmtree(cache, ignore_errors=True)
+        if not self.keep_caches or done.returncode != 0:
+            shutil.rmtree(cache, ignore_errors=True)
         if done.returncode != 0:
             shutil.rmtree(output, ignore_errors=True) if output.is_dir() else output.unlink(missing_ok=True)
             raise Refused(f"the `{step}` step of `{crate}` failed:\n{done.stdout.rstrip()}")
@@ -139,7 +152,9 @@ class Prover:
     def step_once(self, step: str, crate: str, output: Path, *options: object) -> None:
         """Run a step of which `--work` keeps the output, unless an earlier run finished it."""
         finished = output.with_name(output.name + ".finished")
-        if not finished.exists():
+        lacks_cache = self.keep_caches and step in CACHED_STEPS and not output.with_name(output.name + ".cache").is_dir()
+        if not finished.exists() or lacks_cache:
+            finished.unlink(missing_ok=True)  # Do not leave a stale marker if an interrupted re-run leaves a partial cache
             shutil.rmtree(output, ignore_errors=True)  # What a run left that was stopped, if it is a folder
             self.step(step, crate, output, *options)
             finished.touch()
@@ -272,6 +287,15 @@ class Prover:
         self.step("verdict", crate, verdict, *options, *(self.out / f"{it}.theorem" for it in self.crates), theorem)
         return verdict
 
+    def save_caches(self, program: str, folder: Path) -> None:
+        """Leave what antt checked for a proved program in `folder`, with a list of its parts in their order."""
+        names = ["with_core", *(f"{crate}.{step}.cache" for crate in self.crates for step in CACHED_STEPS)]
+        names += [f"{program}.{step}.cache" for step in ("theorem", "verdict")]
+        for name in names:
+            if not (folder / name).exists():
+                shutil.copytree(self.out / name, folder / name, copy_function=link_or_copy)  # 4 GB with the library
+        (folder / f"{program}.order").write_text("".join(f"{name}\n" for name in names), encoding="utf-8")
+
 
 def find_programs(root: Path) -> List[Path]:
     return [main.parents[1] for main in sorted((root / PROGRAMS).glob("*/src/main.rt"))]
@@ -293,11 +317,12 @@ def folder_for_library(root: Path, work: Path) -> Path:
     return work / hashlib.sha256(made_from).hexdigest()[:16]
 
 
-def make_prover(root: Path, compiler: Path | None, work: Path, keep: bool) -> Prover:
+def make_prover(root: Path, compiler: Path | None, work: Path, keep: bool, keep_caches: bool = False) -> Prover:
     """Get the compiler, and have it prove the library."""
     work.mkdir(parents=True, exist_ok=True)
     checked = check_compiler(compiler.resolve()) if compiler else download_compiler(work)
-    prover = Prover(root, checked, folder_for_library(root, work) if keep else work / "proofs")
+    out = folder_for_library(root, work) if keep else work / "proofs"
+    prover = Prover(root, checked, out, keep_caches)
     prover.check_logic()
     prover.prove_library(LIBRARY_BELOW_PROGRAMS)
     return prover
@@ -307,19 +332,24 @@ def main(argv: List[str] | None = None, root: Path = ROOT) -> int:
     parser = argparse.ArgumentParser(description="Prove RattleX's own .rt programs down to machine code, as Gate 4 does.")
     parser.add_argument("--compiler", type=Path, help="the bootstrapped compiler, if you have it already")
     parser.add_argument("--work", type=Path, help="keep the library's proofs in this folder, for later runs")
+    parser.add_argument("--caches", type=Path, help="leave the checked proofs in this new folder, for recheck_verdicts.py")
     args = parser.parse_args(argv)
     try:
+        if args.caches:
+            args.caches.mkdir(parents=True)  # What an earlier run left there could be of other proofs
         programs = find_programs(root)
         if not programs:
             raise Refused(f"there is no {PROGRAMS}/*/src/main.rt, so nothing was checked")
         with tempfile.TemporaryDirectory() as directory:
             work = args.work.resolve() if args.work else Path(directory)
-            prover = make_prover(root, args.compiler, work, keep=args.work is not None)
+            prover = make_prover(root, args.compiler, work, args.work is not None, args.caches is not None)
             print(f"[PASS] The standard library is proved: {', '.join(prover.crates)}", flush=True)
             for program in programs:
                 executable = prover.prove_program(program)
                 print(f"[PASS] {program.name} has a verdict: SHA-256 {sha256_of(executable)}", flush=True)
                 subprocess.run([sys.executable, "-I", str(program / "test_program.py"), str(executable)], check=True)
+                if args.caches:
+                    prover.save_caches(program.name, args.caches)
     except (Refused, OSError, ValueError, LookupError, tarfile.TarError, subprocess.CalledProcessError) as error:
         print(f"[FAIL] {error}", file=sys.stderr)
         return 1

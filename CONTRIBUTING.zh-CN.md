@@ -35,7 +35,7 @@
 3. **Gate 3：真实内核与 CPU 上的测试**（CI 不到 1 分钟）：
    `python3 -I scripts/run_c_suites.py`
    在 Linux x86-64 上测试位图、FFI 守卫、`mbind`、>128 GiB 映射、`safetensors` 文件和 AVX2/VNNI，不允许编译警告；另有 Python 桥接和 `safetensors` 解析器的 Python 测试。
-4. **Gate 4：证明到机器码的 Rattle 程序**（2 核机器首次约 20 分钟，之后不到半分钟；改动不涉及它读取的文件时，CI 会跳过）：
+4. **Gate 4：证明到机器码的 Rattle 程序**（2 核机器首次约 20 分钟，之后不到半分钟；改动不涉及它读取的文件时，CI 会跳过；之后另一个任务再用两个内核复查它的证明，还要约 25 分钟）：
    `python3 -I scripts/check_verdicts.py --work ~/.cache/rattlex-verdicts`
    用自举得到的编译器证明标准库和 `verified_libs/` 里的每个程序，零公理，然后运行它们自带的测试。
 

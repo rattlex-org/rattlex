@@ -1,0 +1,23 @@
+-- Copyright 2026 The RattleX Contributors
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+-- What `verified_libs/slice_guard` claims: for every list of arguments it ends, without a panic and with no
+-- system call before, and its exit status is the one that `specs/Lib.antt` gives for them.
+
+from Prim.Native.Nat use ℕ
+use Rattle.slice_guard.specs as specs
+from RattleGuarantees.Guarantee use Claim, NoIo, usual_assumptions
+from RattleLinuxInputs.Inputs use Inputs
+from std.Bool use false
+from std.Option use none, some
+from std.Path use ◌≡◌
+
+abbrev pub claim : Inputs → Claim {0, 0}
+claim inputs = record {
+  always = NoIo;
+  ensures = λ status _. status ≡ specs.status inputs.arguments;
+  may_panic = false;
+  total = some usual_assumptions;
+  detaches = false;
+  limit = none;
+}

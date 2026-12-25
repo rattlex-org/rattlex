@@ -70,7 +70,7 @@ Gate 4 不使用缓存，每次都从头证明，所以没有“缓存被换掉�
 - **自举得到的 `rattle` 可执行文件。** 没有定理覆盖它。它来自[审计记录](../docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md)里 `a88499978` 的增量自举，任何人都可以重新自举来核对哈希。
 - **编译器前端**：定理说的是 MIR，从源码到 MIR 这一步没有证明。
 - **逻辑、x86-64 与 Linux 模型的定义，以及标准库的契约。** 详见上游的 [`THREAT_MODEL.md`](../rattle/docs/THREAT_MODEL.md)。
-- **编译器内置的单个证明内核。** Gate 2 用两个内核复核，这里只有一个。上游的 [`bootstrap/recheck`](../rattle/bootstrap/recheck/README.md) 可以用两个内核复核一个 verdict，但尚未接入。**`BLUEPRINT` 的 Tier 1 和 Tier 2 都要求双内核检查，所以在那之前，`slice_guard` 的等级仍为 Tier 0.5，另注明“有机器码 verdict，单核检查”。** 不为它新设等级。
+- **编译器内置的单个证明内核。** Gate 2 用两个内核复核，这里只有一个。上游的 [`bootstrap/recheck`](../rattle/bootstrap/recheck/README.md) 可以用两个内核复核一个 verdict，但尚未接入。**`BLUEPRINT` 的 Tier 1 和 Tier 2 都要求双内核检查，所以在那之前，`slice_guard` 的等级仍为 Tier 0.5，另注明“有机器码 verdict，单核检查”。** 不为它新设等级。（2026-12-25 补记：已经接入，见[审计记录](../docs/audit_logs/2026-12-25-recheck-with-both-kernels.md)。）
 - **发布页上的编译器文件。** 脚本固定了它的哈希，换掉文件只会让门禁失败。
 
 ## 5. 真机差分测试与验证策略

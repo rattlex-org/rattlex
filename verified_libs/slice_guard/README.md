@@ -26,8 +26,23 @@ To see what is claimed, read those two files. `SPEC_LOCK.sha256` locks them. The
 
 - **No C or Python code is proved.** The test here gives the proved program and `slice_guard.h` the same 6,000 cases, most of them at the edges, and they agree. That is a test, and not a proof.
 - **Nothing here says that a slice's memory exists,** or that nobody changes it during a call. That is [`ASM-004`](../../TRUST_LEDGER.md).
-- **Its tier is still 0.5.** Only the one proof kernel that is built into the compiler has checked these proofs, and [`Tier 1` and `Tier 2`](../../BLUEPRINT.md) both ask for two. The model in `SliceGuard.antt` has been checked by both.
-- [RFC-0005](../../rfcs/0005-machine-code-gate.md#4-tcb-与外部假设影响) lists what has to be trusted. As any Rattle program, it may also stop for lack of stack.
+- **As any Rattle program, it may stop for lack of stack.**
+
+## What has to be trusted
+
+Gate 4 makes two executables, by two ways that share little:
+
+| | The compiler's verdict | The recheck |
+| :--- | :--- | :--- |
+| Who checks the proofs | The one kernel that is built into the compiler | Both of AnTT's kernels, `judge` and `proved`, built from [`antt/`](../../antt/) |
+| Who makes the executable | The compiler | The small backend, inside of `antt`, with a proof that both kernels check too |
+| Is the compiler trusted | Yes, and no theorem covers that file ([RFC-0005](../../rfcs/0005-machine-code-gate.md#4-tcb-与外部假设影响)) | **No.** It only finds the proofs |
+
+Both rest on the model of x86-64 and Linux, and on the claim itself. The recheck holds the program to a claim of its own, [`slice_guard.antt`](../../rattle/bootstrap/recheck/claims/slice_guard.antt), which says the same as `Guarantee.antt` and is locked too. [Rattle's README](../../rattle/bootstrap/recheck/README.md#what-is-trusted) has the whole list.
+
+The recheck covers the first point above. Both kernels check the proof of `zero_is_safe` too, but whether the compiler kept its statement as it is in the source was only [compared by hand](../../docs/audit_logs/2026-12-25-recheck-with-both-kernels.md#what-it-doesnt-cover).
+
+**The program is `Tier 2`** by the rules of the [`BLUEPRINT`](../../BLUEPRINT.md): it has a verdict on its machine code, both kernels accept the proofs, it is tested against the C guard on real hardware, and nothing in it is assumed for the time being. That is said of this program only, and not of the C and Python code.
 
 ## Checking it
 
@@ -36,3 +51,5 @@ python3 -I scripts/check_verdicts.py --work ~/.cache/rattlex-verdicts
 ```
 
 This is Gate 4. It needs Linux on x86-64, `gcc`, and 8 GiB of memory. The first run downloads RattleX's bootstrapped compiler and has it prove the standard library, which takes about 20 minutes on two cores. Later runs take less than half a minute.
+
+[`docs/DEVELOPING.md`](../../docs/DEVELOPING.md#the-recheck-with-both-kernels) says how to run the recheck, which takes about 25 minutes more.

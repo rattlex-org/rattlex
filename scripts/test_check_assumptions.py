@@ -249,6 +249,12 @@ class TestCheckAssumptions(unittest.TestCase):
             self.assertEqual(v_sym[0].path, ".cargo")
             self.assertIn("symlink", v_sym[0].message)
 
+    def test_a_claim_for_the_recheck_is_locked_but_no_other_upstream_file(self) -> None:
+        for name in ("claims/toy.antt", "claims/toy.same", "types/toy-types.antt", "recheck.sh"):
+            self.assertTrue(is_lockable(("rattle", "bootstrap", "recheck", *name.split("/"))), name)
+        for name in ("rattle/bootstrap/README.md", "rattle/recheck/claims/toy.antt", "antt/bootstrap/recheck/claims/toy.antt"):
+            self.assertFalse(is_lockable(tuple(name.split("/"))), name)
+
     def test_nested_docs_and_build_dirs_cannot_evade_scan_or_spec_lock(self) -> None:
         # Attack 1: hide `sorry` in `runtime/docs/hidden_sorry.antt`
         hidden = self.root / "runtime" / "docs" / "hidden_sorry.antt"

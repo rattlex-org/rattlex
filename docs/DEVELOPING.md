@@ -29,9 +29,9 @@ python3 scripts/check_assumptions.py \
   --strict-tier2
 
 # Run the unit tests of the gate scripts
-python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 58 \
+python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 66 \
   test_check_assumptions.py test_check_notation.py test_check_proofs.py test_check_theorem_signatures.py \
-  test_run_unittest_guarded.py
+  test_recheck_verdicts.py test_run_unittest_guarded.py
 ```
 - **If it flags a word in a comment**: a comment that also holds a quotation mark, or the start or end of a block comment, counts as code. Reword it.
 - **If you change a locked file**, such as anything in `scripts/`, `skills/` or `.github/`, or `GOVERNANCE.md`, that is a Track-1 change. Update the lock with `python3 scripts/check_assumptions.py --update-spec-lock SPEC_LOCK.sha256 --root .`
@@ -92,6 +92,17 @@ After a change to `check_verdicts.py` itself, also run its tests:
 RATTLEX_VERDICTS=~/.cache/rattlex-verdicts python3 -I scripts/run_unittest_guarded.py \
   --root-dir scripts --min-tests 6 gate4_end_to_end.py
 ```
+
+#### The Recheck with Both Kernels
+
+Gate 4 trusts the compiler, whose own kernel checks the proofs. The recheck doesn't: it takes only the proofs from it, and has both of AnTT's kernels check all of them. Then it compiles the proved code with the small backend, which is proved in AnTT. In CI this is a job of its own, on a machine that the compiler never ran on. To run it, with `antt` built as for Gate 2:
+
+```bash
+python3 -I scripts/check_verdicts.py --work ~/.cache/rattlex-verdicts --caches /tmp/proofs  # a new folder, 4 GB
+python3 -I scripts/recheck_verdicts.py --caches /tmp/proofs
+```
+
+The first command starts anew if `--work` has only been used without `--caches`. The second takes about 25 minutes on 2 cores, and up to 6 GiB of memory. On one machine this can't rule out a hostile compiler, which could have changed `antt` too. It does rule out one with mistakes.
 
 ---
 
@@ -208,6 +219,8 @@ Gate 1 refuses a committed `.antt`, `.rt`, `.lean` or `.rattle` file in any othe
 | `antt/`, `rattle/`, `x86-model/` | Upstream's own tests, of which CI runs only those of `antt/` |
 
 A program's `specs/`, its `proofs/Guarantee.antt` and its `test_program.py` are locked, since they say what it claims. To start a new program, copy [`slice_guard`](../verified_libs/slice_guard/). Its `main` has to claim something about every input: a verdict covers only that claim, so a `main` that tries a few examples proves nothing about the code that it calls.
+
+The recheck needs that claim once more, in [`rattle/bootstrap/recheck/claims/`](../rattle/bootstrap/recheck/claims/), since the compiler could misread the one in `proofs/`. It is locked too. For a program `name`, write `name.antt` with the claim, `name.crates` with the crates that it uses, and `name.same`, which leads from the proof to the claim. If its specs name a type or a constant of the program, that goes in `types/name-types.antt`. Those of `slice_guard` are a good start.
 
 A **pending goal** is a statement that is locked before anyone has proved it. To prove one:
 

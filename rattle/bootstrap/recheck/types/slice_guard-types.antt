@@ -1,0 +1,12 @@
+-- Copyright 2026 The RattleX Contributors
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+-- `Slice` in `verified_libs/slice_guard/src/guard.rt`.
+
+from Prim.Native.Nat use ℕ
+
+pub record guard-Slice : Type 0 where
+  pub ptr : ℕ
+  pub elem_count : ℕ
+  pub elem_size : ℕ
+  pub align : ℕ
