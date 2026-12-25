@@ -21,8 +21,8 @@ Enforces core Phase 0 mechanical CI guardrails:
 3. Cryptographic Spec Hash Lock (`--spec-lock SPEC_LOCK.sha256`):
    - Verifies every frozen `.spec`, `NorthStar.antt`, `verify_task.sh`, `CONTEXT.md`,
      `antt-project.json`, pending goal (all of `goal/` but `Proof.antt`), claim and test of a proved program,
-     ledger, governance file, AI instruction file, Gate 1–4 test, and everything in `.github/`, `scripts/` and `skills/` against its SHA-256 digest (blocks 1-byte
-     silent spec/gate tampering).
+     ledger, governance file, AI instruction file, Gate 1–4 test, and everything in `.github/`, `scripts/`, `skills/` and
+     `rattle/bootstrap/recheck/` against its SHA-256 digest (blocks 1-byte silent spec/gate tampering).
    - Rejects missing locked files and untracked lockable files (without nested `SKIP_DIRS` blind spots).
    - Supports Track-1 maintainer regeneration via `--update-spec-lock` (mutually exclusive with checks).
 4. Default-Deny change review classification (`detect_protected_changes`):
@@ -137,6 +137,9 @@ LOCKED_DIRS = {
     "scripts",
     "skills",
 }
+
+# The one part of an upstream root that is locked whole. It holds the claims that both kernels hold a program to
+RECHECK = ("rattle", "bootstrap", "recheck")
 
 # Other files locked in SPEC_LOCK.sha256: governance, licenses, proof projects and Gate 3 suites
 CORE_LOCKED_FILES = (
@@ -256,7 +259,7 @@ def is_lockable(parts: Tuple[str, ...]) -> bool:
     if name in AGENT_INSTRUCTIONS:
         return True
     if parts[0] in UPSTREAM_ROOT_DIRS:
-        return False
+        return parts[:3] == RECHECK
     return (
         parts[0] in LOCKED_DIRS
         or name.endswith(".spec")

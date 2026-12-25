@@ -1,0 +1,3 @@
+slice_guard ../verified_libs/slice_guard
+std library/std
+core library/core
