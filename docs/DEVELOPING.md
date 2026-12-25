@@ -29,8 +29,9 @@ python3 scripts/check_assumptions.py \
   --strict-tier2
 
 # Run the unit tests of the gate scripts
-python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 48 \
-  test_check_assumptions.py test_check_proofs.py test_check_theorem_signatures.py test_run_unittest_guarded.py
+python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 58 \
+  test_check_assumptions.py test_check_notation.py test_check_proofs.py test_check_theorem_signatures.py \
+  test_run_unittest_guarded.py
 ```
 - **If it flags a word in a comment**: a comment that also holds a quotation mark, or the start or end of a block comment, counts as code. Reword it.
 - **If you change a locked file**, such as anything in `scripts/`, `skills/` or `.github/`, or `GOVERNANCE.md`, that is a Track-1 change. Update the lock with `python3 scripts/check_assumptions.py --update-spec-lock SPEC_LOCK.sha256 --root .`
@@ -40,15 +41,15 @@ Build `antt` and `antt-core` once. That takes 4 to 7 minutes on the 4 cores of G
 ```bash
 cargo build --manifest-path antt/Cargo.toml --bin antt --bin antt-core
 
-# Then, in about 4 s: check rattlex_core and the pending goals with antt and both kernels (judge and the
+# Then, in about 7 s: check rattlex_core and the pending goals with antt and both kernels (judge and the
 # Aeneas-verified proved), and hold every theorem and definition to THEOREM_SIGNATURES.lock and GOALS.lock
 python3 -I scripts/check_proofs.py
 ```
 > **Public surface lock**: the lock also lists every public name of `rattlex_core`, as `antt` itself reports them, and Gate 2 fails if one is added, removed or changed. Each name also needs a locked meaning: it is a locked theorem, or a locked theorem's statement uses it. Comments, proofs, private lemmas and the order of declarations are free to change. To add something public, see [section 6](#6-adding-a-theorem-or-a-public-definition).
 
-After a change to the check itself, also run its tests against the real `antt` (about 50 s):
+After a change to the check itself, also run its tests against the real `antt` (about 90 s):
 ```bash
-python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 10 gate2_end_to_end.py
+python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 14 gate2_end_to_end.py
 ```
 
 > **Exact-hash CI note**: `.github/workflows/proof-gate.yml` runs `antt-core --kernel both` against `THEOREM_SIGNATURES.lock` (itself SHA-256 locked in `SPEC_LOCK.sha256`), rejecting any custom axiom, `?hole`, weakened theorem statement, or mutated referenced definition. When `antt/` files change, Gate 2 also runs AnTT's Rust unit test suite (`cargo test`).
@@ -151,6 +152,18 @@ What a change to `verified_libs/rattlex_core/` needs:
 
 A public definition needs a theorem because the lock covers a definition only through the statements that use it.
 
+### Notation
+
+AnTT is known to read some notation otherwise than its rules say, so a text can state something else than it seems to. Gate 2 therefore refuses that notation, and some more that misleads readers, in `rattlex_core` and in the `Goal.antt` of a pending goal:
+
+- Import by name at the top, as in `from native.Nat use mod-lt, ◌+◌`: no `use *`, no `as`, no arguments for a module, and no paths such as `std.Path.refl` further down.
+- No operators of your own, `infix` lines, `«names»`, `open`, `mutual`, `mod` or `module` blocks, parameters of a module, or block comments.
+- No names of your own that look like a term, such as `x+1`, `size-1` or `n-m`: in AnTT, each of these is a single name.
+- No meaning of your own for a sign, for a name that needs no import (`⊥`, `Path`, `Unit`), or for a name that you import. This holds for variables too: `λ ⊥. ⊥` is refused.
+- Only the symbols that [`check_notation.py`](../scripts/check_notation.py) lists. If a proof needs another one, ask in your PR.
+
+`Proof.antt` and the proofs of programs may use everything that AnTT accepts.
+
 ### For contributors
 
 1. Write the theorem, for example in `QuantMath.antt`:
@@ -178,7 +191,7 @@ A public definition needs a theorem because the lock covers a definition only th
 The kernels have checked the proof, so you don't need to read it. Read the diff of `THEOREM_SIGNATURES.lock`:
 
 - Except for `substantive_count`, it should only add lines. A removed line means that a locked entry changed, which needs an RFC.
-- Read each new statement in full. Does it say something useful? Can its hypotheses hold at the same time? A theorem such as `f ≡ f` locks what `f` is, but proves nothing about it.
+- Read each new statement in full, there and not in the source: the lock has it as AnTT understood it. Does it say something useful? Can its hypotheses hold at the same time? A theorem such as `f ≡ f` locks what `f` is, but proves nothing about it.
 
 ---
 

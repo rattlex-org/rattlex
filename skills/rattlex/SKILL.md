@@ -19,6 +19,7 @@ description: Operational guide for AI Coding Agents implementing and formally ve
    - 不允许偷偷插入 `axiom`、`assume`、`sorry`、`admit` 或 `--unproved`。
    - 仅当蓝图明确允许 **Tier 0** 阶段过渡，且在 `TRUST_LEDGER.md` 中存在对应 `ACTIVE` 编号时，才允许使用 `ASSUME_TODO(ASM-005)` 并附上清晰的消除计划。
    - 证明只能写在门禁会检查的地方，见 [`docs/DEVELOPING.md`](../../docs/DEVELOPING.md#7-where-proofs-go-and-how-to-prove-a-pending-goal) 第 7 节。任务目录里有 `goal/` 时，只改其中的 `Proof.antt`，不改 `Goal.antt`。
+   - `rattlex_core` 和 `Goal.antt` 里不用容易被误读的写法，见同一文件第 6 节的 [Notation](../../docs/DEVELOPING.md#notation)。
 3. **严禁向目标无关层泄漏 `x86-64` 硬编码**：
    - 遵守 [RFC-0001](../../rfcs/0001-target-machine-interface.md)：`compiler/mir/`、`verified_libs/*.spec` 与通用运行时逻辑不得直接硬编码 x86 寄存器或指令名。
 4. **任何硬件/系统调用模型改动必须配套真机差分测试**：

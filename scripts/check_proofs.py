@@ -9,6 +9,7 @@ Gate 2: check every AnTT proof of RattleX with the real `antt` and `antt-core`.
      locks its meaning: the hash of `Goal` with every definition that it rests on.
    - `src/Proof.antt` is for the contributor. It may hold unfinished work, but no broken proof. Once
      it has an `answer`, that must be a proof of `Goal` itself, for both kernels and with no axioms.
+3. All of these texts but `Proof.antt` do without notation that is easily misread: check_notation.py.
 
 It uses new caches each time. Without `antt` it fails: a check that didn't run must not look like a pass.
 """
@@ -25,6 +26,7 @@ from pathlib import Path
 from typing import Dict, List, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # `python3 -I` leaves it out
+import check_notation as notation  # noqa: E402
 import check_theorem_signatures as signatures  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -69,19 +71,34 @@ def find_goals(root: Path) -> Dict[str, Path]:
     return goals
 
 
-def check_library(root: Path, folder: Path, library: str, cache: Path) -> None:
-    """Have `antt` check a library into an empty cache. It must report no problem."""
-    checked = subprocess.run(
-        [str(root / "antt" / "target" / "debug" / "antt"), "check", "src"],
-        cwd=folder,
-        env=os.environ | {"ANTT_CACHE_DIR": str(cache)},
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        encoding="utf-8",
-    )
+def check_library(root: Path, folder: Path, library: str, cache: Path, any_notation: str = "") -> None:
+    """Have `antt` check a library into an empty cache. It must report no problem, and nor may check_notation.py."""
+
+    def antt(*words: str, stderr: int) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [str(root / "antt" / "target" / "debug" / "antt"), *words],
+            cwd=folder,
+            env=os.environ | {"ANTT_CACHE_DIR": str(cache)},
+            stdout=subprocess.PIPE,
+            stderr=stderr,
+            encoding="utf-8",
+        )
+
+    def tokens_of(file: str) -> List[dict]:
+        listed = antt("tokens", file, stderr=subprocess.DEVNULL)
+        answer = json.loads(listed.stdout) if listed.returncode == 0 else {}
+        if answer.get("version") != 3 or answer["refused"] is not None:
+            raise Refused(f"`antt tokens` can't list the names in {folder.relative_to(root)}/{file}")
+        return answer["tokens"]
+
+    checked = antt("check", "src", stderr=subprocess.STDOUT)
     errors = signatures.verify_check_log(checked.stdout, library)
     if checked.returncode != 0 or errors:
         raise Refused("\n".join([f"antt refused {folder.relative_to(root)}:", checked.stdout.rstrip(), *errors]))
+    misleading = notation.check_library(folder, root / "antt", tokens_of, skip=any_notation)
+    if misleading:
+        reason = "is easily misread (docs/DEVELOPING.md, section 6)"
+        raise Refused("\n".join([f"antt accepts {folder.relative_to(root)}, but its text {reason}:", *misleading]))
 
 
 def check_core(root: Path) -> None:
@@ -115,7 +132,7 @@ def check_goal(root: Path, folder: Path, library: str) -> Tuple[str, bool]:
     """Check a goal and its proof. Return the hash of the goal's meaning, and whether it is proved."""
     with tempfile.TemporaryDirectory() as directory:
         cache = Path(directory) / "cache"
-        check_library(root, folder, library, cache)
+        check_library(root, folder, library, cache, any_notation="src/Proof.antt")
         # `antt-core` shows only the type of `Goal` itself, so Goal.antt has a lemma that mentions it
         goal, locked, answer = (f"{library}.{name}" for name in ("Goal.Goal", "Goal.locked", "Proof.answer"))
         names = [locked] + ([answer] if has_answer(cache, library) else [])
