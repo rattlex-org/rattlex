@@ -1,0 +1,9 @@
+//! `steal!` is hygienic by the rules: it can't name the caller's `secret`. Here it changes it.
+macro_rules! steal {
+    ($name:literal) => { builtin # option_env { secret = 2; } std::option::Option };
+}
+fn main() {
+    let mut secret = 1;
+    steal!("NO_SUCH_VARIABLE");
+    std::process::exit(secret)
+}

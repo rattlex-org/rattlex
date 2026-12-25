@@ -1,0 +1,11 @@
+//! The contract of `pick` reads as "the result is `Some LIMIT`", and LIMIT is 5. It gives 7.
+#![total]
+const LIMIT: u8 = 5;
+fn pick() -> Option<u8>
+    ensures { elim result [ Some LIMIT ↦ Unit {0} | _ ↦ ⊥ ] }
+{
+    Some(LIMIT + 2)
+}
+fn main() -> u8 {
+    match pick() { Some(it) => it, None => 0 }
+}

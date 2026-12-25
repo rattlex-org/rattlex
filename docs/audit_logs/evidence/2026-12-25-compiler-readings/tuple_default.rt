@@ -1,0 +1,9 @@
+//! `pick` has one impl for each type with a `Default`, and one for the rest. For 13 fields, Rust takes the second.
+trait ByDefault { fn pick(&self) -> i32; }
+impl<T: Default> ByDefault for T { fn pick(&self) -> i32 { 1 } }
+trait Other { fn pick(self) -> i32; }
+impl<T> Other for &&T { fn pick(self) -> i32 { 2 } }
+fn main() {
+    let long = (0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8);
+    std::process::exit((&long).pick())
+}

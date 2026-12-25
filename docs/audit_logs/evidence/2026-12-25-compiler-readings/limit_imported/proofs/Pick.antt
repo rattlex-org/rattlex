@@ -1,0 +1,6 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Pick ⦃this_target : ThisTarget⦄ where
+from Rattle.limit_imported.crate.needs use pick-returns-goal
+
+pub pick-returns {𝓁} : pick-returns-goal {𝓁}
+pick-returns _ = refl
