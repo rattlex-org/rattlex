@@ -1,0 +1,10 @@
+//! KD-008 MRE: `specs/Lib.antt` uses `Some 5u8` which AnTT parses as a pattern variable; `pick()` returns `Some(7)`.
+#![total]
+fn pick() -> Option<u8>
+    ensures { specs.is_five result }
+{
+    Some(7)
+}
+fn main() -> u8 {
+    match pick() { Some(x) => x, None => 0 }
+}

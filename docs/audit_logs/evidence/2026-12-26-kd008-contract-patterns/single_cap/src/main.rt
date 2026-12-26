@@ -1,0 +1,11 @@
+//! KD-008 MRE: single-letter uppercase constant `N` binds a fresh variable in a pattern; `pick()` returns `Some(7)`.
+#![total]
+const N: u8 = 5;
+fn pick() -> Option<u8>
+    ensures { elim result [ Some N ↦ Unit {0} | _ ↦ ⊥ ] }
+{
+    Some(N + 2)
+}
+fn main() -> u8 {
+    match pick() { Some(x) => x, None => 0 }
+}
