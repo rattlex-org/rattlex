@@ -90,7 +90,7 @@ It downloads the compiler that RattleX bootstrapped, checks its hash, and has it
 After a change to `check_verdicts.py` itself, also run its tests:
 ```bash
 RATTLEX_VERDICTS=~/.cache/rattlex-verdicts python3 -I scripts/run_unittest_guarded.py \
-  --root-dir scripts --min-tests 6 gate4_end_to_end.py
+  --root-dir scripts --min-tests 8 gate4_end_to_end.py
 ```
 
 #### The Recheck with Both Kernels
