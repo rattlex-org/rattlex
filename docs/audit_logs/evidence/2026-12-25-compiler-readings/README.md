@@ -1,6 +1,6 @@
 # Five Programs That the Compiler `b60672d0` Misreads
 
-Each is a program that this compiler accepts, or compiles to something else than it should. The [audit log](../../2026-12-25-compiler-readings.md) says what is wrong with each, and what the fixed compiler does. None of them is a proof for RattleX, and no gate reads this folder.
+Each is a program that this compiler accepts, or compiles to something else than it should. The [audit log](../../2026-12-25-compiler-readings.md) says what is wrong with each, and what the fixed compiler does. None of them is a proof for RattleX. After [RFC-0006](../../../../rfcs/0006-new-compiler-for-gate-4.md) switched Gate 4 to `bootstrap-af61b0992` (`2f959390…`), `scripts/gate4_end_to_end.py` runs all five programs on every Gate 4 run, and changes to this folder trigger Gate 4 in CI.
 
 - `limit/`, `limit_imported/` and `dollar/` have a contract that says less than it reads. Copy one to `verified_libs/`, and the `theorem` step accepts it. (Gate 4 as a whole doesn't, since it asks every program for `specs/Lib.antt` and `proofs/Guarantee.antt`.)
 - `macro_tail.rt`, `deref_dyn.rt` and `tuple_default.rt` need no proof. In `rattle/`, with that compiler as `$rattle`:

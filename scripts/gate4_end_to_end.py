@@ -10,17 +10,32 @@ RATTLEX_COMPILER the compiler, if it was given one.
 
 from __future__ import annotations
 
+import concurrent.futures
 import contextlib
+import difflib
 import io
 import os
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-from check_verdicts import PROGRAMS, ROOT, Refused, check_compiler, make_prover
+from check_verdicts import (
+    LIBRARY_BELOW_PROGRAMS,
+    MALLOC_TUNING,
+    PROGRAMS,
+    ROOT,
+    Refused,
+    antt_files,
+    check_compiler,
+    make_prover,
+)
 
 PROGRAM = ROOT / PROGRAMS / "slice_guard"
+EVIDENCE = ROOT / "docs" / "audit_logs" / "evidence" / "2026-12-25-compiler-readings"
+ERROR_TESTS = ROOT / "rattle" / "tests" / "errors"
+LOW_CRATE = ROOT / "rattle" / "tests" / "language" / "linked" / "low" / "src" / "lib.rt"
 MAIN, GUARD, SPEC = "src/main.rt", "src/guard.rt", "specs/Lib.antt"
 LIB, ARGUMENTS, GUARANTEE = "proofs/Lib.antt", "proofs/Arguments.antt", "proofs/Guarantee.antt"
 CLAIM = "\n    ensures { result ≡ specs.status this-call.inputs.arguments }"
@@ -93,6 +108,152 @@ class TestGate4EndToEnd(unittest.TestCase):
     def test_only_the_bootstrapped_compiler_is_taken(self) -> None:
         with self.assertRaisesRegex(Refused, "isn't the bootstrapped compiler"):
             check_compiler(Path(__file__).resolve())
+
+    def test_compiler_readings_reproducers(self) -> None:
+        """All five KD-007 reproducers from the 2026-12-25 audit log pass with the RFC-0006 compiler."""
+        below = [*self.prover.interfaces(["core", LIBRARY_BELOW_PROGRAMS]), *self.prover.contracts()]
+        env = {"PATH": os.environ["PATH"], "LC_ALL": "C", "GLIBC_TUNABLES": MALLOC_TUNING}
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            for name, pattern in (
+                ("limit", r"`LIMIT` would match anything in a pattern"),
+                ("limit_imported", r"`LIMIT` would match anything in a pattern"),
+                ("dollar", r"a `\$name` would match anything in a pattern"),
+            ):
+                case = EVIDENCE / name
+                clauses = (
+                    [w for rel, path in antt_files(case / "specs") for w in ("--spec", f"{rel}={path}")]
+                    if (case / "specs").is_dir()
+                    else []
+                )
+                proofs = [w for rel, path in antt_files(case / "proofs") for w in ("--antt", f"{rel}={path}")]
+                with self.subTest(reproducer=name), self.assertRaisesRegex(Refused, pattern):
+                    self.prover.step(
+                        "theorem",
+                        name,
+                        out / f"{name}.theorem",
+                        *self.prover.logic,
+                        "--threads",
+                        self.prover.threads,
+                        *below,
+                        *clauses,
+                        *proofs,
+                        "--untracked",
+                        case / "src" / "main.rt",
+                    )
+
+            iface_below = self.prover.interfaces(["core", LIBRARY_BELOW_PROGRAMS])
+            for filename, pattern in (
+                ("macro_tail.rt", r"these rules are malformed, or have an unsupported fragment"),
+                ("deref_dyn.rt", r"only `core`, `alloc`, `os` and `std` can declare this"),
+            ):
+                case = EVIDENCE / filename
+                with self.subTest(reproducer=filename), self.assertRaisesRegex(Refused, pattern):
+                    self.prover.step("object", case.stem, out / f"{case.stem}.object", "--baseline", *iface_below, case)
+
+            exe = out / "tuple_default"
+            libs = (
+                "core=library/core/src/lib.rt",
+                "os=library/os/src/lib.rt,core",
+                "access=library/access/src/lib.rt,core,os",
+                "global=library/global/src/lib.rt,core",
+                "heap=library/heap/src/lib.rt,core,os,access",
+                "alloc=library/alloc/src/lib.rt,core,global",
+                "std=library/std/src/lib.rt,core,os,access,global,heap,alloc",
+            )
+            built = subprocess.run(
+                [
+                    str(self.prover.compiler),
+                    "build",
+                    "--unproved",
+                    "--library-crates",
+                    "core,os,access,heap,global,alloc,std",
+                    "--crate-name",
+                    "program",
+                    "--output",
+                    str(exe),
+                    *libs,
+                    f"program={EVIDENCE / 'tuple_default.rt'},core,std",
+                ],
+                cwd=self.prover.rattle,
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                encoding="utf-8",
+                errors="replace",
+            )
+            self.assertEqual(built.returncode, 0, f"tuple_default.rt failed to build:\n{built.stdout}")
+            ran = subprocess.run([str(exe)], env={"LC_ALL": "C"}, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            self.assertEqual(ran.returncode, 2, f"tuple_default.rt exited {ran.returncode}, expected 2 (matching Rust)")
+
+    def test_rattle_error_suite(self) -> None:
+        """All 289 negative compiler tests in rattle/tests/errors/ fail with their exact expected stderr."""
+        cases = sorted(p for p in ERROR_TESTS.rglob("*") if p.suffix in (".rs", ".rt"))
+        self.assertGreaterEqual(len(cases), 289, f"expected at least 289 error tests, found {len(cases)}")
+        env = {"PATH": os.environ["PATH"], "LC_ALL": "C", "GLIBC_TUNABLES": MALLOC_TUNING}
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            core_below = self.prover.interfaces(["core"])
+            low_iface = out / "low.interface"
+            low_codegen = out / "low.codegen-interface"
+            self.prover.step("interface", "low", low_iface, *core_below, LOW_CRATE)
+            self.prover.step("codegen-interface", "low", low_codegen, *core_below, LOW_CRATE)
+
+            cmd_prefix = [
+                str(self.prover.compiler),
+                "object",
+                "--baseline",
+                "--crate-name",
+                "app",
+                "--output",
+                "/dev/null",
+                "--interface",
+                str(self.prover.out / "core.interface"),
+                "--interface",
+                str(self.prover.out / "std.interface"),
+                "--interface",
+                str(low_iface),
+                "--codegen-interface",
+                str(self.prover.out / "core.codegen-interface"),
+                "--codegen-interface",
+                str(self.prover.out / "std.codegen-interface"),
+                "--codegen-interface",
+                str(low_codegen),
+            ]
+
+            def run_case(src: Path) -> str | None:
+                expected_path = src.with_suffix(".stderr")
+                if not expected_path.is_file():
+                    return f"{src.relative_to(ERROR_TESTS)}: missing {expected_path.name}"
+                expected = expected_path.read_text(encoding="utf-8")
+                done = subprocess.run(
+                    [*cmd_prefix, src.name],
+                    cwd=src.parent,
+                    env=env,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    encoding="utf-8",
+                    errors="replace",
+                )
+                rel = src.relative_to(ERROR_TESTS).as_posix()
+                if done.returncode != 1:
+                    return f"{rel}: exited with {done.returncode} (expected 1)\n{done.stderr}"
+                if done.stderr != expected:
+                    diff = "".join(
+                        difflib.unified_diff(
+                            expected.splitlines(keepends=True),
+                            done.stderr.splitlines(keepends=True),
+                            fromfile=f"{rel}.stderr (expected)",
+                            tofile=f"{rel}.stderr (actual)",
+                        )
+                    )
+                    return f"{rel}: stderr mismatch:\n{diff}"
+                return None
+
+            workers = min(8, os.cpu_count() or 2)
+            with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+                failures = [err for err in pool.map(run_case, cases) if err is not None]
+            self.assertEqual(failures, [], f"{len(failures)}/{len(cases)} error test(s) failed:\n" + "\n".join(failures[:5]))
 
 
 if __name__ == "__main__":
