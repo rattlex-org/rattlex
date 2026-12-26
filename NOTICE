@@ -45,3 +45,12 @@ Open Rattle (https://github.com/openrattleorg/rattle) is another community fork 
   fc5e649ea5232e5b39807b83ee0cd4e96040585d  noler-projects         order of reads: follow-up
   e12d9b5c6bbe90a63d587e12026a70985674fe33  Artem MELNYK           char literals
   6331d99eb55a53f2146e25a7f8f891ea16fb529f  minchopa               bytes of a bool
+
+These were adapted for `rattle/`, and for the two files of `skills/rattle/` that describe it:
+
+  91cedfdce4aaa4cd5231cd613dec2a412d0c40c3  ajvikram               constants and literals in patterns
+  9e1b56d5cbdb44bda9ae8918472039ac2fc2d1d0  ajvikram               the same: follow-up
+  f9517548ebc3cdaad7eaa7b1eac2743296b2612d  richard                a macro's `$name` in a pattern
+  2572a87a60d38ba542c57e82791b2125308a9841  AlxcBTW                impls of `DerefMove`
+  dddc9e7ebfa534e0ca2424803ecf70fcd3e6a5ec  AlxcBTW                tokens after `builtin #`
+  d239616ed760603f5f3abccff94472053b2b4d08  AlxcBTW                `Default` for long tuples

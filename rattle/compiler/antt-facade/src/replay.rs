@@ -1,10 +1,12 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): fixes taken from Open Rattle, see NOTICE (U1-02)
 
 //! Replays a generated module into antt's builder.
 
 mod citing;
 mod importing;
+mod matching;
 mod terms;
 
 use std::collections::BTreeMap;
@@ -92,6 +94,7 @@ pub(crate) fn replay<'t>(
         block: None,
         signature: &NO_LEVELS,
         numbers: BTreeMap::new(),
+        texts_with_cases: Vec::new(),
     };
 
     if module.has_level && !module.has_no_line {
@@ -161,6 +164,8 @@ struct Replay<'m, 'e, 's, 't> {
     signature: &'m Signature,
     /// The variables for its levels' numbers, which no index counts.
     numbers: BTreeMap<u32, Var<'t>>,
+    /// Where the authors' text with cases lies that the group has so far.
+    texts_with_cases: Vec<Span>,
 }
 
 impl<'m, 't> Replay<'m, '_, '_, 't> {
@@ -214,7 +219,12 @@ impl<'m, 't> Replay<'m, '_, '_, 't> {
             .map(|names| (names.own.0, names.name()))
             .collect();
 
-        let minted = match self.block(cycle, &declared) {
+        self.texts_with_cases.clear();
+        let block = self.block(cycle, &declared).and_then(|built| {
+            self.check_matches(&built, &self.texts_with_cases)?;
+            Ok(built)
+        });
+        let minted = match block {
             Ok(built) => self.filling.submit_ahead(&self.names, &built).minted,
             Err(refusal) => {
                 let names = declared.iter().flat_map(Declaring::all);
