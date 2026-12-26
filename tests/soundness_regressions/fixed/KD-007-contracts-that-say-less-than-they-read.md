@@ -14,3 +14,5 @@
 | `macro_tail.rt` | Let a macro change its caller's variable (`exit 2` instead of `1`) | Refused (`test_compiler_readings_reproducers`) |
 | `deref_dyn.rt` | Accepted an external `impl DerefMove` for `&dyn` | Refused (`test_compiler_readings_reproducers`) |
 | `tuple_default.rt` | Returned `1` instead of Rust's `2` for 13-element tuples | Returns `2` (`test_compiler_readings_reproducers`) |
+
+Remaining unchecked contract pattern forms (single-letter capitals such as `Some N`, lower-case constants such as `Some limit`, misspelled constructors, and files under `specs/`) stay openly tracked as **`KD-008`** in [`TRUST_LEDGER.md`](../../../TRUST_LEDGER.md).

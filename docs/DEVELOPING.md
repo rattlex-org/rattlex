@@ -81,17 +81,19 @@ python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 13 gat
 ```
 
 ### Gate 4 — Rattle Programs Proved Down to Machine Code
-Only a change to `rattle/`, `verified_libs/`, `runtime/ffi_guard/` or the gates themselves needs this one:
+Only a change to `rattle/`, `verified_libs/`, `runtime/ffi_guard/`, `docs/audit_logs/evidence/2026-12-25-compiler-readings/` or the gates themselves needs this one:
 ```bash
 python3 -I scripts/check_verdicts.py --work ~/.cache/rattlex-verdicts
 ```
-It downloads the compiler that RattleX bootstrapped, checks its hash, and has it prove the standard library, which takes about 20 minutes on 2 cores. That is kept in the folder that you name, so later runs take less than half a minute. Then it proves each program, and runs the program's own test. [RFC-0005](../rfcs/0005-machine-code-gate.md) says what such a proof covers.
+It downloads the compiler that RattleX bootstrapped, checks its hash, and has it prove the standard library, which takes about 20 minutes on 2 cores. That is kept in the folder that you name, so later runs take less than half a minute. Then it proves each program, and runs the program's own test. [RFC-0005](../rfcs/0005-machine-code-gate.md) and [RFC-0006](../rfcs/0006-new-compiler-for-gate-4.md) say what such a proof covers.
 
-After a change to `check_verdicts.py` itself, also run its tests:
+After a change to `check_verdicts.py` itself, also run its tests (which include the five `KD-007` reproducers and all 289 tests in `rattle/tests/errors/`):
 ```bash
 RATTLEX_VERDICTS=~/.cache/rattlex-verdicts python3 -I scripts/run_unittest_guarded.py \
   --root-dir scripts --min-tests 8 gate4_end_to_end.py
 ```
+
+> **Rule for future compiler fixes**: Because `gate4_end_to_end.py` runs all `rattle/tests/errors/` against the currently released Gate 4 compiler, a future PR that fixes `rattle/compiler/` and adds new tests under `rattle/tests/errors/` will fail Gate 4 until the compiler is replaced. Pair the source fix and the RFC compiler switch in the same PR (bootstrap and publish `bootstrap-<short>` from the fix commit on the PR branch, then push the RFC + `scripts/check_verdicts.py` update commit onto the same PR and merge with a merge commit), or keep the new reproducer in `docs/audit_logs/evidence/` until the compiler-switch PR moves it into `rattle/tests/errors/`.
 
 #### The Recheck with Both Kernels
 
@@ -215,8 +217,8 @@ Gate 1 refuses a committed `.antt`, `.rt`, `.lean` or `.rattle` file in any othe
 | `verified_libs/rattlex_core/src/` | Gate 2 |
 | `tasks/<node>/<task>/goal/src/Proof.antt` | Gate 2 |
 | `src/`, `specs/` and `proofs/` of a program: a folder of `verified_libs/` with a `src/main.rt` | Gate 4 |
-| `docs/audit_logs/evidence/` | Nobody after the merge: it holds the attachments of audit records, and proves nothing for RattleX |
-| `antt/`, `rattle/`, `x86-model/` | Upstream's own tests, of which CI runs only those of `antt/` |
+| `docs/audit_logs/evidence/` | Attachments of audit records (not RattleX proofs); `2026-12-25-compiler-readings/` is run by Gate 4 (`gate4_end_to_end.py`) and triggers Gate 4 in CI |
+| `antt/`, `rattle/`, `x86-model/` | Upstream's own tests: CI runs `antt/` Rust tests in Gate 2 and all 289 `rattle/tests/errors/` in Gate 4 |
 
 A program's `specs/`, its `proofs/Guarantee.antt` and its `test_program.py` are locked, since they say what it claims. To start a new program, copy [`slice_guard`](../verified_libs/slice_guard/). Its `main` has to claim something about every input: a verdict covers only that claim, so a `main` that tries a few examples proves nothing about the code that it calls.
 

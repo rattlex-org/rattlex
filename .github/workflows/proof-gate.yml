@@ -222,7 +222,7 @@ jobs:
           CHANGED="true"
           if [ "${{ github.event_name }}" = "pull_request" ] && \
             git diff --quiet "origin/${{ github.base_ref }}...HEAD" -- \
-              .github antt rattle runtime/ffi_guard scripts verified_libs x86-model; then
+              .github antt docs/audit_logs/evidence/2026-12-25-compiler-readings rattle runtime/ffi_guard scripts verified_libs x86-model; then
             CHANGED="false"
             echo "[SKIP] Nothing that Gate 4 reads differs from ${{ github.base_ref }}, where it runs on every push."
           fi

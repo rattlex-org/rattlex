@@ -4,6 +4,8 @@ Per [`GOVERNANCE.md`](../../GOVERNANCE.md), this records a Track-1 change to `ra
 
 **The sources are fixed, but Gate 4 still uses the compiler of before.** It takes the one that RattleX released as `bootstrap-a88499978`, until RFC-0006 replaces it. So four of the five faults stay open as [`KD-007`](../../TRUST_LEDGER.md) until then, and a reviewer has to look for them. The fifth is in the standard library, which Gate 4 proves from its sources, so that fix counts at once.
 
+> **2026-12-26 follow-up**: [RFC-0006](../../rfcs/0006-new-compiler-for-gate-4.md) replaced the Gate 4 compiler with [`bootstrap-af61b0992`](https://github.com/rattlex-org/rattlex/releases/tag/bootstrap-af61b0992) (`2f959390…`, zero-seed cold === incremental), wired all five evidence programs and all 289 `rattle/tests/errors/` into `scripts/gate4_end_to_end.py`, and closed `KD-007`. The remaining unchecked pattern cases listed below under *What it doesn't cover* (single-letter capitals like `Some N`, lower-case constants like `Some limit`, misspelled constructors, and `specs/`) remain openly tracked as **`KD-008`** in [`TRUST_LEDGER.md`](../../TRUST_LEDGER.md).
+
 ## The problem
 
 Four of them were in upstream's own lists of known bugs, and the second in an issue there (`anthropics/rattle#376`). Each was reproduced here with the compiler of Gate 4 (`b60672d0…`). The programs are in [`evidence/`](./evidence/2026-12-25-compiler-readings/).
