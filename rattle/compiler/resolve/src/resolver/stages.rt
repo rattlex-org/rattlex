@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): fixes taken from Open Rattle, see NOTICE (U1-02)
 
 //! The stages after the headers: members, fields, and what follows from them.
 
@@ -239,6 +240,15 @@ pub(super) fn own_type_and_trait(
         )),
         _ => None,
     }
+}
+
+/// The lang item of the trait that an impl is of, whatever type it is for, as `&dyn A` is.
+pub(super) fn implements_lang(definitions: &Definitions, item: &Item) -> Option<LangItem> {
+    let types::ItemKind::Impl(header) = item.kind() else {
+        return None;
+    };
+    let trait_id = trait_of(item.own_table().head_at(header.implements()?))?;
+    definitions.items().find(trait_id)?.lang()
 }
 
 /// The impls that a type's definition records.

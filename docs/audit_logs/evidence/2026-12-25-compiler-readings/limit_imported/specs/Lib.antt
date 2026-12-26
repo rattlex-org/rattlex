@@ -1,0 +1,4 @@
+-- The limit
+from Prim.Native.Nat use ℕ
+abbrev pub LIMIT : ℕ
+LIMIT = 5

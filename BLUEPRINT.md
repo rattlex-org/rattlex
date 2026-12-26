@@ -133,7 +133,7 @@ flowchart LR
 | `P0-01` | Fork `anthropics/rattle` (`3237c149`)、治理建账、基线冷/增量自举与编译器 307/307 证明测试验收 | 无 | `Done (Cold 6d4bbcbae + Inc a88499978 Stage 4===5 + 307/307 Compiler Proof Tests PASS)`（编译器本体判定只到 MIR，且以 141 条 AnTT 接口公理为条件） | 基线 | [NOTICE](./NOTICE) · [审计记录](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md) · [Issue #2](https://github.com/rattlex-org/rattlex/issues/2) |
 | `P0-02` | 上线 Proof-Gated CI 门禁（默认全审 `CODEOWNERS`、`SPEC_LOCK`、双核签名锁+禁未登记定理、隔离 Python + 禁 `.cargo/config*`、全套 Gate 3、检查机器码 `verdict` 的 Gate 4 及其双核复查） | `P0-01` | `Done (Hardened P0, Live CI ~1.5 min)` | 基础设施 | [proof-gate.yml](./.github/workflows/proof-gate.yml) · [PR #1](https://github.com/rattlex-org/rattlex/pull/1) |
 | `P0-03` | 落地目标机器抽象接口（Target Machine Interface）架构边界 | `P0-01` | `RFC Draft`（目标 `v0.2`+，非 `v0.1` 阻塞前置） | 架构 | [rfcs/0001-target-machine-interface.md](./rfcs/0001-target-machine-interface.md) |
-| **`P0-04`** | **上游漏洞追踪与前端/AnTT 负向回归库（贯穿 `v0.1`–`v1.0`）** | `P0-02` | `Active (Pinned #11; #1446/#1451/#1452 全量含 books.rs/rows.rs 已修; 2026-12-24 引入 Open Rattle 的 12 项 AnTT 修复)` | 基础设施 | [Issue #11](https://github.com/rattlex-org/rattlex/issues/11) · [tests/soundness_regressions/](./tests/soundness_regressions/) |
+| **`P0-04`** | **上游漏洞追踪与前端/AnTT 负向回归库（贯穿 `v0.1`–`v1.0`）** | `P0-02` | `Active (Pinned #11; #1446/#1451/#1452 全量含 books.rs/rows.rs 已修; 2026-12-24 引入 Open Rattle 的 12 项 AnTT 修复; 2026-12-25 引入 5 项编译器修复，待重新自举)` | 基础设施 | [Issue #11](https://github.com/rattlex-org/rattlex/issues/11) · [tests/soundness_regressions/](./tests/soundness_regressions/) |
 
 ### Track U：原版 Rattle 语言核心验证与修复轨（贯穿 `v0.1` → `v1.0`）
 

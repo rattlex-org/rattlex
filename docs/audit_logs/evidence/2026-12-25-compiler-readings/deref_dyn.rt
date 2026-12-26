@@ -1,0 +1,17 @@
+//! Only the library may implement `DerefMove`, since the compiler can leave out calls of its `deref`.
+use std::ops::{Deref, DerefMove};
+trait Shape { fn code(&self) -> u8; }
+struct Own;
+impl Shape for Own { fn code(&self) -> u8 { 3 } }
+impl<'a> Deref for &'a dyn Shape {
+    type Target = u8;
+    fn deref(&self) -> &u8 { &5 }
+}
+impl<'a> DerefMove for &'a dyn Shape {
+    fn deref_move(self) -> u8 { self.code() }
+}
+fn take<P: DerefMove<Target = u8> + Drop>(pointer: P) -> u8 { *pointer }
+fn main() {
+    let shape: &dyn Shape = &Own;
+    std::process::exit(take(shape) as i32)
+}

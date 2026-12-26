@@ -1,0 +1,13 @@
+//! The clause seems to say that the pair's first part is the macro's argument, 3. It is 8.
+#![total]
+macro_rules! pair_with {
+    ($name:ident, $first:literal) => {
+        fn $name() -> (u8, u8)
+            ensures { let ($first , second) = result in $first ≡ result.0 }
+        {
+            (8, 9)
+        }
+    };
+}
+pair_with!(pick, 3);
+fn main() -> u8 { pick().0 }

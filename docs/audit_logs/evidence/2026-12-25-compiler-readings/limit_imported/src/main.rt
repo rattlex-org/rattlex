@@ -1,0 +1,13 @@
+//! The same with a constant that is imported from the specs. The fix for this is the second of its two commits.
+#![total]
+ghost { from Rattle.limit_imported.specs use LIMIT };
+ghost { from Prim.Native.Nat use ℕ };
+const MOST: u8 = 5;
+fn pick() -> Option<u8>
+    ensures { elim result [ Some LIMIT ↦ Id ℕ LIMIT LIMIT | _ ↦ ⊥ ] }
+{
+    Some(MOST + 2)
+}
+fn main() -> u8 {
+    match pick() { Some(it) => it, None => 0 }
+}
