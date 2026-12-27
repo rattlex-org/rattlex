@@ -82,6 +82,17 @@ class TestRecheckVerdicts(unittest.TestCase):
         self.write("verified_libs/toy/test_program.py", "raise SystemExit(1)\n")
         self.refuses("test_program.py")
 
+    def test_no_test_runs_before_the_last_recheck(self) -> None:
+        self.write("verified_libs/zoo/src/main.rt", "fn main() {}\n")
+        self.write("caches/zoo.order", "with_core\n")
+        for name in ("toy", "zoo"):
+            self.write(f"verified_libs/{name}/test_program.py", f"open({str(self.root / 'done')!r}, 'a').write('{name} ')\n")
+        self.refuses("zoo has no claim")
+        self.assertFalse((self.root / "done").exists())
+        self.write(f"{RECHECK}/claims/zoo.antt", "")
+        status, out = self.recheck()
+        self.assertEqual((status, (self.root / "done").read_text(encoding="utf-8")), (0, "toy zoo "), out)
+
     def test_nothing_is_passed_over(self) -> None:
         (self.root / BINARIES / "antt-core").unlink()
         self.refuses("antt-core is missing")

@@ -138,8 +138,19 @@ LOCKED_DIRS = {
     "skills",
 }
 
-# The one part of an upstream root that is locked whole. It holds the claims that both kernels hold a program to
+# The one folder of an upstream root that is locked whole. It holds the claims that both kernels hold a program to
 RECHECK = ("rattle", "bootstrap", "recheck")
+
+# Code of the standard library that no theorem covers, besides that in files and folders named `unproved`. The first two
+# have a module of that name. The third declares functions for each program to define, with contracts that cite the rest.
+UNPROVED_CODE = (
+    "rattle/library/core/src/any/outline.rt",
+    "rattle/library/core/src/object.rt",
+    "rattle/library/global/src/lib.rt",
+    "rattle/library/global/specs/Allows.antt",
+    "rattle/library/global/specs/Held.antt",
+    "rattle/library/global/specs/Lib.antt",
+)
 
 # Other files locked in SPEC_LOCK.sha256: governance, licenses, proof projects and Gate 3 suites
 CORE_LOCKED_FILES = (
@@ -253,13 +264,20 @@ def is_program_claim(parts: Tuple[str, ...]) -> bool:
     )
 
 
+def is_unproved_code(parts: Tuple[str, ...]) -> bool:
+    """Whether this is library code that no theorem covers, although other proofs may rest on its contracts."""
+    if parts[:2] != ("rattle", "library") or parts[2] == "third_party":  # The crates have links to that folder
+        return False
+    return "unproved" in parts[:-1] or parts[-1] == "unproved.rt" or "/".join(parts) in UNPROVED_CODE
+
+
 def is_lockable(parts: Tuple[str, ...]) -> bool:
     """Whether SPEC_LOCK governs the file with these path components, whatever it holds."""
     name = parts[-1]
     if name in AGENT_INSTRUCTIONS:
         return True
     if parts[0] in UPSTREAM_ROOT_DIRS:
-        return parts[:3] == RECHECK
+        return parts[:3] == RECHECK or is_unproved_code(parts)
     return (
         parts[0] in LOCKED_DIRS
         or name.endswith(".spec")

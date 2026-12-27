@@ -34,11 +34,12 @@ jobs:
         run: |
           python3 -I scripts/run_unittest_guarded.py \
             --root-dir scripts \
-            --min-tests 66 \
+            --min-tests 74 \
             test_check_assumptions.py \
             test_check_notation.py \
             test_check_proofs.py \
             test_check_theorem_signatures.py \
+            test_check_verdicts.py \
             test_recheck_verdicts.py \
             test_run_unittest_guarded.py
 
@@ -153,7 +154,7 @@ jobs:
         run: |
           python3 -I scripts/run_unittest_guarded.py \
             --root-dir scripts \
-            --min-tests 14 \
+            --min-tests 15 \
             gate2_end_to_end.py
 
   gate-3-differential-fuzzing:
@@ -198,7 +199,7 @@ jobs:
         run: |
           python3 -I scripts/run_unittest_guarded.py \
             --root-dir scripts \
-            --min-tests 13 \
+            --min-tests 14 \
             gate3_end_to_end.py
 
   gate-4-machine-code:
@@ -222,7 +223,9 @@ jobs:
           CHANGED="true"
           if [ "${{ github.event_name }}" = "pull_request" ] && \
             git diff --quiet "origin/${{ github.base_ref }}...HEAD" -- \
-              .github antt docs/audit_logs/evidence/2026-12-25-compiler-readings rattle runtime/ffi_guard scripts verified_libs x86-model; then
+              .github antt docs/audit_logs/evidence/2026-12-25-compiler-readings \
+              docs/audit_logs/evidence/2026-12-26-kd008-contract-patterns rattle runtime/ffi_guard scripts verified_libs \
+              x86-model; then
             CHANGED="false"
             echo "[SKIP] Nothing that Gate 4 reads differs from ${{ github.base_ref }}, where it runs on every push."
           fi
@@ -232,12 +235,12 @@ jobs:
         if: steps.reads.outputs.changed == 'true'
         run: python3 -I scripts/check_verdicts.py --work "${RUNNER_TEMP}/verdicts" --caches "${RUNNER_TEMP}/caches"
 
-      - name: Attack Gate 4, check KD-007 reproducers, and run all 289 rattle/tests/errors
+      - name: Attack Gate 4, run the reproducers of KD-007 and KD-008, and run all 289 rattle/tests/errors
         if: steps.reads.outputs.changed == 'true'
         run: |
           RATTLEX_VERDICTS="${RUNNER_TEMP}/verdicts" python3 -I scripts/run_unittest_guarded.py \
             --root-dir scripts \
-            --min-tests 8 \
+            --min-tests 11 \
             gate4_end_to_end.py
 
       - name: Hand the proofs to the recheck

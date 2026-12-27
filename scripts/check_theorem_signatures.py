@@ -8,7 +8,7 @@ Closes BOTH specification-weakening and unlisted-trivial-theorem bypasses:
 2. Runs `antt-core --kernel both --allow-native-ext nat --show <theorem>... <cache_dir>`.
 3. Strictly asserts:
    - Exit status 0.
-   - Both `kernel: new` (`judge`) and `kernel: proved` (Aeneas-verified) executed with
+   - Both `kernel: new` (`judge`) and `kernel: proved` executed with
      `not checked: 0 files with statements alone, 0 second files with the same items`.
    - Every `--show` block reports `axioms: none` (zero custom axioms).
    - Final line is `passed`.

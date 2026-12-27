@@ -167,6 +167,30 @@ p : Path ℕ (suc zero «package».toy.Nat.+ suc zero package.toy.Nat.+ suc zero
 p = λ i. RESULT
 """,
 }
+# `facade` passes on a module and a type that are both named `Sum`, and both have an operator `◌+◌`
+FACADE = {
+    "antt-project.json": '{"name": "app", "src": "src", "mounts": {"base": "base", "facade": "facade"}}',
+    "base/antt-project.json": '{"name": "base", "src": "."}',
+    "base/Lib.antt": "pub mod Data\npub mod Sum\n",
+    "base/Data.antt": """infixl 6 ◌+◌
+pub data Sum : Type 0 where
+  zero : Sum
+  ◌+◌ : Sum → Sum → Sum
+""",
+    "base/Sum.antt": """from base.Data use Sum, zero
+
+infixl 6 ◌+◌
+abbrev pub ◌+◌ : Sum → Sum → Sum
+x + y = zero
+""",
+    "facade/antt-project.json": '{"name": "facade", "src": ".", "mounts": {"base": "../base"}}',
+    "facade/Lib.antt": "pub use base.Sum\npub from base.Data use Sum\n",
+}
+TWO_MEANINGS = """from base.Data use Sum, zero
+
+p : Path Sum (CLAIM) zero
+p = λ i. zero
+"""
 
 
 class TestGate2EndToEnd(unittest.TestCase):
@@ -445,15 +469,17 @@ class TestPendingGoals(unittest.TestCase):
 
 
 class TestReadingOfTexts(unittest.TestCase):
-    """AnTT used to accept texts that say something false (tests/soundness_regressions/fixed/)."""
+    """AnTT used to accept texts that say something false, and still does (tests/soundness_regressions/)."""
 
-    def antt(self, texts: dict[str, str]) -> tuple[int, str]:
+    def antt(self, texts: dict[str, str], others: dict[str, str] | None = None) -> tuple[int, str]:
+        """Check these modules, with other files beside their folder."""
         with tempfile.TemporaryDirectory() as directory:
             source = Path(directory) / "src"
-            source.mkdir()
-            (source.parent / "antt-project.json").write_text('{"name": "toy"}', encoding="utf-8")
-            for module, text in texts.items():
-                (source / f"{module}.antt").write_text(text, encoding="utf-8")
+            files = {"antt-project.json": '{"name": "toy"}', **(others or {})}
+            for name, text in (files | {f"src/{module}.antt": text for module, text in texts.items()}).items():
+                path = source.parent / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
             command = [str(BINARIES / "antt"), "check", "src", "--no-cache"]
             checked = subprocess.run(
                 command, cwd=source.parent, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8"
@@ -488,6 +514,14 @@ class TestReadingOfTexts(unittest.TestCase):
         for result, expected in (("suc zero", None), ("zero", "BoundaryMismatch")):
             with self.subTest(result):  # E302: 0 + 1 was 0
                 self.reads({**PACKAGE, "Use": PACKAGE["Use"].replace("RESULT", result)}, expected)
+
+    def test_e269_is_still_open(self) -> None:
+        # The two claims should mean the same. If AnTT treats them alike now, KD-006 in TRUST_LEDGER.md is out of date
+        for claim, expected in (("zero facade.Sum.+ zero", None), ("facade.Sum.◌+◌ zero zero", "BoundaryMismatch")):
+            with self.subTest(claim):
+                status, out = self.antt({"Lib": "mod Use\n", "Use": TWO_MEANINGS.replace("CLAIM", claim)}, FACADE)
+                self.assertEqual(status, 0 if expected is None else 1, out)
+                self.assertIn(expected or " 0 not", out)
 
 
 if __name__ == "__main__":

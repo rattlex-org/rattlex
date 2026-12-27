@@ -1,0 +1,10 @@
+//! KD-008 MRE: `let (1u8, _) = result in ...` in an `ensures` clause binds `1u8` as a fresh variable instead of matching literal `1u8`; `pick()` returns `(8, 9)`.
+#![total]
+fn pick() -> (u8, u8)
+    ensures { let (1u8, _) = result in 1u8 ≡ result.0 }
+{
+    (8, 9)
+}
+fn main() -> u8 {
+    pick().0
+}

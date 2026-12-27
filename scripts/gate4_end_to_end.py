@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import concurrent.futures
 import contextlib
+import copy
 import difflib
 import io
 import os
@@ -20,12 +21,14 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from check_verdicts import (
     LIBRARY_BELOW_PROGRAMS,
     MALLOC_TUNING,
     PROGRAMS,
     ROOT,
+    UNPROVED_MODULES,
     Refused,
     antt_files,
     check_compiler,
@@ -34,11 +37,21 @@ from check_verdicts import (
 
 PROGRAM = ROOT / PROGRAMS / "slice_guard"
 EVIDENCE = ROOT / "docs" / "audit_logs" / "evidence" / "2026-12-25-compiler-readings"
+OPEN_DEFECT = ROOT / "docs" / "audit_logs" / "evidence" / "2026-12-26-kd008-contract-patterns"
 ERROR_TESTS = ROOT / "rattle" / "tests" / "errors"
 LOW_CRATE = ROOT / "rattle" / "tests" / "language" / "linked" / "low" / "src" / "lib.rt"
 MAIN, GUARD, SPEC = "src/main.rt", "src/guard.rt", "specs/Lib.antt"
 LIB, ARGUMENTS, GUARANTEE = "proofs/Lib.antt", "proofs/Arguments.antt", "proofs/Guarantee.antt"
 CLAIM = "\n    ensures { result ≡ specs.status this-call.inputs.arguments }"
+
+# A crate of the library whose module `hidden::unproved` is in a file of its own, and a false claim to put in its place
+DESCRIBED = ROOT / "rattle/compiler/proving/proof-terms/tests/examples/constants/described"  # It has a static
+WITH_UNPROVED = {
+    "src/lib.rt": "pub mod hidden;\n",
+    "src/hidden.rt": "pub mod unproved;\n",
+    "src/hidden/unproved.rt": "#[total]\npub fn truth() -> u8 { 2 }\n",
+}
+FALSE = "pub mod unproved {\n    #[total]\n    pub fn truth() -> u8\n        ensures { result ≡ 1 }\n    { 2 }\n}\n"
 
 
 class TestGate4EndToEnd(unittest.TestCase):
@@ -61,6 +74,37 @@ class TestGate4EndToEnd(unittest.TestCase):
                 path.write_text(path.read_text(encoding="utf-8").replace("Rattle.slice_guard", "Rattle.attacked"), encoding="utf-8")
             with contextlib.redirect_stdout(io.StringIO()):
                 self.prover.prove_program(program)
+
+    def prove_evidence(self, case: Path) -> None:
+        """Check the theorem of a small program that an audit record holds."""
+        below = [*self.prover.interfaces(["core", LIBRARY_BELOW_PROGRAMS]), *self.prover.contracts()]
+        clauses = [word for name, path in antt_files(case / "specs") for word in ("--spec", f"{name}={path}")]
+        proofs = [word for name, path in antt_files(case / "proofs") for word in ("--antt", f"{name}={path}")]
+        options = [*self.prover.logic, "--threads", self.prover.threads, *below, *clauses, *proofs, "--untracked"]
+        with tempfile.TemporaryDirectory() as directory:
+            self.prover.step("theorem", case.name, Path(directory) / "theorem", *options, case / "src" / "main.rt")
+
+    def prove_crate(self, files: dict[str, str], unproved: dict[str, str]) -> None:
+        """Prove a crate `toy` as one of the library's, right above `core`."""
+        with tempfile.TemporaryDirectory() as directory:
+            prover = copy.copy(self.prover)
+            prover.rattle, prover.out, prover.crates = Path(directory) / "rattle", Path(directory) / "out", ["core"]
+            (prover.rattle / "library").mkdir(parents=True)
+            prover.out.mkdir()
+            real = self.prover.rattle
+            for path in (*real.iterdir(), *(real / "library").iterdir()):
+                if path != real / "library":
+                    (prover.rattle / path.relative_to(real)).symlink_to(path)
+            for path in self.prover.out.glob("core.*"):
+                (prover.out / path.name).symlink_to(path)
+            listed = ", ".join(f'"{module}"' for module in unproved)
+            rule = f'rattle_library(\n    name = "toy",\n    unproved = [{listed}],\n    sliced = True,\n)\n'
+            for name, text in {"BUILD.bazel": rule, **files}.items():
+                path = prover.rattle / "library" / "toy" / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+            with mock.patch.dict(UNPROVED_MODULES, toy=unproved), contextlib.redirect_stdout(io.StringIO()):
+                prover.prove_library("toy")
 
     def assert_refused(self, reason: str, *changes) -> None:
         with self.subTest(changes[0][2]):
@@ -107,13 +151,37 @@ class TestGate4EndToEnd(unittest.TestCase):
         unproved = "    std::mem::forget(Box::<u8>::new_uninit());\n"
         self.assert_refused(reason, (MAIN, start, start + unproved))
 
+    def test_a_false_description_of_a_static_is_refused(self) -> None:
+        paths = (path for path in DESCRIBED.rglob("*") if path.suffix in (".antt", ".rt"))
+        files = {path.relative_to(DESCRIBED).as_posix(): path.read_text(encoding="utf-8") for path in paths}
+        files = {name: text.replace("Rattle.described", "Rattle.toy") for name, text in files.items()}
+        self.prove_crate(files, {})
+        invariants = files["proofs/Invariants.antt"]
+        self.assertEqual(invariants.count("pos 0"), 1)
+        files["proofs/Invariants.antt"] = invariants.replace("pos 0", "pos 99")  # Its theorem alone still passes
+        with self.assertRaisesRegex(Refused, "the `typing` step(.|\n)*doesn't compute to its type and first value"):
+            self.prove_crate(files, {})
+
+    def test_unproved_code_is_only_in_the_locked_files(self) -> None:
+        unproved = {"hidden-unproved": "hidden/unproved.rt"}
+        self.prove_crate(WITH_UNPROVED, unproved)
+        text = 'pub const TEXT: &str = include_str!("hidden/unproved.rt");\n'
+        for changes in (  # The locked file is still there in each, but the module isn't in it
+            {"src/hidden.rt": FALSE},
+            {"src/lib.rt": f"pub mod hidden {{\n{FALSE}}}\n"},
+            {"src/hidden.rt": text + FALSE},
+            {"src/hidden.rt": "#[cfg(test)]\nmod unproved;\n" + FALSE},
+        ):
+            with self.subTest(changes):
+                with self.assertRaisesRegex(Refused, "doesn't take `hidden-unproved` of `toy` from src/hidden/unproved.rt"):
+                    self.prove_crate({**WITH_UNPROVED, **changes}, unproved)
+
     def test_only_the_bootstrapped_compiler_is_taken(self) -> None:
         with self.assertRaisesRegex(Refused, "isn't the bootstrapped compiler"):
             check_compiler(Path(__file__).resolve())
 
     def test_compiler_readings_reproducers(self) -> None:
         """All five KD-007 reproducers from the 2026-12-25 audit log pass with the RFC-0006 compiler."""
-        below = [*self.prover.interfaces(["core", LIBRARY_BELOW_PROGRAMS]), *self.prover.contracts()]
         env = {"PATH": os.environ["PATH"], "LC_ALL": "C", "GLIBC_TUNABLES": MALLOC_TUNING}
         with tempfile.TemporaryDirectory() as directory:
             out = Path(directory)
@@ -122,28 +190,9 @@ class TestGate4EndToEnd(unittest.TestCase):
                 ("limit_imported", r"`LIMIT` would match anything in a pattern"),
                 ("dollar", r"a `\$name` would match anything in a pattern"),
             ):
-                case = EVIDENCE / name
-                clauses = (
-                    [w for rel, path in antt_files(case / "specs") for w in ("--spec", f"{rel}={path}")]
-                    if (case / "specs").is_dir()
-                    else []
-                )
-                proofs = [w for rel, path in antt_files(case / "proofs") for w in ("--antt", f"{rel}={path}")]
                 with self.subTest(reproducer=name):
                     with self.assertRaisesRegex(Refused, pattern) as caught:
-                        self.prover.step(
-                            "theorem",
-                            name,
-                            out / f"{name}.theorem",
-                            *self.prover.logic,
-                            "--threads",
-                            self.prover.threads,
-                            *below,
-                            *clauses,
-                            *proofs,
-                            "--untracked",
-                            case / "src" / "main.rt",
-                        )
+                        self.prove_evidence(EVIDENCE / name)
                     self.assertNotRegex(str(caught.exception), "failed with status")  # A crash is no refusal
 
             iface_below = self.prover.interfaces(["core", LIBRARY_BELOW_PROGRAMS])
@@ -191,6 +240,17 @@ class TestGate4EndToEnd(unittest.TestCase):
             self.assertEqual(built.returncode, 0, f"tuple_default.rt failed to build:\n{built.stdout}")
             ran = subprocess.run([str(exe)], env={"LC_ALL": "C"}, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             self.assertEqual(ran.returncode, 2, f"tuple_default.rt exited {ran.returncode}, expected 2 (matching Rust)")
+
+    def test_kd_008_is_still_open(self) -> None:
+        """Each contract here says something else than it seems to, and the compiler proves it all the same."""
+        cases = sorted(main.parents[1] for main in OPEN_DEFECT.glob("*/src/main.rt"))
+        self.assertEqual(len(cases), 10)
+        for case in cases:
+            with self.subTest(case.name):
+                try:
+                    self.prove_evidence(case)
+                except Refused as refusal:
+                    self.fail(f"the compiler refuses this now, so KD-008 in TRUST_LEDGER.md is out of date: {refusal}")
 
     def test_rattle_error_suite(self) -> None:
         """All 289 negative compiler tests in rattle/tests/errors/ fail with their exact expected stderr."""

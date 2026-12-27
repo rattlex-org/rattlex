@@ -10,6 +10,7 @@ it out.
 from __future__ import annotations
 
 import contextlib
+import importlib.util
 import io
 import shutil
 import subprocess
@@ -317,6 +318,19 @@ class TestGate3EndToEnd(unittest.TestCase):
         include = "#include <stdint.h>\n"
         self.run_with(BITMAP, include, '#include "stdint.h"\n', extra=evil)
         self.assert_refused("and not evil.h", BITMAP, include, include + '#include "evil.h"\n')
+
+    def test_gate_4_checks_the_header_that_it_compiles_too(self) -> None:
+        path = ROOT / "verified_libs" / "slice_guard" / "test_program.py"
+        spec = importlib.util.spec_from_file_location("slice_guard_test_program", path)
+        program = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(program)
+        case = [4096, 16, 8, 8, 8192, 16, 8, 8]
+        self.assertEqual(program.answers_of_c([case]), [0])
+        with tempfile.TemporaryDirectory() as directory:
+            header = Path(directory) / program.HEADER.name
+            header.write_text(program.HEADER.read_text(encoding="utf-8") + CONSTRUCTOR, encoding="utf-8")
+            with mock.patch.object(program, "HEADER", header), self.assertRaisesRegex(Refused, "it may not use"):
+                program.answers_of_c([case])
 
     def test_a_program_has_to_say_that_it_passed(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

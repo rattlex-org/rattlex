@@ -6,10 +6,12 @@ A program is a folder of `verified_libs/` with a `src/main.rt`, and `specs/` and
 Its proofs may cite `verified_libs/rattlex_core`, which Gate 2 checks on its own. This script:
 
 1. Takes the compiler that RattleX bootstrapped, from its release, and checks its hash.
-2. Has it prove the standard library, from the sources in `rattle/library/`.
+2. Has it prove the standard library, from the sources in `rattle/library/`. Its theorems leave out a few
+   modules, and this script refuses any that it doesn't list. A program that needs one at run time gets no verdict.
 3. Has it prove each program and compile the proved code, which is its `verdict` step. No step gets an
    `--axiom` or `--unproved`, so the compiler refuses a proof with a hole, an axiom or foreign code.
-4. Runs each program's own test, `test_program.py`, on the executable that came out.
+4. Runs each program's own test, `test_program.py`, on the executable that came out. This comes after all
+   the proofs, since a test may also run code that no proof covers.
 
 The steps and their options are those of `rattle/bazel/proofs.bzl`. The first run takes about 20
 minutes on two processors, and up to 6 GiB of memory. With `--work DIR` the library's proofs stay in that
@@ -47,7 +49,45 @@ COMPILER_URL = (
 COMPILER_MEMBER = "build/rattle"
 COMPILER_SHA256 = "2f9593909acfbb3d97d6bf6ff5d1d55f74d72ba9f1b2b7b7b331bc5c32206944"
 
+LIBRARY = Path("rattle") / "library"
 LIBRARY_BELOW_PROGRAMS = "std"
+# The modules that the library's theorems leave out, by crate, each with its file. Other proofs may still rest on what
+# these say, so SPEC_LOCK locks the files (`is_unproved_code` in check_assumptions.py).
+UNPROVED_MODULES = {
+    "alloc": {
+        "alloc-unproved": "alloc/unproved.rt",
+        "object-unproved": "object/unproved.rt",
+        "vec-unproved": "vec/unproved.rt",
+    },
+    "core": {
+        "any-outline-unproved": "any/outline.rt",
+        "mem-unproved": "mem/unproved.rt",
+        "object-unproved": "object.rt",
+        "slice-disjoint-unproved": "slice/disjoint/unproved.rt",
+    },
+    "std": {
+        "error-unproved": "error/unproved.rt",
+        "object-unproved": "object/unproved.rt",
+        "rc-object-counts-unproved": "rc/object/counts/unproved.rt",
+        "string-unproved": "string/unproved.rt",
+        "sync-arc-object-counts-unproved": "sync/arc/object/counts/unproved.rt",
+    },
+}
+# Each line of the library's code with the word `extern`. A crate's theorem only assumes the contracts of an `extern`
+# block. SPEC_LOCK locks the file with the one block, whose functions each program defines. The others are comments.
+EXTERN_LINES = {
+    "core/src/ffi.rt": [
+        '//! Types for `extern "C"` and `extern "Rust"`.',
+        '/// What a type of an `extern "Rust"` block holds. Only foreign code can make one or free it.',
+    ],
+    "core/src/ffi/function.rt": [
+        '/// `extern "C" fn(A) -> R` means `ExternFn<fn(A) -> R>`. It holds the address of code, and owns no bytes.'
+    ],
+    "core/src/ptr/functions.rt": [
+        "/// A function pointer that isn't `extern`, whatever its parameters and the lifetimes that it binds. A function's"
+    ],
+    "global/src/lib.rt": ['unsafe extern "Rattle" {'],
+}
 MOST_THREADS = 4  # Each one takes more memory, and with these the library fits in 8 GiB
 CACHED_STEPS = ("contracts", "theorem")  # Those that leave what antt checked for a crate of the library
 MALLOC_TUNING = "glibc.malloc.top_pad=67108864:glibc.malloc.hugetlb=1:glibc.malloc.tcache_count=1000"
@@ -107,6 +147,30 @@ def list_of(text: str, name: str) -> List[str]:
 def antt_files(folder: Path) -> List[Tuple[str, Path]]:
     """The files of specs/ or proofs/, each with its path from there."""
     return sorted((path.relative_to(folder).as_posix(), path) for path in folder.rglob("*.antt"))
+
+
+def check_unproved_code(library: Path) -> None:
+    """Refuse a library whose theorems would cover less than UNPROVED_MODULES and EXTERN_LINES say."""
+    rules = sorted(library.glob("*/BUILD.bazel"))
+    if not rules:
+        raise Refused(f"there is no {library}/*/BUILD.bazel")
+    if missing := [name for name in EXTERN_LINES if not (library / name).is_file()]:
+        raise Refused(f"{missing[0]} is gone. See EXTERN_LINES")
+    for rule in rules:
+        crate = rule.parent.name
+        found, listed = list_of(rule.read_text(encoding="utf-8"), "unproved"), list(UNPROVED_MODULES.get(crate, {}))
+        if sorted(found) != listed:
+            changed = ", ".join(sorted(set(found) ^ set(listed))) or "one of them twice"
+            raise Refused(f"the modules that `{crate}` leaves unproved have changed: {changed}. See UNPROVED_MODULES")
+        for path in sorted((rule.parent / "src").rglob("*")):
+            if path.is_dir():
+                if path.is_symlink():
+                    raise Refused(f"{path} is a link to a folder, which this doesn't read")
+                continue
+            name = path.relative_to(library).as_posix()
+            lines = [line for line in path.read_bytes().split(b"\n") if re.search(rb"\bextern\b", line)]
+            if lines != [line.encode() for line in EXTERN_LINES.get(name, [])]:
+                raise Refused(f"the lines of {name} with the word `extern` have changed. See EXTERN_LINES")
 
 
 class Prover:
@@ -241,6 +305,7 @@ class Prover:
         def once(step: str, *words: object) -> None:
             self.step_once(step, crate, self.out / f"{crate}.{step}", *words, root)
 
+        self.check_where_unproved_code_is(crate, *own, *below)
         contracts = self.contracts()
         once("interface", *own, *below)
         once("codegen-interface", *own, *below)
@@ -248,6 +313,26 @@ class Prover:
         self.crates.append(crate)
         # A program that reaches an unproved module gets no verdict
         once("theorem", *own, *options, *below, *self.contracts(), *unproved, *named(proofs), "--sliced", "--untracked")
+        # Until this step a theorem may rest on a false description of a static, in `proofs/Invariants.antt`
+        typing = [*self.logic, "--threads", self.threads, *self.contracts(), "--sliced", self.out / f"{crate}.theorem"]
+        self.step_once("typing", crate, self.out / f"{crate}.typing", *typing)
+
+    def check_where_unproved_code_is(self, crate: str, *options: object) -> None:
+        """Refuse a crate that doesn't take each of its unproved modules from the file that SPEC_LOCK locks."""
+        with tempfile.TemporaryDirectory() as directory:
+            copy = Path(directory) / "src"
+            shutil.copytree(self.rattle / "library" / crate / "src", copy)  # It has the files that links lead to
+            for module, name in UNPROVED_MODULES.get(crate, {}).items():
+                file = copy / name
+                text = file.read_bytes()
+                file.write_text("this is no Rattle\n", encoding="utf-8")  # So the compiler complains if it reads this
+                try:
+                    self.step("interface", crate, Path(directory) / "interface", *options, copy / "lib.rt")
+                except Refused as refusal:
+                    if f"--> {file}:1:" in str(refusal):
+                        file.write_bytes(text)
+                        continue
+                raise Refused(f"the compiler doesn't take `{module}` of `{crate}` from src/{name}, which SPEC_LOCK locks")
 
     # ---- The programs ----
 
@@ -299,7 +384,12 @@ class Prover:
 
 
 def find_programs(root: Path) -> List[Path]:
-    return [main.parents[1] for main in sorted((root / PROGRAMS).glob("*/src/main.rt"))]
+    programs = [main.parents[1] for main in sorted((root / PROGRAMS).glob("*/src/main.rt"))]
+    for program in programs:
+        # Its files would replace the library's, which have the same names
+        if program.name in ("logic", "with_core", CORE) or (root / LIBRARY / program.name).exists():
+            raise Refused(f"{program.relative_to(root)} needs another name, since the library's proofs have this one")
+    return programs
 
 
 def folder_for_library(root: Path, work: Path) -> Path:
@@ -320,6 +410,7 @@ def folder_for_library(root: Path, work: Path) -> Path:
 
 def make_prover(root: Path, compiler: Path | None, work: Path, keep: bool, keep_caches: bool = False) -> Prover:
     """Get the compiler, and have it prove the library."""
+    check_unproved_code(root / LIBRARY)
     work.mkdir(parents=True, exist_ok=True)
     checked = check_compiler(compiler.resolve()) if compiler else download_compiler(work)
     out = folder_for_library(root, work) if keep else work / "proofs"
@@ -327,6 +418,10 @@ def make_prover(root: Path, compiler: Path | None, work: Path, keep: bool, keep_
     prover.check_logic()
     prover.prove_library(LIBRARY_BELOW_PROGRAMS)
     return prover
+
+
+def test_program(program: Path, executable: Path) -> None:
+    subprocess.run([sys.executable, "-I", str(program / "test_program.py"), str(executable)], check=True)
 
 
 def main(argv: List[str] | None = None, root: Path = ROOT) -> int:
@@ -344,13 +439,17 @@ def main(argv: List[str] | None = None, root: Path = ROOT) -> int:
         with tempfile.TemporaryDirectory() as directory:
             work = args.work.resolve() if args.work else Path(directory)
             prover = make_prover(root, args.compiler, work, args.work is not None, args.caches is not None)
-            print(f"[PASS] The standard library is proved: {', '.join(prover.crates)}", flush=True)
+            print(f"[PASS] The standard library's theorems are proved: {', '.join(prover.crates)}", flush=True)
+            left_out = sum(len(UNPROVED_MODULES.get(crate, [])) for crate in prover.crates)
+            print(f"  They leave out {left_out} modules, and a program that needs one at run time gets no verdict", flush=True)
+            executables = []
             for program in programs:
-                executable = prover.prove_program(program)
-                print(f"[PASS] {program.name} has a verdict: SHA-256 {sha256_of(executable)}", flush=True)
-                subprocess.run([sys.executable, "-I", str(program / "test_program.py"), str(executable)], check=True)
+                executables.append(prover.prove_program(program))
+                print(f"[PASS] {program.name} has a verdict: SHA-256 {sha256_of(executables[-1])}", flush=True)
                 if args.caches:
                     prover.save_caches(program.name, args.caches)
+            for program, executable in zip(programs, executables):
+                test_program(program, executable)
     except (Refused, OSError, ValueError, LookupError, tarfile.TarError, subprocess.CalledProcessError) as error:
         print(f"[FAIL] {error}", file=sys.stderr)
         return 1

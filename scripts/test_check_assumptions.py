@@ -252,6 +252,9 @@ class TestCheckAssumptions(unittest.TestCase):
     def test_a_claim_for_the_recheck_is_locked_but_no_other_upstream_file(self) -> None:
         for name in ("claims/toy.antt", "claims/toy.same", "types/toy-types.antt", "recheck.sh"):
             self.assertTrue(is_lockable(("rattle", "bootstrap", "recheck", *name.split("/"))), name)
+        # Nor any but the library's code that has no proof, as test_check_verdicts.py also holds
+        for name in ("mem/unproved.rt", "mem/unproved/more.rt", "object.rt"):
+            self.assertTrue(is_lockable(("rattle", "library", "core", "src", *name.split("/"))), name)
         for name in ("rattle/bootstrap/README.md", "rattle/recheck/claims/toy.antt", "antt/bootstrap/recheck/claims/toy.antt"):
             self.assertFalse(is_lockable(tuple(name.split("/"))), name)
 
