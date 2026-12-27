@@ -23,7 +23,7 @@
 
 **RattleX** 是基于 Anthropic 开源研究预览项目 [`anthropics/rattle`](https://github.com/anthropics/rattle)（Apache-2.0，基线提交 `3237c149`）建立的**独立社区演进分支（Community Fork）**。
 
-我们完整继承原版 Rattle 最核心的技术突破——**类 Rust 系统编程体验 + AnTT 立方类型论证明助手 + 端到端穿透至机器码字节的形式化验证**——并聚焦攻克现代 AI 与大内存系统负载的关键契约：**>128 GiB 内存 Arena 堆、受守卫的 Python/C `.so` FFI 边界、零拷贝只读 `mmap` SafeTensors、以及 `FP16`/`BF16`/`FP8` + AVX2/VNNI 量化算力**；全流程由**加密锁定的冻结契约（`SPEC_LOCK.sha256`）**、**双核 CI 交叉验证**与**5 小时 \$20 AI 套餐可闭环的微任务协议**驱动。
+我们完整继承原版 Rattle 最核心的技术突破——**类 Rust 系统编程体验 + AnTT 立方类型论证明助手 + 端到端穿透至机器码字节的形式化验证**——并聚焦攻克现代 AI 与大内存系统负载的关键契约：**>128 GiB 内存 Arena 堆、受守卫的 Python/C `.so` FFI 边界、零拷贝只读 `mmap` SafeTensors、以及 `FP16`/`BF16`/`FP8` + AVX2/VNNI 量化算力**；全流程由**加密锁定的冻结契约（`SPEC_LOCK.sha256`）**、**双核 CI 交叉验证**与**有界微任务协议（上下文 $\le$ 1,500 行、本地验证 `< 5` 秒）**驱动。
 
 > [!NOTE]
 > **独立社区分支，与 Anthropic 无官方隶属关系。**
@@ -70,7 +70,7 @@ python3 -I scripts/check_proofs.py
 python3 -I scripts/check_verdicts.py --work ~/.cache/rattlex-verdicts
 ```
 
-在 CI（[`proof-gate.yml`](./.github/workflows/proof-gate.yml)）中，Gate 2 通过 **`antt-core --kernel both --allow-native-ext nat`**（快核 `judge` + Aeneas 形式化验证慢核 `proved`）交叉复核每条定理，并将全部定理签名及其传递引用的定义与 [`THEOREM_SIGNATURES.lock`](./THEOREM_SIGNATURES.lock) 逐字比对（彻底堵死“掏空定理结论”绕过），借助精确哈希缓存全程约 1 分钟；修改 `antt/` 时还会强制运行 AnTT 自身的 Rust 单测（`cargo test`）。
+在 CI（[`proof-gate.yml`](./.github/workflows/proof-gate.yml)）中，Gate 2 通过 **`antt-core --kernel both --allow-native-ext nat`**（快核 `judge` + 慢核 `proved`，上游宣称后者的核心规则经 Aeneas 验证，但 Lean 证明未随仓库公开）交叉复核每条定理，并将全部定理签名及其传递引用的定义与 [`THEOREM_SIGNATURES.lock`](./THEOREM_SIGNATURES.lock) 逐字比对（彻底堵死“掏空定理结论”绕过），借助精确哈希缓存全程约 1 分钟；修改 `antt/` 时还会强制运行 AnTT 自身的 Rust 单测（`cargo test`）。
 
 ---
 
@@ -86,7 +86,7 @@ python3 -I scripts/check_verdicts.py --work ~/.cache/rattlex-verdicts
 | 核心支柱 | 治理与 AnTT 双核证明（Gate 1–2） | 真机内核与硬件差分（Gate 3） | `.rt` 机器码 `verdict` |
 | :--- | :---: | :---: | :---: |
 | **冻结契约与签名锁**（`SPEC_LOCK.sha256`、`THEOREM_SIGNATURES.lock`、默认全审 `CODEOWNERS`） | 🟢 133 份锁定文件 + 默认全审 + 全部公开名称及其含义锁定（`163` 个） | 🟢 114/114 受保护扫描器、`.cargo` 软链、防 RCE 与防掏空单测 | — |
-| **AnTT 双核交叉验签**（`judge` + Aeneas `proved`） | 🟢 **40 条实质零公理定理** + 2 条边界定义桩（Tier 0.5 模型） | 🟢 精确哈希缓存 + `antt/` 变更强制 `cargo test`（含 `books.rs`/`rows.rs` 修复） | 🔵 第三独立校验内核（`P4-01`） |
+| **AnTT 双核交叉验签**（`judge` + `proved`；上游宣称 `proved` 核心规则经 Aeneas 验证，Lean 证明未公开） | 🟢 **40 条实质零公理定理** + 2 条边界定义桩（Tier 0.5 模型） | 🟢 精确哈希缓存 + `antt/` 变更强制 `cargo test`（含 `books.rs`/`rows.rs` 修复） | 🔵 第三独立校验内核（`P4-01`） |
 | **编译器自举与证明**（`rattle/`，`af61b0992`） | 🟢 无种子冷自举 === 增量自举逐字节一致（`2f959390...`，[`RFC-0006`](./rfcs/0006-new-compiler-for-gate-4.md)） | 🟢 `//tests/programs/cat` + `13/13` `antt-facade` + **289/289** `rattle/tests/errors`（已接入 Gate 4）+ 17 组真实 `.rt` 堆 VMA 实测（于 `a88499978` 完成） | 🟢 **307/307** `//compiler:proved` + `//compiler:verdicts` 通过（`52m 39s`，峰值 `25.45 GiB`）。编译器本体的判定是有条件的：只覆盖到 MIR，不覆盖可执行文件，并[假设 141 条公理](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md#what-these-results-cover)（关于 AnTT 接口） |
 | **>128 GiB Arena 堆**（`Bitmap64`、`SegmentAddr`、`vma_128gib_stress`） | 🟢 15 条定理（`P1-01b/c`，Tier 0.5） | 🟢 真实 `.rt` `library/heap` VMA 实测（`>= 1.50 MiB` 交替块每块占一个映射，`max_map_count=65,530` 下[约 65,520 块后分配可能失败](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md#whether-an-allocation-fails-varies-from-run-to-run-added-2026-12-23)）+ C `test_bitmap64.c` | 🔵 尚未开始（Issue `#3`） |
 | **受守卫 Python / C `.so` FFI**（`SliceGuard`、`Tainted<T>`） | 🟢 10 条定理（`P1-02a`，Tier 0.5） | 🟡 C `slice_guard.h` + Python RLE (`RXZ1`) 原型 | 🟢 **首个 verdict：[`slice_guard`](./verified_libs/slice_guard/)**，对任意输入都有证明，又由两个内核在不信任编译器的前提下复查过的程序，同时用来测试 C 版守卫（Gate 4，`Tier 2`）。下一步是 `.so` 包装器 |
@@ -107,7 +107,7 @@ python3 -I scripts/check_verdicts.py --work ~/.cache/rattlex-verdicts
 | :--- | :--- | :---: | :--- |
 | **从地址反查槽位（`P1-01c`）** | **能。** 目标已上锁，只要写一个约 80 行的 AnTT 文件 | 否 | [任务卡](./tasks/P1-01-arena-heap/P1-01c-segment-addr/CONTEXT.md) |
 | **给现有模型补定理** | 能，随时可以 | 否 | [`docs/DEVELOPING.md` 第 6 节](./docs/DEVELOPING.md#6-adding-a-theorem-or-a-public-definition) |
-| **复现自举** | 能，需要 32 GiB 内存（冷自举 `20.3 GiB`，种子增量 `8.8 GiB`、`41m`） | 自举就是在构建它 | [审计记录](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md) |
+| **复现自举** | 能，需要 32 GiB 内存（`af61b0992`：冷自举 `21.24 GiB`，种子增量 `10.27 GiB`、`46m`） | 自举就是在构建它 | [RFC-0006](./rfcs/0006-new-compiler-for-gate-4.md) · [审计记录](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md) |
 | **找出 Gate 3 抓不到的错误** | 随时可以：在受测的 C 头文件里改错一处，看有没有测试失败 | 否 | [`docs/DEVELOPING.md` 的 Gate 3 一节](./docs/DEVELOPING.md#gate-3--real-kernel-cpu-differential--guarded-ffi-suites-20s-on-linux-x86-64) |
 | **第二个证明到机器码的程序** | 可以，需 8 GiB 内存；请先到 [Discussions](https://github.com/rattlex-org/rattlex/discussions) 商量它该保证什么 | 会自动下载 | [`verified_libs/slice_guard/`](./verified_libs/slice_guard/) |
 | **堆、直接 I/O、8 位浮点、VNNI 内核** | 还不能：各议题写明了在等什么 | 大多需要 | [#3](https://github.com/rattlex-org/rattlex/issues/3) · [#6](https://github.com/rattlex-org/rattlex/issues/6) · [#7](https://github.com/rattlex-org/rattlex/issues/7) · [#8](https://github.com/rattlex-org/rattlex/issues/8) |
@@ -135,14 +135,14 @@ python3 -I scripts/check_verdicts.py --work ~/.cache/rattlex-verdicts
 | **维护与协作状态** | 官方声明不维护、不接受 PR、未审计 | 社区持续维护、加密 `SPEC_LOCK` + `THEOREM_SIGNATURES.lock`、默认全审 `CODEOWNERS` 与 Proof-Gated CI |
 | **信任与边界模型** | 全有或全无的封闭孤岛（`.so` FFI 须 `proved = False`） | **分层信任（Verified Core + Guarded Boundary）**：`SliceGuard` AnTT 模型、第一个带机器码 `verdict` 的程序，以及边界的 C/Python 原型 |
 | **大内存与现代算力** | `>= 1.50 MiB` 交替常驻块产生 `O(N)` VMA 碎片（`max_map_count=65,530` 下约 65,520 块后分配可能失败）；`os`/`std` 缺安全 `mmap`/`O_DIRECT` 与 MIR 低精度类型 | 64 MiB 属性分区 Arena 池化（$O(W/S)$ 映射，VMA 数约缩小 64 倍）+ NUMA 亲和性（`v0.2`）、只读 `mmap` SafeTensors（原型）、`O_DIRECT`（`P2-02`）及基于上游 `x86-model` 的 VNNI/低精度接线 |
-| **公信力与多架构** | 单内核验证、硬绑定 x86-64 Linux | 双核（`judge` + Aeneas `proved`）+ 定理签名锁 CI + 真机差分测试 + `RFC-0001` 多架构接口 |
+| **公信力与多架构** | 单内核验证、硬绑定 x86-64 Linux | 双核（`judge` + `proved`，上游 Lean 证明未公开）+ 定理签名锁 CI + 真机差分测试 + `RFC-0001` 多架构接口 |
 
 ---
 
 ## 仓库目录与核心文档
 
 - [`verified_libs/`](./verified_libs/)：双核 AnTT 形式化模块（`rattlex_core/`）、证明到机器码的程序（`slice_guard/`）与 Gate 3 C 参比测试套件（边界说明见 [`verified_libs/README.md`](./verified_libs/README.md)）
-- [`prototypes/`](./prototypes/)：未形式化验证的实验原型（如 `ffi_guard_python_demo/` C RLE + Python `memoryview` 守卫边界原型，待编译器自举后再对接真实 `rattle/examples/zlib`）
+- [`prototypes/`](./prototypes/)：未形式化验证的实验原型（如 `ffi_guard_python_demo/` C RLE + Python `memoryview` 守卫边界原型；真实 `.rt` `rattle/examples/zlib` 绑定排入 `v0.2`）
 - [`runtime/`](./runtime/)：大内存 Arena 堆（`arena_heap/`）、守卫 FFI C 头文件（`ffi_guard/`）与附带 LLVM-exception 的运行时代码
 - [`tasks/`](./tasks/)：自包含原子微任务包（上下文 $\le$ 1,500 行、本地验证 `< 5` 秒；`NorthStar.spec`、`SPEC.spec`、`CONTEXT.md`、`verify_task.sh`）
 - [`docs/UPSTREAM_AUDIT_BASELINE.md`](./docs/UPSTREAM_AUDIT_BASELINE.md)：上游 `rattle/`、`antt/`、`x86-model/` `U0-01` 机器盘点基线报告

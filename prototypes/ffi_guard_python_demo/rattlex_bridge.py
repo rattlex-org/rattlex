@@ -5,8 +5,9 @@ P1-02c Prototype: Zero-copy Python ctypes / Buffer Protocol bridge to an unverif
 (`RXZ1`) FFI-guard demo (`runtime/ffi_guard/guarded_rle_demo.c`).
 
 NOTE: This is a C prototype exercising `runtime/ffi_guard/slice_guard.h` and `ASM-004`
-Python `memoryview` buffer pinning—NOT formally verified `zlib`. Real `.rt` bindings for
-`rattle/examples/zlib` await bootstrapping the `rattle` compiler (`Issue #2`).
+Python `memoryview` buffer pinning—NOT formally verified `zlib`. The `rattle` compiler is
+now bootstrapped (`bootstrap-af61b0992`); real `.rt` bindings for `rattle/examples/zlib`
+are scheduled for `v0.2` (`P1-02b`/`P1-02c`).
 
 How far this meets `ASM-004`, by which nobody changes a buffer during a call: the library is called with
 Python's global lock (GIL) held, so no other Python code runs until it returns. That leaves code that lets go
