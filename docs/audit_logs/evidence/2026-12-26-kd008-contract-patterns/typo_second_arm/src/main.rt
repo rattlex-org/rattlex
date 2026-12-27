@@ -1,0 +1,10 @@
+//! KD-008 MRE: misspelled constructor `Non` in a non-first `elim` arm on `Option` binds a fresh variable and matches `Some(None)`.
+#![total]
+fn pick() -> Option<Option<u8>>
+    ensures { elim result [ Some (Some _) ↦ ⊥ | Non ↦ Unit {0} ] }
+{
+    Some(None)
+}
+fn main() -> u8 {
+    match pick() { Some(Some(x)) => x, _ => 0 }
+}

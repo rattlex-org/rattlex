@@ -145,7 +145,8 @@ class Prover:
             shutil.rmtree(cache, ignore_errors=True)
         if done.returncode != 0:
             shutil.rmtree(output, ignore_errors=True) if output.is_dir() else output.unlink(missing_ok=True)
-            raise Refused(f"the `{step}` step of `{crate}` failed:\n{done.stdout.rstrip()}")
+            how = "" if done.returncode == 1 else f" with status {done.returncode}, so the compiler crashed or was killed"
+            raise Refused(f"the `{step}` step of `{crate}` failed{how}:\n{done.stdout.rstrip()}")
         if (seconds := time.monotonic() - start) >= 10:
             print(f"  {crate}: {step} took {seconds:.0f} s", flush=True)
 

@@ -1,0 +1,10 @@
+//! KD-008 MRE: misspelled constructor `Eror` in a non-first `elim` arm on `Result` binds a fresh variable and matches `Ok(Err(7))`.
+#![total]
+fn pick() -> Result<Result<u8, u8>, u8>
+    ensures { elim result [ Ok (Ok _) ↦ ⊥ | Eror ↦ Unit {0} ] }
+{
+    Ok(Err(7))
+}
+fn main() -> u8 {
+    match pick() { Ok(Ok(x)) => x, _ => 0 }
+}

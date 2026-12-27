@@ -1,0 +1,4 @@
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Option, Some
+abbrev pub is_five : Option ℕ → Type 0
+is_five x = elim x [ Some 5u8 ↦ Unit {0} | _ ↦ ⊥ ]

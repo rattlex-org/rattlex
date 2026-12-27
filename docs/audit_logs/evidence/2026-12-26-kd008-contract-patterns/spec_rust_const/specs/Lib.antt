@@ -1,0 +1,4 @@
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Option, Some
+abbrev pub is_limit : Option ℕ → Type 0
+is_limit x = elim x [ Some LIMIT ↦ Unit {0} | _ ↦ ⊥ ]

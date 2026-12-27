@@ -63,8 +63,10 @@ class TestGate4EndToEnd(unittest.TestCase):
                 self.prover.prove_program(program)
 
     def assert_refused(self, reason: str, *changes) -> None:
-        with self.subTest(changes[0][2]), self.assertRaisesRegex(Refused, reason):
-            self.prove_with(*changes)
+        with self.subTest(changes[0][2]):
+            with self.assertRaisesRegex(Refused, reason) as caught:
+                self.prove_with(*changes)
+            self.assertNotRegex(str(caught.exception), "failed with status")  # A crash is no refusal
 
     def test_a_copy_and_a_comment_pass(self) -> None:
         self.prove_with((GUARD, "//! The checks", "//! All the checks"))
@@ -127,20 +129,22 @@ class TestGate4EndToEnd(unittest.TestCase):
                     else []
                 )
                 proofs = [w for rel, path in antt_files(case / "proofs") for w in ("--antt", f"{rel}={path}")]
-                with self.subTest(reproducer=name), self.assertRaisesRegex(Refused, pattern):
-                    self.prover.step(
-                        "theorem",
-                        name,
-                        out / f"{name}.theorem",
-                        *self.prover.logic,
-                        "--threads",
-                        self.prover.threads,
-                        *below,
-                        *clauses,
-                        *proofs,
-                        "--untracked",
-                        case / "src" / "main.rt",
-                    )
+                with self.subTest(reproducer=name):
+                    with self.assertRaisesRegex(Refused, pattern) as caught:
+                        self.prover.step(
+                            "theorem",
+                            name,
+                            out / f"{name}.theorem",
+                            *self.prover.logic,
+                            "--threads",
+                            self.prover.threads,
+                            *below,
+                            *clauses,
+                            *proofs,
+                            "--untracked",
+                            case / "src" / "main.rt",
+                        )
+                    self.assertNotRegex(str(caught.exception), "failed with status")  # A crash is no refusal
 
             iface_below = self.prover.interfaces(["core", LIBRARY_BELOW_PROGRAMS])
             for filename, pattern in (
@@ -148,8 +152,10 @@ class TestGate4EndToEnd(unittest.TestCase):
                 ("deref_dyn.rt", r"only `core`, `alloc`, `os` and `std` can declare this"),
             ):
                 case = EVIDENCE / filename
-                with self.subTest(reproducer=filename), self.assertRaisesRegex(Refused, pattern):
-                    self.prover.step("object", case.stem, out / f"{case.stem}.object", "--baseline", *iface_below, case)
+                with self.subTest(reproducer=filename):
+                    with self.assertRaisesRegex(Refused, pattern) as caught:
+                        self.prover.step("object", case.stem, out / f"{case.stem}.object", "--baseline", *iface_below, case)
+                    self.assertNotRegex(str(caught.exception), "failed with status")  # A crash is no refusal
 
             exe = out / "tuple_default"
             libs = (

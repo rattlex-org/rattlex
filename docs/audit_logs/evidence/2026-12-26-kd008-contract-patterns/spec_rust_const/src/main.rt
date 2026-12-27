@@ -1,0 +1,11 @@
+//! KD-008 MRE: `specs/Lib.antt` uses `Some LIMIT` where `LIMIT` is a Rust constant (not an in-scope AnTT def); `pick()` returns `Some(7)`.
+#![total]
+const LIMIT: u8 = 5;
+fn pick() -> Option<u8>
+    ensures { specs.is_limit result }
+{
+    Some(7)
+}
+fn main() -> u8 {
+    match pick() { Some(x) => x, None => 0 }
+}

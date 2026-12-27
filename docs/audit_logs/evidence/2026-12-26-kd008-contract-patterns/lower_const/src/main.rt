@@ -1,0 +1,12 @@
+//! KD-008 MRE: lowercase constant `limit` binds a fresh variable in a pattern; `pick()` returns `Some(7)`.
+#![total]
+#[allow(non_upper_case_globals)]
+const limit: u8 = 5;
+fn pick() -> Option<u8>
+    ensures { elim result [ Some limit ↦ Unit {0} | _ ↦ ⊥ ] }
+{
+    Some(limit + 2)
+}
+fn main() -> u8 {
+    match pick() { Some(x) => x, None => 0 }
+}
