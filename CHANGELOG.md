@@ -6,6 +6,10 @@ All notable changes to **RattleX** (forked from `anthropics/rattle` at commit `3
 
 ## [Unreleased]
 
+### Gate 3 Bypass Closed (2026-12-27)
+- **A header under test could switch off its own locked test (`SEC-06`)**: Gate 3 checked a header as gcc expands it, and gcc expands that text once more when it compiles the test. A directive that is written with `%:` instead of `#` could hide from the check that way. All of `v0.1.0`'s three tested headers were open to this. The proof of `slice_guard` doesn't rest on Gate 3. [Audit log](./docs/audit_logs/2026-12-27-gate3-second-expansion.md)
+- **A header can't tell any more whether it is being tested**: its expanded text has to be the same with and without the test.
+
 ---
 
 ## [v0.1.0] - 2026-12-27
