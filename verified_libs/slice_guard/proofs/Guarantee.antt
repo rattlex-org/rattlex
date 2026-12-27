@@ -20,7 +20,7 @@ from std.List use List
 from std.Option use none, some
 from std.Path use ◌≡◌
 
--- It always ends, with this status and with no system call before.
+-- It always ends, with this status. Its own code makes no system call, and the calls of the runtime don't count here.
 abbrev exits_with : (arguments : List (List ℕ)) → Claim {0, 0}
 exits_with arguments = record {
   always = NoIo;

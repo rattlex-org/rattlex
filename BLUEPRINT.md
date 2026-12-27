@@ -21,7 +21,7 @@
 flowchart LR
     subgraph P0["Phase 0: 底座与审计基础设施"]
         P0_01["P0-01 合规 Fork 与基线构建"]
-        P0_02["P0-02 三道证明门禁 CI 与假设扫描器"]
+        P0_02["P0-02 四道证明门禁 CI 与假设扫描器"]
         P0_03["P0-03 目标机器抽象层 (RFC-0001)"]
         P0_04["P0-04 上游漏洞追踪与负向回归库 (贯穿全程)"]
     end
@@ -34,9 +34,9 @@ flowchart LR
         U3_01["U3-01 原版遗留 TCB 清零与交叉审计"]
     end
 
-    subgraph P1["Phase 1 -> v0.1"]
+    subgraph P1["Phase 1 -> v0.1 / v0.2"]
         P1_01["P1-01 Arena/Slab >128 GiB 堆"]
-        P1_02["P1-02 Tainted FFI 与 .so 守卫边界"]
+        P1_02["P1-02 Tainted FFI (P1-02a: v0.1) 与 .so 守卫边界 (v0.2)"]
         P1_03["P1-03 NUMA 透明性能提示建模"]
         V01["v0.1 发版门禁: .rt 前端差分 Fuzz + 首批高危上游消债"]
     end
@@ -80,11 +80,9 @@ flowchart LR
 
     U0_01 --> U1_01
     P1_01 --> U1_01
-    U1_01 --> V01
+    U0_01 --> V01
     U1_02 --> V01
-    P1_01 --> V01
     P1_02 --> V01
-    P1_03 --> V01
 
     V01 --> P2_01
     V01 --> P2_02
@@ -93,7 +91,10 @@ flowchart LR
     P2_02 --> P2_03
     U2_01 --> P2_03
     P2_03 --> V02
+    U1_01 --> V02
     U1_02 --> V02
+    P1_02 --> V02
+    P1_03 --> V02
 
     V02 --> P3_01
     V02 --> P3_02
@@ -131,7 +132,7 @@ flowchart LR
 | 任务 ID | 任务名称 | 前置依赖 | 当前状态 | 目标等级 | 文档/规格入口 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `P0-01` | Fork `anthropics/rattle` (`3237c149`)、治理建账、基线冷/增量自举与编译器 307/307 证明测试验收 | 无 | `Done (af61b0992 Cold === Inc 2f959390... + 307/307 Compiler Proofs + 289/289 Errors + 13/13 antt-facade PASS)`（编译器本体判定只到 MIR，且以 141 条 AnTT 接口公理为条件） | 基线 | [NOTICE](./NOTICE) · [RFC-0006](./rfcs/0006-new-compiler-for-gate-4.md) · [审计记录](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md) · [Issue #2](https://github.com/rattlex-org/rattlex/issues/2) |
-| `P0-02` | 上线 Proof-Gated CI 门禁（默认全审 `CODEOWNERS`、`SPEC_LOCK`、双核签名锁+禁未登记定理、隔离 Python + 禁 `.cargo/config*`、全套 Gate 3、检查机器码 `verdict` 的 Gate 4 及其双核复查） | `P0-01` | `Done (Hardened P0, Live CI ~1.5 min)` | 基础设施 | [proof-gate.yml](./.github/workflows/proof-gate.yml) · [PR #1](https://github.com/rattlex-org/rattlex/pull/1) |
+| `P0-02` | 上线 Proof-Gated CI 门禁（默认全审 `CODEOWNERS`、`SPEC_LOCK`、双核签名锁+禁未登记定理、隔离 Python + 禁 `.cargo/config*`、全套 Gate 3、检查机器码 `verdict` 的 Gate 4 及其双核复查） | `P0-01` | `Done`（CI 中 Gate 4 约 10 分钟，双核复查另约 15 分钟） | 基础设施 | [proof-gate.yml](./.github/workflows/proof-gate.yml) · [PR #1](https://github.com/rattlex-org/rattlex/pull/1) |
 | `P0-03` | 落地目标机器抽象接口（Target Machine Interface）架构边界 | `P0-01` | `RFC Draft`（目标 `v0.2`+，非 `v0.1` 阻塞前置） | 架构 | [rfcs/0001-target-machine-interface.md](./rfcs/0001-target-machine-interface.md) |
 | **`P0-04`** | **上游漏洞追踪与前端/AnTT 负向回归库（贯穿 `v0.1`–`v1.0`）** | `P0-02` | `Active (Pinned #11; #1446/#1451/#1452 已修; PR #28 引入 12 项 AnTT 修复; PR #31 + RFC-0006 更换 Gate 4 编译器并闭环 KD-007)` | 基础设施 | [Issue #11](https://github.com/rattlex-org/rattlex/issues/11) · [tests/soundness_regressions/](./tests/soundness_regressions/) |
 

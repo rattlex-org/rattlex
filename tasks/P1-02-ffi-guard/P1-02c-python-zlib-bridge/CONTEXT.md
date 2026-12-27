@@ -5,7 +5,7 @@
 - **前置依赖**：`P1-02a`、`P1-02b`
 - **冻结契约**：[SPEC.spec](./SPEC.spec)（**严禁修改**，受 `SPEC_LOCK.sha256` 保护）
 - **预计耗时**：单个 \$20 AI 套餐 5 小时窗口内（~150 LOC Python 绑定 + 对抗测试）
-- **目标等级**：`Tier 0` $\rightarrow$ `Tier 2`（`v0.1` 对外核心 Demo 之一！）
+- **目标等级**：`Tier 0` $\rightarrow$ `Tier 2`（随 `P1-02b` 排入 `v0.2`）
 
 ---
 

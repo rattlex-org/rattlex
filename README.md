@@ -64,6 +64,10 @@ python3 -I scripts/run_unittest_guarded.py --root-dir verified_libs/safetensors 
 #    The build takes about 5 minutes on 4 cores, and the check about 4 seconds
 cargo build --manifest-path antt/Cargo.toml --bin antt --bin antt-core
 python3 -I scripts/check_proofs.py
+
+# 4. Gate 4 (Linux x86-64, 8 GiB of memory, gcc): prove slice_guard down to machine code, and test it
+#    It downloads the bootstrapped compiler. The first run takes about 20 minutes on 2 cores, and later ones half a minute
+python3 -I scripts/check_verdicts.py --work ~/.cache/rattlex-verdicts
 ```
 
 In CI ([`proof-gate.yml`](./.github/workflows/proof-gate.yml)), Gate 2 checks every theorem through **both** AnTT kernels (`antt-core --kernel both --allow-native-ext nat`: fast `judge` + Aeneas-verified `proved` kernel) AND locks every theorem statement plus its transitively referenced definitions against [`THEOREM_SIGNATURES.lock`](./THEOREM_SIGNATURES.lock) (blocking silent theorem hollowing) in about a minute, with exact-hash cached binaries. When `antt/` is modified, Gate 2 also runs AnTT's Rust deserialization & kernel test suites (`cargo test`).

@@ -64,6 +64,10 @@ python3 -I scripts/run_unittest_guarded.py --root-dir verified_libs/safetensors 
 #    4 核机器上构建约 5 分钟，检查约 4 秒
 cargo build --manifest-path antt/Cargo.toml --bin antt --bin antt-core
 python3 -I scripts/check_proofs.py
+
+# 4. Gate 4（Linux x86-64、8 GiB 内存、gcc）：把 slice_guard 一直证明到机器码，并实际运行测试
+#    会自动下载自举得到的编译器。2 核机器上首次约 20 分钟，之后约半分钟
+python3 -I scripts/check_verdicts.py --work ~/.cache/rattlex-verdicts
 ```
 
 在 CI（[`proof-gate.yml`](./.github/workflows/proof-gate.yml)）中，Gate 2 通过 **`antt-core --kernel both --allow-native-ext nat`**（快核 `judge` + Aeneas 形式化验证慢核 `proved`）交叉复核每条定理，并将全部定理签名及其传递引用的定义与 [`THEOREM_SIGNATURES.lock`](./THEOREM_SIGNATURES.lock) 逐字比对（彻底堵死“掏空定理结论”绕过），借助精确哈希缓存全程约 1 分钟；修改 `antt/` 时还会强制运行 AnTT 自身的 Rust 单测（`cargo test`）。

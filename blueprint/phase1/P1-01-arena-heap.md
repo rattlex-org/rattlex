@@ -1,6 +1,6 @@
 # 蓝图任务包 P1-01：大块连续 Arena / Slab 堆分配器
 
-- **所属阶段**：Phase 1（目标发布 `v0.1`）
+- **所属阶段**：Phase 1（目标发布 `v0.2`）
 - **前置依赖**：`P0-02`（证明门禁 CI）、`P0-03`（[RFC-0001](../../rfcs/0001-target-machine-interface.md)）
 - **目标等级**：`Tier 0`（压测达标） $\rightarrow$ `Tier 2`（机器码级内存安全证明）
 - **目标目录**：`runtime/arena_heap/`（协议：`Apache-2.0 WITH LLVM-exception`）
