@@ -12,8 +12,8 @@ RattleX treats both **conventional security vulnerabilities** and **formal-verif
 
 | Version | Supported |
 | :--- | :---: |
-| `main` / `v0.1.0` | Yes |
-| `v0.1-alpha` | No. Please use `v0.1.0`: the alpha has gate bypasses that are public and fixed since |
+| `main` / `v0.1.1` | Yes |
+| `v0.1.0`, `v0.1-alpha` | No. Please use `v0.1.1`: both have gate bypasses that are public and fixed since. The proof of `slice_guard` in `v0.1.0` still holds |
 | Upstream `anthropics/rattle` (`3237c149`) | Report upstream issues directly to upstream maintainers |
 
 ## Reporting a Vulnerability

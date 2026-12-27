@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/rattlex-org/rattlex/actions/workflows/proof-gate.yml"><img src="https://github.com/rattlex-org/rattlex/actions/workflows/proof-gate.yml/badge.svg" alt="Proof-Gate CI" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-blue.svg" alt="License: Apache-2.0" /></a>
-  <a href="https://github.com/rattlex-org/rattlex/releases/tag/v0.1.0"><img src="https://img.shields.io/badge/Release-v0.1.0-brightgreen.svg" alt="Release: v0.1.0" /></a>
+  <a href="https://github.com/rattlex-org/rattlex/releases/tag/v0.1.1"><img src="https://img.shields.io/badge/Release-v0.1.1-brightgreen.svg" alt="Release: v0.1.1" /></a>
   <a href="https://github.com/rattlex-org/rattlex/issues"><img src="https://img.shields.io/badge/PRs-Humans%20%26%20AI%20Agents-E8792A.svg" alt="PRs Welcome: Humans & AI Agents" /></a>
 </p>
 
