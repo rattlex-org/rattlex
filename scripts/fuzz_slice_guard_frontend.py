@@ -214,6 +214,18 @@ def compare_two_binaries(
     return mismatches
 
 
+EXPECTED_PHASE1B_ACCEPTED = ["contract_fuzz/deep_parens_128_in_ensures"]
+
+
+def phase1b_env_mismatch(p1b_results: List[Dict[str, object]]) -> bool:
+    """Return True if Phase 1B did not accept exactly the expected valid contract mutation.
+
+    Guards against a broken proof environment (e.g. missing proof files) turning every mutation
+    into a status-1 refusal and falsely reporting PASS.
+    """
+    return [r["id"] for r in p1b_results if r["status"] == "ACCEPTED"] != EXPECTED_PHASE1B_ACCEPTED
+
+
 def run_self_tests(rustc_bin: str) -> Dict[str, object]:
     """Verify silent SIGSEGV/exit-139 detection (both direct and via check_verdicts.Prover) + planted divergence."""
     sys.path.insert(0, str(SCRIPT_DIR))
@@ -287,11 +299,20 @@ def run_self_tests(rustc_bin: str) -> Dict[str, object]:
         if not planted:
             raise AssertionError("self-test failed: planted divergence between binaries was NOT detected")
 
+        # Self-test 3: broken proof environment (all Phase 1B cases refused) MUST fail env sanity check
+        all_refused = [{"id": "contract_fuzz/deep_parens_128_in_ensures", "status": "REFUSED", "returncode": 1}]
+        if not phase1b_env_mismatch(all_refused):
+            raise AssertionError("self-test failed: broken proof env (0 accepted in Phase 1B) was NOT flagged")
+        ok_accepted = [{"id": "contract_fuzz/deep_parens_128_in_ensures", "status": "ACCEPTED", "returncode": 0}]
+        if phase1b_env_mismatch(ok_accepted):
+            raise AssertionError("self-test failed: valid Phase 1B acceptance was falsely flagged")
+
     return {
         "silent_sigsegv_detected": crash1,
         "silent_exit_139_detected": crash2,
         "check_verdicts_crash_reported": prover_msg.splitlines()[0],
         "planted_divergence_detected": planted[0],
+        "phase1b_broken_env_detected": True,
         "status": "PASS",
     }
 
@@ -831,9 +852,12 @@ def main(argv: List[str] | None = None) -> int:
     p1b_counts = Counter(r["status"] for r in p1b_results)
     p1b_rcs = Counter(str(r["returncode"]) for r in p1b_results)
     p1b_crashes = [r for r in p1b_results if r["status"] in ("CRASH", "TIMEOUT")]
+    p1b_accepted = [r["id"] for r in p1b_results if r["status"] == "ACCEPTED"]
+    p1b_env_bad = phase1b_env_mismatch(p1b_results)
     print(
         f"[PHASE 1B DONE] {len(contract_fuzz_cases)} contract mutations in {time.monotonic() - t1b:.1f}s: "
-        f"{dict(p1b_counts)} returncodes={dict(p1b_rcs)} (crashes/timeouts={len(p1b_crashes)})",
+        f"{dict(p1b_counts)} returncodes={dict(p1b_rcs)} "
+        f"(crashes/timeouts={len(p1b_crashes)}, env_sanity_ok={not p1b_env_bad})",
         flush=True,
     )
 
@@ -925,7 +949,9 @@ def main(argv: List[str] | None = None) -> int:
             "total": len(contract_fuzz_cases),
             "counts": dict(p1b_counts),
             "theorem_returncodes": dict(p1b_rcs),
-            "accepted_ids": [r["id"] for r in p1b_results if r["status"] == "ACCEPTED"],
+            "expected_accepted_ids": EXPECTED_PHASE1B_ACCEPTED,
+            "accepted_ids": p1b_accepted,
+            "env_sanity_ok": not p1b_env_bad,
             "crashes": p1b_crashes,
         },
         "phase2_semantic_mutations": {
@@ -941,7 +967,7 @@ def main(argv: List[str] | None = None) -> int:
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
-    if not all_crashes and not p1a_unexpected_accepts and not p2_failures and p3_ok:
+    if not all_crashes and not p1a_unexpected_accepts and not p1b_env_bad and not p2_failures and p3_ok:
         print(
             f"[PASS] v0.1 .rt crash, soundness-mutation & clean execution gate passed: "
             f"self-tests OK, {len(fuzz_cases)}+{len(contract_fuzz_cases)} crash-free frontend/contract mutations, "
