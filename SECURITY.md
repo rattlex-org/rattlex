@@ -4,7 +4,7 @@
 
 RattleX treats both **conventional security vulnerabilities** and **formal-verification soundness defects** as high-priority security issues, including:
 
-1. **Proof-Kernel or Spec-Gate Soundness Bugs** — Any way to produce a passing Gate 1 / Gate 2 check (`antt`, `antt-core --kernel both`, or `scripts/check_assumptions.py`) while sneaking in an unapproved axiom, `?hole`, unchecked `SPEC_LOCK.sha256` bypass, or unsound proof term.
+1. **Proof-Kernel or Spec-Gate Soundness Bugs** — Any way to make one of the gates pass (`scripts/check_assumptions.py`, `antt`, `antt-core --kernel both`, `scripts/check_verdicts.py` or `scripts/recheck_verdicts.py`) while sneaking in an unapproved axiom, `?hole`, unchecked `SPEC_LOCK.sha256` bypass, or unsound proof term.
 2. **Memory & FFI Boundary Violations** — Out-of-bounds access, integer wraparound, `Tainted<T>` bypass, or write-seal (`F_SEAL_WRITE`) circumvention in `runtime/` or `verified_libs/`.
 3. **Syscall / Sandbox / Upstream Compiler Vulnerabilities** — Unmodeled side effects in whitelisted syscalls (`TRUST_LEDGER.md` `ASM-*` assumptions) or memory corruption in compiler/runtime code.
 
@@ -12,7 +12,8 @@ RattleX treats both **conventional security vulnerabilities** and **formal-verif
 
 | Version | Supported |
 | :--- | :---: |
-| `main` / `v0.1-alpha` | Yes |
+| `main` / `v0.1.0` | Yes |
+| `v0.1-alpha` | No. Please use `v0.1.0`: the alpha has gate bypasses that are public and fixed since |
 | Upstream `anthropics/rattle` (`3237c149`) | Report upstream issues directly to upstream maintainers |
 
 ## Reporting a Vulnerability

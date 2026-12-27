@@ -1,8 +1,9 @@
 -- Copyright 2026 The RattleX Contributors
 -- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
--- What `verified_libs/slice_guard` claims: for every list of arguments it ends, without a panic and with no
--- system call before, and its exit status is the one that `specs/Lib.antt` gives for them.
+-- What `verified_libs/slice_guard` claims: for every list of arguments it ends without a panic, and its exit
+-- status is the one that `specs/Lib.antt` gives for them. Its own code makes no system call. The runtime makes some,
+-- to start the process and to end it, and those don't count here.
 
 from Prim.Native.Nat use ℕ
 use Rattle.slice_guard.specs as specs

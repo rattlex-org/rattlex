@@ -17,7 +17,8 @@ These are the codes of [`slice_guard.h`](../../runtime/ffi_guard/slice_guard.h) 
 
 ## What is proved
 
-- **For every list of arguments, the executable ends without a panic, makes no system call before its exit, and exits with `status` of those arguments.** `status` is in [`specs/Lib.antt`](./specs/Lib.antt). It uses the checks of [`SliceGuard.antt`](../rattlex_core/src/SliceGuard.antt) as they are, so there is one definition of a good slice and not two.
+- **For every list of arguments, the executable ends without a panic, and exits with `status` of those arguments.** `status` is in [`specs/Lib.antt`](./specs/Lib.antt). It uses the checks of [`SliceGuard.antt`](../rattlex_core/src/SliceGuard.antt) as they are, so there is one definition of a good slice and not two.
+- **The program's own code makes no system call.** Rattle's runtime makes a few, to start the process and to end it, and [no claim about calls covers those](../../rattle/docs/THREAT_MODEL_DETAILS.md#what-a-proved-build-guarantees). `strace` shows `sysinfo`, `getrlimit`, `rt_sigprocmask`, `rt_sigaction` and `exit_group`.
 - **Status 0 is only for two safe slices**, whatever the arguments: `zero_is_safe` in [`proofs/Guarantee.antt`](./proofs/Guarantee.antt). That is all that `P1-02a`'s spec asks of an accepted pair, with powers of two for the alignments.
 
 To see what is claimed, read those two files. `SPEC_LOCK.sha256` locks them. The code and the other proofs are free to change.
@@ -26,7 +27,7 @@ To see what is claimed, read those two files. `SPEC_LOCK.sha256` locks them. The
 
 - **No C or Python code is proved.** The test here gives the proved program and `slice_guard.h` the same 6,000 cases, most of them at the edges, and they agree. That is a test, and not a proof.
 - **Nothing here says that a slice's memory exists,** or that nobody changes it during a call. That is [`ASM-004`](../../TRUST_LEDGER.md).
-- **As any Rattle program, it may stop for lack of stack.**
+- **As any Rattle program, it may stop for lack of stack or memory.**
 
 ## What has to be trusted
 
