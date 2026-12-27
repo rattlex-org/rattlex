@@ -10,6 +10,12 @@ All notable changes to **RattleX** (forked from `anthropics/rattle` at commit `3
 - **A header under test could switch off its own locked test (`SEC-06`)**: Gate 3 checked a header as gcc expands it, and gcc expands that text once more when it compiles the test. A directive that is written with `%:` instead of `#` could hide from the check that way. All of `v0.1.0`'s three tested headers were open to this. The proof of `slice_guard` doesn't rest on Gate 3. [Audit log](./docs/audit_logs/2026-12-27-gate3-second-expansion.md)
 - **A header can't tell any more whether it is being tested**: its expanded text has to be the same with and without the test.
 
+### Gate 4 Says What the Standard Library Leaves Unproved (2026-12-27)
+- **Library code can't leave its proof unnoticed any more (`SEC-07`)**: Gate 4 said that the standard library is proved, but it accepted any module that a `BUILD.bazel` lists as `unproved`, and any contract that an `extern` block only declares. It also skipped the step that checks how the library's statics start. Now the 12 modules of today are listed, any other is refused, their code is locked, and Gate 4 runs that step. No program could get a verdict that rests on such code at run time, and `slice_guard` has the same verdict as before. [Audit log](./docs/audit_logs/2026-12-27-what-the-library-leaves-unproved.md)
+- **Known defects are run in CI**: ten reproducers of `KD-008`, four of them new, and that of `E269`. The new ones show that the compiler doesn't check the patterns of a `let` in a contract.
+- **Programs' own tests run after all proofs**, and `slice_guard`'s test checks the C header as Gate 3 does before it compiles it.
+- **A program can't have the name of a library crate**, which broke the folder of `--work`.
+
 ---
 
 ## [v0.1.0] - 2026-12-27

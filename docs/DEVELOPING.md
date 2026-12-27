@@ -29,9 +29,9 @@ python3 scripts/check_assumptions.py \
   --strict-tier2
 
 # Run the unit tests of the gate scripts
-python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 66 \
+python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 74 \
   test_check_assumptions.py test_check_notation.py test_check_proofs.py test_check_theorem_signatures.py \
-  test_recheck_verdicts.py test_run_unittest_guarded.py
+  test_check_verdicts.py test_recheck_verdicts.py test_run_unittest_guarded.py
 ```
 - **If it flags a word in a comment**: a comment that also holds a quotation mark, or the start or end of a block comment, counts as code. Reword it.
 - **If you change a locked file**, such as anything in `scripts/`, `skills/` or `.github/`, or `GOVERNANCE.md`, that is a Track-1 change. Update the lock with `python3 scripts/check_assumptions.py --update-spec-lock SPEC_LOCK.sha256 --root .`
@@ -49,7 +49,7 @@ python3 -I scripts/check_proofs.py
 
 After a change to the check itself, also run its tests against the real `antt` (about 90 s):
 ```bash
-python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 14 gate2_end_to_end.py
+python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 15 gate2_end_to_end.py
 ```
 
 > **Exact-hash CI note**: `.github/workflows/proof-gate.yml` runs `antt-core --kernel both` against `THEOREM_SIGNATURES.lock` (itself SHA-256 locked in `SPEC_LOCK.sha256`), rejecting any custom axiom, `?hole`, weakened theorem statement, or mutated referenced definition. When `antt/` files change, Gate 2 also runs AnTT's Rust unit test suite (`cargo test`).
@@ -77,20 +77,22 @@ To see whether the tests notice mistakes, make one: turn a `<` into `<=`, or lea
 
 After a change to `run_c_suites.py` itself, also run its tests:
 ```bash
-python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 13 gate3_end_to_end.py
+python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 14 gate3_end_to_end.py
 ```
 
 ### Gate 4 — Rattle Programs Proved Down to Machine Code
-Only a change to `rattle/`, `verified_libs/`, `runtime/ffi_guard/`, `docs/audit_logs/evidence/2026-12-25-compiler-readings/` or the gates themselves needs this one:
+Only a change to `rattle/`, `verified_libs/`, `runtime/ffi_guard/`, the evidence for `KD-007` or `KD-008` in `docs/audit_logs/evidence/`, or the gates themselves needs this one:
 ```bash
 python3 -I scripts/check_verdicts.py --work ~/.cache/rattlex-verdicts
 ```
-It downloads the compiler that RattleX bootstrapped, checks its hash, and has it prove the standard library, which takes about 20 minutes on 2 cores. That is kept in the folder that you name, so later runs take less than half a minute. Then it proves each program, and runs the program's own test. [RFC-0005](../rfcs/0005-machine-code-gate.md) and [RFC-0006](../rfcs/0006-new-compiler-for-gate-4.md) say what such a proof covers.
+It downloads the compiler that RattleX bootstrapped, checks its hash, and has it prove the standard library, which takes about 20 minutes on 2 cores. That is kept in the folder that you name, so later runs take less than half a minute. Then it proves each program, and after all of them runs each program's own test. [RFC-0005](../rfcs/0005-machine-code-gate.md) and [RFC-0006](../rfcs/0006-new-compiler-for-gate-4.md) say what such a proof covers.
 
-After a change to `check_verdicts.py` itself, also run its tests (which include the five `KD-007` reproducers and all 289 tests in `rattle/tests/errors/`):
+The library's theorems leave out 12 modules, all named `unproved`. A program that needs one at run time gets no verdict. But the proofs of other library code may rest on their contracts, or on that of a function in an `extern` block, and nothing proves those. So the script lists both and refuses any others, and `SPEC_LOCK.sha256` locks their files. An unproved module has to stay in its locked file. If you add one, say in the pull request why it can't be proved.
+
+After a change to `check_verdicts.py` itself, also run its tests (which include all 289 tests in `rattle/tests/errors/`, the five reproducers of `KD-007`, and ten of `KD-008`, which the compiler still accepts):
 ```bash
 RATTLEX_VERDICTS=~/.cache/rattlex-verdicts python3 -I scripts/run_unittest_guarded.py \
-  --root-dir scripts --min-tests 8 gate4_end_to_end.py
+  --root-dir scripts --min-tests 11 gate4_end_to_end.py
 ```
 
 > **Rule for future compiler fixes**: Because `gate4_end_to_end.py` runs all `rattle/tests/errors/` against the currently released Gate 4 compiler, a future PR that fixes `rattle/compiler/` and adds new tests under `rattle/tests/errors/` will fail Gate 4 until the compiler is replaced. Pair the source fix and the RFC compiler switch in the same PR (bootstrap and publish `bootstrap-<short>` from the fix commit on the PR branch, then push the RFC + `scripts/check_verdicts.py` update commit onto the same PR and merge with a merge commit), or keep the new reproducer in `docs/audit_logs/evidence/` until the compiler-switch PR moves it into `rattle/tests/errors/`.
@@ -217,10 +219,10 @@ Gate 1 refuses a committed `.antt`, `.rt`, `.lean` or `.rattle` file in any othe
 | `verified_libs/rattlex_core/src/` | Gate 2 |
 | `tasks/<node>/<task>/goal/src/Proof.antt` | Gate 2 |
 | `src/`, `specs/` and `proofs/` of a program: a folder of `verified_libs/` with a `src/main.rt` | Gate 4 |
-| `docs/audit_logs/evidence/` | Attachments of audit records (not RattleX proofs); `2026-12-25-compiler-readings/` is run by Gate 4 (`gate4_end_to_end.py`) and triggers Gate 4 in CI |
+| `docs/audit_logs/evidence/` | Attachments of audit records (not RattleX proofs); `2026-12-25-compiler-readings/` and `2026-12-26-kd008-contract-patterns/` are run by Gate 4 (`gate4_end_to_end.py`) and trigger Gate 4 in CI |
 | `antt/`, `rattle/`, `x86-model/` | Upstream's own tests: CI runs `antt/` Rust tests in Gate 2 and all 289 `rattle/tests/errors/` in Gate 4 |
 
-A program's `specs/`, its `proofs/Guarantee.antt` and its `test_program.py` are locked, since they say what it claims. To start a new program, copy [`slice_guard`](../verified_libs/slice_guard/). Its `main` has to claim something about every input: a verdict covers only that claim, so a `main` that tries a few examples proves nothing about the code that it calls.
+A program's `specs/`, its `proofs/Guarantee.antt` and its `test_program.py` are locked, since they say what it claims. To start a new program, copy [`slice_guard`](../verified_libs/slice_guard/), and don't name it after a crate of the standard library. Its `main` has to claim something about every input: a verdict covers only that claim, so a `main` that tries a few examples proves nothing about the code that it calls.
 
 The recheck needs that claim once more, in [`rattle/bootstrap/recheck/claims/`](../rattle/bootstrap/recheck/claims/), since the compiler could misread the one in `proofs/`. It is locked too. For a program `name`, write `name.antt` with the claim, `name.crates` with the crates that it uses, and `name.same`, which leads from the proof to the claim. If its specs name a type or a constant of the program, that goes in `types/name-types.antt`. Those of `slice_guard` are a good start.
 

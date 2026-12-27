@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -31,7 +32,7 @@ from pathlib import Path
 from typing import List
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # `python3 -I` leaves it out
-from check_verdicts import MOST_THREADS, ROOT, Refused, find_programs, sha256_of  # noqa: E402
+from check_verdicts import MOST_THREADS, ROOT, Refused, find_programs, sha256_of, test_program  # noqa: E402
 
 RECHECK = Path("rattle") / "bootstrap" / "recheck"
 BINARIES = Path("antt") / "target" / "debug"
@@ -60,7 +61,7 @@ def recheck(root: Path, program: str, caches: List[Path], work: Path) -> Path:
     for binary in (antt, antt_core):
         if not os.access(binary, os.X_OK):
             raise Refused(f"{binary} is missing: run cargo build --manifest-path antt/Cargo.toml --bin antt --bin antt-core")
-    executable = work / program
+    executable, scratch = work / program, work / f"{program}.work"
     done = subprocess.run(
         ["bash", str(root / RECHECK / "recheck.sh"), program, str(executable), *map(str, caches)],
         env={
@@ -69,10 +70,11 @@ def recheck(root: Path, program: str, caches: List[Path], work: Path) -> Path:
             "ANTT_CORE": str(antt_core),
             "KERNEL": "both",
             "JOBS": str(min(MOST_THREADS, os.cpu_count() or 1)),
-            "WORK": str(work / f"{program}.work"),
+            "WORK": str(scratch),
         },
         cwd=work,
     )
+    shutil.rmtree(scratch, ignore_errors=True)
     if done.returncode != 0 or not executable.is_file():
         raise Refused(f"the recheck of {program} failed")
     return executable
@@ -86,12 +88,15 @@ def main(argv: List[str] | None = None, root: Path = ROOT) -> int:
         programs = find_programs(root)
         if not programs:
             raise Refused("there is no program, so nothing was checked")
-        for program in programs:
-            caches = caches_of(program.name, args.caches.resolve())
-            with tempfile.TemporaryDirectory() as directory:
-                executable = recheck(root, program.name, caches, Path(directory))
-                print(f"[PASS] Both kernels accept {program.name}: SHA-256 {sha256_of(executable)}", flush=True)
-                subprocess.run([sys.executable, "-I", str(program / "test_program.py"), str(executable)], check=True)
+        with tempfile.TemporaryDirectory() as directory:
+            executables = []
+            for program in programs:
+                caches = caches_of(program.name, args.caches.resolve())
+                executables.append(recheck(root, program.name, caches, Path(directory)))
+                print(f"[PASS] Both kernels accept {program.name}: SHA-256 {sha256_of(executables[-1])}", flush=True)
+            # Last, since a test may also run code that no proof covers
+            for program, executable in zip(programs, executables):
+                test_program(program, executable)
     except (Refused, OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f"[FAIL] {error}", file=sys.stderr)
         return 1

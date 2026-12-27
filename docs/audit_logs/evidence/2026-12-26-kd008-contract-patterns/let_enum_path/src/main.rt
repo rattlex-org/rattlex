@@ -1,0 +1,15 @@
+//! KD-008 MRE: `let (Color::Red, _) = result in ...` in an `ensures` clause binds `Color::Red` as a fresh variable instead of matching `Color::Red`; `pick()` returns `(Color::Blue, 9)`.
+#![total]
+#[derive(Clone, Copy)]
+enum Color {
+    Red,
+    Blue,
+}
+fn pick() -> (Color, u8)
+    ensures { let (Color::Red, _) = result in Color::Red ≡ result.0 }
+{
+    (Color::Blue, 9)
+}
+fn main() -> u8 {
+    pick().1
+}

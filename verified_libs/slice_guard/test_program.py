@@ -7,6 +7,7 @@ Runs the proved `slice_guard`, and holds the C guard to its answers. Gate 4 star
 The proof covers every list of arguments, so the first test only shows that the executable starts and
 that its statuses mean what its README says. The second test is about `runtime/ffi_guard/slice_guard.h`,
 which has no proof: it gets the same cases, most of them at the edges, and has to give the same answers.
+That header is checked first as Gate 3 checks it, so it can only compute, and can't tell what this test does.
 """
 
 from __future__ import annotations
@@ -20,6 +21,10 @@ from pathlib import Path
 from typing import List, Tuple
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))  # `python3 -I` leaves it out
+from run_c_suites import SYSTEM_HEADERS, check_header  # noqa: E402
+
+HEADER = ROOT / "runtime" / "ffi_guard" / "slice_guard.h"
 LIMIT = 1 << 64
 CASES = 6000
 FEWEST_OF_EACH = 100  # Cases with each of the statuses 0 to 6
@@ -98,10 +103,11 @@ def random_cases() -> List[List[int]]:
 
 def answers_of_c(cases: List[List[int]]) -> List[int]:
     with tempfile.TemporaryDirectory() as directory:
-        source, program = Path(directory) / "compare.c", Path(directory) / "compare"
+        source, header, program = (Path(directory) / name for name in ("compare.c", HEADER.name, "compare"))
         source.write_text(HARNESS, encoding="utf-8")
-        flags = ["-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "runtime" / "ffi_guard")]
-        subprocess.run(["gcc", *flags, str(source), "-o", str(program)], check=True)
+        checked = check_header(source, header, HEADER.read_text(encoding="utf-8"), [])
+        header.write_text(f"{SYSTEM_HEADERS}{checked}\n", encoding="utf-8")
+        subprocess.run(["gcc", "-O2", "-Wall", "-Wextra", "-Werror", str(source), "-o", str(program)], check=True)
         given = "".join(" ".join(map(str, case)) + "\n" for case in cases)
         shown = subprocess.run([str(program)], input=given, stdout=subprocess.PIPE, encoding="ascii", check=True)
     return [int(line) for line in shown.stdout.splitlines()]

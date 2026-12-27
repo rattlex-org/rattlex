@@ -1,0 +1,10 @@
+//! KD-008 MRE: `let (u8::MAX, _) = result in ...` in an `ensures` clause binds `u8::MAX` as a fresh variable instead of matching `u8::MAX`; `pick()` returns `(8, 9)`.
+#![total]
+fn pick() -> (u8, u8)
+    ensures { let (u8::MAX, _) = result in u8::MAX ≡ result.0 }
+{
+    (8, 9)
+}
+fn main() -> u8 {
+    pick().0
+}

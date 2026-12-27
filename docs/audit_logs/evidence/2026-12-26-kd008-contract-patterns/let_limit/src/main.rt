@@ -1,0 +1,11 @@
+//! KD-008 MRE: `let (LIMIT, _) = result in ...` in an `ensures` clause binds `LIMIT` as a fresh variable instead of comparing against `const LIMIT: u8 = 5`; `pick()` returns `(8, 9)`.
+#![total]
+const LIMIT: u8 = 5;
+fn pick() -> (u8, u8)
+    ensures { let (LIMIT, _) = result in LIMIT ≡ result.0 }
+{
+    (8, 9)
+}
+fn main() -> u8 {
+    pick().0
+}
