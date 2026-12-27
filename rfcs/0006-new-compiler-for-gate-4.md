@@ -38,7 +38,7 @@ Gate 4 此前使用自举得到的编译器 `b60672d0…`（发布页 `bootstrap
 - **全部 289 项 `rattle/tests/errors/` 负向编译测试接入 `scripts/gate4_end_to_end.py`**（`test_rattle_error_suite`）：每次 Gate 4 运行时校验编译器拒绝所有应拒程序且报错输出与 `.stderr` 逐字节一致（此前无任何 CI 门禁运行它们）。
   - **后续编译器修复 PR 的协作规则**：由于 Gate 4 用**当前已发布的编译器**跑 `rattle/tests/errors/`，今后改动 `rattle/compiler/` 并新增 `.stderr` 测试的 PR，如果先合入源码再换编译器，会在换编译器之前被 Gate 4 卡住。因此今后须将**编译器源码修复与 RFC 更换编译器放在同一个 PR 中**（先在该 PR 的修复提交上完成云端冷/增量自举并发布 `bootstrap-<short>`，再把更新 `scripts/check_verdicts.py` 与 RFC 的提交推到同一 PR，待全绿后用合并提交合入）；或者在更换编译器前先把新复现样例暂存在 `docs/audit_logs/evidence/` 中。
 - `.github/workflows/proof-gate.yml` 中 `gate4_end_to_end.py` 的 `--min-tests` 从 `6` 提升至 `8`。
-- [`tests/soundness_regressions/fixed/KD-007-contracts-that-say-less-than-they-read.md`](../tests/soundness_regressions/fixed/KD-007-contracts-that-say-less-than-they-read.md) 迁入 `fixed/`，`TRUST_LEDGER.md` 中 `KD-007` 转入已闭环（Channel B）；同时将新编译器仍未覆盖的契约误读边界（单字母大写如 `Some N`、小写常量如 `Some limit`、非首分支拼错的无参构造子如 `Non` 以及 `specs/` 目录中引用 Rust 常量或带后缀字面量的写法）在 `TRUST_LEDGER.md` 与 [`known_fail/KD-008`](../tests/soundness_regressions/known_fail/KD-008-unchecked-contract-patterns.md) 中公开登记为活跃缺陷 **`KD-008`**，持续提醒审阅者。
+- [`tests/soundness_regressions/fixed/KD-007-contracts-that-say-less-than-they-read.md`](../tests/soundness_regressions/fixed/KD-007-contracts-that-say-less-than-they-read.md) 迁入 `fixed/`，`TRUST_LEDGER.md` 中 `KD-007` 转入已闭环（Channel B）；同时将新编译器仍未覆盖的契约误读边界（单字母大写如 `Some N`、小写常量如 `Some limit`、标准库 `Option`/`Result` 及无单元变体枚举在非首分支中拼错的构造子如 `Non`/`Nothing`/`Eror`，以及 `specs/` 目录中引用 Rust 常量或带后缀字面量的写法）在 `TRUST_LEDGER.md` 与 [`known_fail/KD-008`](../tests/soundness_regressions/known_fail/KD-008-unchecked-contract-patterns.md) 中公开登记为活跃缺陷 **`KD-008`**，持续提醒审阅者。
 
 ## 3. 形式化契约变更
 
