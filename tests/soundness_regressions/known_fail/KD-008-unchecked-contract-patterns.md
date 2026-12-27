@@ -18,10 +18,13 @@
 
 ### Why misspelled constructors depend on type (not arm order alone)
 
-Verified live against `2f959390…` and confirmed in [`antt/crates/antt-elab/src/directory.rs`](../../../antt/crates/antt-elab/src/directory.rs) and [`rattle/logic/generated/src/Prelude.antt`](../../../rattle/logic/generated/src/Prelude.antt):
+Verified live against `2f959390…` and confirmed in [`antt/crates/antt-elab/src/directory.rs`](../../../antt/crates/antt-elab/src/directory.rs), [`antt/crates/antt-elab/src/nearest.rs`](../../../antt/crates/antt-elab/src/nearest.rs), and [`rattle/logic/generated/src/Prelude.antt`](../../../rattle/logic/generated/src/Prelude.antt):
 
-- **First `elim` arm (any type)**: AnTT always requires a constructor applied to patterns in the first arm, so bare typos (`Gren`, `Non`, `Eror`) in the 1st arm are refused.
-- **User-defined enums with capitalized variants and at least one unit variant** (e.g., `enum Color { Red, Green, Blue }`): unused ≥2-character capitalized misspelled names (such as `Gren` or `Grass`) are **refused in ANY arm, including the 2nd arm**, because AnTT emits `VariableLikeAConstructor` (`all_capitals` + `bare_constructor_near`), which `antt-facade` promotes to a hard error.
-- **Standard-library `Option` and `Result`, and field-only user enums** (e.g., `enum Wrap { A(u8), B(u8) }`): in non-first arms, misspelled names like `Non`, `Nothing` (`Option`, declared lowercase `none`/`some`), `Eror` (`Result`, no unit variant), and `Baa` (`Wrap`, no unit variant) do **not** trigger `VariableLikeAConstructor` and silently bind a fresh catch-all variable.
+| Type | First `elim` arm | Later `elim` arm |
+| :--- | :--- | :--- |
+| Standard-library `Option` (`none`/`some` in `Prelude.antt`) | Refused (`Non`) | **Some pass** (`Non`, `Nothing`) because `none` is declared lowercase (breaking both the 2–3-char capitalized edit check and `all_capitals`); `Nonee` (5 chars, 1 case-folded edit from `none`) is refused |
+| Standard-library `Result` (`Ok`/`Err`, both take a field) | Refused (`Eror`) | **Pass** (`Eror`) because `Result` has no bare/unit constructor (`is_bare() == false`), so neither `bare_constructor_near` nor `all_capitals` triggers |
+| User enum with capitalized variants and ≥ 1 unit variant (e.g. `enum Color { Red, Green, Blue }`) | Refused (`Gren`) | **Refused** for any unused ≥ 2-char capitalized name (`Gren`, `Grass`), and for lowercase names near a variant (`gren`); unrelated lowercase names (`grass`) bind a variable |
+| Field-only user enum with no unit variant (e.g. `enum Wrap { A(u8), B(u8) }`) | Refused (`Baa`) | **Pass** (`Baa`), for the same reason as `Result` (`is_bare() == false`) |
 
 `verified_libs/slice_guard/` does not use any of these patterns. Reviewers of `.rt` contracts and `specs/` must continue checking for them until `v0.2` introduces `--weak-contracts` and further front-end checks.

@@ -1,36 +1,36 @@
 #!/usr/bin/env python3
 """
-Targeted Rattle `.rt` Frontend Differential & Mutation Fuzz Harness for `verified_libs/slice_guard/`.
+Targeted Rattle `.rt` Frontend Crash, Soundness-Mutation & Clean-Program Execution Harness for `verified_libs/slice_guard/`.
 
-Manual per-release gate (NOT run on every PR in CI; CI enforces `scripts/gate4_end_to_end.py`
+Manual per-release gate (NOT run on every PR in CI; CI runs `scripts/gate4_end_to_end.py`
 with the five `KD-007` reproducers and all 289 `rattle/tests/errors/`).
+For deep `rattle`-vs-`rustc` frontend misreading comparison across mutated and random programs,
+run its companion script `scripts/compare_front_end.py`.
 
-Implements the `v0.1` pre-release hardening gate from `BLUEPRINT.md` Section 3 (Issue #13 / U1-02):
+Implements the crash/soundness half of `BLUEPRINT.md` Section 3 (Issue #13 / U1-02):
   Self-Tests (run automatically before the main phases, or standalone via `--self-test`):
-    - Fake segfaulting compiler (`SIGSEGV` / exit `139` with empty output): verifies theorem and
-      object helpers report `CRASH` using the real subprocess exit code (never misclassified as `REFUSED`).
-    - Planted frontend divergence (`rattle` vs. `rustc` disagreeing on output/exit): verifies the
-      differential comparator immediately detects and reports the mismatch.
-  Phase 1A — Code Frontend Crash/ICE Fuzzing (160 deterministic mutations):
+    - Fake segfaulting compilers (`SIGSEGV` / `exit 139` with empty output) exercised through BOTH
+      `run_theorem_for_program_dir` (direct exit-code path used by Phases 1B & 2) AND
+      `check_verdicts.Prover.step` (path used by Gate 4 CI): verifies crashes are never mistaken
+      for clean refusals.
+    - Planted binary output divergence tested via `compare_two_binaries`.
+  Phase 1A — Code Frontend Crash/ICE Resilience (160 deterministic mutations):
     - Lexer/UTF-8/truncation (30), parser/macro (30), typeck/borrowck/MIR (40), seeded random (60)
-      via `rattle interface` + `rattle object --baseline` with real exit-code checks.
+      via `rattle interface` + `rattle object --baseline` with real exit-code checks, plus explicit
+      `must_refuse` enforcement on `builtin_tail_macro`, `extern_deref_move_dyn`, and `tuple_13_default`.
+      (Does not check the semantics of accepted mutations — `compare_front_end.py` checks that vs `rustc`.)
   Phase 1B — Contract & Ghost Elaborator Crash/ICE Fuzzing (20 deterministic mutations):
     - `ensures`, `requires`, and `ghost` mutations run directly via `rattle theorem` with real
       subprocess exit codes preserved (no hardcoded exit code `1`).
   Phase 2 — Compilable Semantic, UB/Termination & `KD-007` Soundness Mutation Matrix (26 mutations):
     - Mechanically asserts EVERY mutation FIRST compiles with `rattle object --baseline` (exit 0),
-      then asserts clean refusal by `rattle theorem` (real exit code `1`, zero crashes, exact
+      then asserts clean refusal by direct `rattle theorem` (real exit code `1`, zero crashes, exact
       `would match anything in a pattern` diagnostic on all 4 `KD-007` attacks).
-  Phase 3 — Real Rattle-vs-`rustc` Frontend Differential Fuzzing (independent Rust compiler oracle):
-    - 3A: 200 compilable mutations of `slice_guard` compiled by BOTH `rattle` and `rustc`, run on
-      30 randomized/boundary inputs each (= 6,000 differential executions).
-    - 3B: 500 seeded random pure-Rust/Rattle multi-function programs compiled by BOTH `rattle` and
-      `rustc`, each evaluating 30 deterministic test vectors (= 15,000 differential evaluations).
-    - 3C: Clean `slice_guard` 4-way differential on 2,000 fresh-seed valid 8-u64 slice pairs
-      (proved verdict vs. `rattle build` baseline vs. `rustc` vs. C `slice_guard.h`, all statuses
-      `0..6` >= 30 cases each) plus 3-way differential on 100 malformed/non-UTF-8 raw-byte CLI
-      cases (proved verdict vs. `rattle build` baseline vs. `rustc`; explicitly NOT compared with
-      C `slice_guard.h`, which takes parsed `u64` structs).
+  Phase 3 — Clean `slice_guard` 4-Way & 3-Way Execution Check:
+    - 2,000 fresh-seed valid 8-u64 slice pairs compared 4-way (proved verdict vs. `rattle build`
+      baseline vs. independent `rustc` vs. C `slice_guard.h`, all statuses `0..6` >= 30 cases each),
+      plus 100 malformed/non-UTF-8 raw-byte CLI cases compared 3-way (proved verdict vs. `rattle build`
+      baseline vs. `rustc`; explicitly NOT compared with C `slice_guard.h`, which takes parsed `u64` structs).
 
 Usage:
   python3 -I scripts/fuzz_slice_guard_frontend.py --self-test
@@ -114,9 +114,8 @@ def is_crash(returncode: int, output: str) -> str | None:
 
 
 def strip_rattle_contracts(source: str) -> str:
-    """Strip `#![total]` and `ensures { ... }` / `requires { ... }` clauses for independent `rustc` builds."""
+    """Strip `#![total]` and single-line `ensures`/`requires` clauses for independent `rustc` builds."""
     out = re.sub(r"^\s*#!\[(?:total|never_panics)\]\s*\n", "", source, flags=re.MULTILINE)
-    # Remove single-line `ensures { ... }` and `requires { ... }` clauses used in slice_guard
     out = re.sub(r"^\s*(?:ensures|requires)\s*\{[^\n]*\}\s*\n", "", out, flags=re.MULTILINE)
     return out
 
@@ -132,7 +131,6 @@ def adapt_slice_guard_main_for_rustc(main_src: str) -> str:
         "number(arguments.next_bytes()?)",
         "number(&arguments.next_bytes()?)",
     )
-    # Standard Rust `fn main()` must return `ExitCode` (or call `std::process::exit`), not bare `u8`.
     stripped = stripped.replace("fn main() -> u8\n", "fn __rattle_main() -> u8\n")
     stripped += "\nfn main() -> std::process::ExitCode { std::process::ExitCode::from(__rattle_main()) }\n"
     return stripped
@@ -148,10 +146,7 @@ def run_rattle_step_checked(
     env: Dict[str, str],
     timeout_s: int = 60,
 ) -> Tuple[int | None, str, str | None]:
-    """Run a Rattle compiler step directly and preserve its REAL return code (never hardcoding 1).
-
-    Returns (returncode_or_None_on_timeout, combined_output, crash_reason_or_None).
-    """
+    """Run a Rattle compiler step directly and preserve its REAL return code (never hardcoding 1)."""
     cache = output_path.with_name(output_path.name + ".cache")
     shutil.rmtree(cache, ignore_errors=True)
     cmd = [str(compiler), step, "--crate-name", crate, "--output", str(output_path), *map(str, options)]
@@ -220,15 +215,21 @@ def compare_two_binaries(
 
 
 def run_self_tests(rustc_bin: str) -> Dict[str, object]:
-    """Verify that the harness genuinely catches (1) silent segfaulting compilers and (2) planted divergences."""
+    """Verify silent SIGSEGV/exit-139 detection (both direct and via check_verdicts.Prover) + planted divergence."""
+    sys.path.insert(0, str(SCRIPT_DIR))
+    import check_verdicts as cv  # noqa: E402
+
     env = {"PATH": os.environ["PATH"], "LC_ALL": "C"}
     with tempfile.TemporaryDirectory() as directory:
         tmp = Path(directory)
 
-        # Self-test 1A: fake compiler killed by SIGSEGV with zero output (tested via run_theorem_for_program_dir)
         fake_sigsegv = tmp / "fake_sigsegv.sh"
         fake_sigsegv.write_text("#!/bin/sh\nkill -SEGV $$\n", encoding="utf-8")
         fake_sigsegv.chmod(fake_sigsegv.stat().st_mode | stat.S_IEXEC)
+
+        fake_139 = tmp / "fake_139.sh"
+        fake_139.write_text("#!/bin/sh\nexit 139\n", encoding="utf-8")
+        fake_139.chmod(fake_139.stat().st_mode | stat.S_IEXEC)
 
         class _MockProver:
             def __init__(self, comp: Path) -> None:
@@ -246,21 +247,32 @@ def run_self_tests(rustc_bin: str) -> Dict[str, object]:
         prog_stub = tmp / "stub"
         (prog_stub / "src").mkdir(parents=True)
         (prog_stub / "src" / "main.rt").write_text("fn main() {}\n", encoding="utf-8")
+
+        # Self-test 1A/1B: direct theorem runner used by Phases 1B & 2
         rc1, out1, crash1 = run_theorem_for_program_dir(
             _MockProver(fake_sigsegv), prog_stub, "t", tmp, env, lambda _p: [], "std", timeout_s=5
         )
         if crash1 is None:
-            raise AssertionError(f"self-test failed: silent SIGSEGV compiler was NOT flagged as CRASH (rc={rc1}, out={out1!r})")
+            raise AssertionError(f"self-test failed: silent SIGSEGV was NOT flagged as CRASH (rc={rc1}, out={out1!r})")
 
-        # Self-test 1B: fake compiler exiting with status 139 with zero output (tested via run_theorem_for_program_dir)
-        fake_139 = tmp / "fake_139.sh"
-        fake_139.write_text("#!/bin/sh\nexit 139\n", encoding="utf-8")
-        fake_139.chmod(fake_139.stat().st_mode | stat.S_IEXEC)
         rc2, out2, crash2 = run_theorem_for_program_dir(
             _MockProver(fake_139), prog_stub, "t", tmp, env, lambda _p: [], "std", timeout_s=5
         )
         if crash2 is None:
-            raise AssertionError(f"self-test failed: exit-139 compiler was NOT flagged as CRASH (rc={rc2}, out={out2!r})")
+            raise AssertionError(f"self-test failed: exit 139 was NOT flagged as CRASH (rc={rc2}, out={out2!r})")
+
+        # Self-test 1C: check_verdicts.Prover.step (used by Gate 4 CI) MUST include "failed with status" on crash
+        prover_stub = object.__new__(cv.Prover)
+        prover_stub.compiler = fake_sigsegv
+        prover_stub.rattle = tmp
+        prover_stub.keep_caches = False
+        try:
+            prover_stub.step("theorem", "t", tmp / "out.theorem")
+            raise AssertionError("self-test failed: Prover.step did not raise Refused on SIGSEGV")
+        except cv.Refused as exc:
+            prover_msg = str(exc)
+            if "failed with status" not in prover_msg:
+                raise AssertionError(f"self-test failed: Prover.step hid crash exit status: {prover_msg!r}") from exc
 
         # Self-test 2: planted divergence between two compiled binaries MUST be caught
         src_a = tmp / "a.rs"
@@ -278,6 +290,7 @@ def run_self_tests(rustc_bin: str) -> Dict[str, object]:
     return {
         "silent_sigsegv_detected": crash1,
         "silent_exit_139_detected": crash2,
+        "check_verdicts_crash_reported": prover_msg.splitlines()[0],
         "planted_divergence_detected": planted[0],
         "status": "PASS",
     }
@@ -519,7 +532,7 @@ def build_semantic_mutations() -> List[Tuple[str, str | None, Tuple[Tuple[str, s
 
 
 def build_precompiled_rattle_stdlib(compiler: Path, rattle_dir: Path, out: Path, env: Dict[str, str]) -> List[Path]:
-    """Compile `core..std` interfaces & baseline objects once so differential builds take ~0.12s each."""
+    """Compile `core..std` interfaces & baseline objects once."""
     out.mkdir(parents=True, exist_ok=True)
     objects: List[Path] = []
     for crate in LIBRARY_ORDER:
@@ -538,262 +551,15 @@ def build_precompiled_rattle_stdlib(compiler: Path, rattle_dir: Path, out: Path,
     return objects
 
 
-def compile_with_rattle_fast(
-    compiler: Path,
-    rattle_dir: Path,
-    stdlib_dir: Path,
-    stdlib_objs: List[Path],
-    src_main: Path,
-    out_exe: Path,
-    env: Dict[str, str],
-) -> Tuple[int, str]:
-    obj = out_exe.with_suffix(".object")
-    r1 = subprocess.run(
-        [
-            str(compiler),
-            "object",
-            "--baseline",
-            "--crate-name",
-            "diffapp",
-            "--output",
-            str(obj),
-            "--interface",
-            str(stdlib_dir / "core.interface"),
-            "--codegen-interface",
-            str(stdlib_dir / "core.codegen-interface"),
-            "--interface",
-            str(stdlib_dir / "std.interface"),
-            "--codegen-interface",
-            str(stdlib_dir / "std.codegen-interface"),
-            str(src_main),
-        ],
-        cwd=rattle_dir,
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        timeout=30,
-    )
-    if r1.returncode != 0:
-        return r1.returncode, r1.stdout.decode("utf-8", errors="replace")
-    r2 = subprocess.run(
-        [
-            str(compiler),
-            "link",
-            "--unproved",
-            "--library-crates",
-            ",".join(LIBRARY_ORDER),
-            "--crate-name",
-            "diffapp",
-            "--output",
-            str(out_exe),
-            *(str(p) for p in stdlib_objs),
-            str(obj),
-        ],
-        cwd=rattle_dir,
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        timeout=30,
-    )
-    if r2.returncode == 0:
-        out_exe.chmod(0o755)
-    return r2.returncode, r2.stdout.decode("utf-8", errors="replace")
-
-
-def generate_slice_guard_diff_mutations(
-    main_src: str, guard_src: str, seed: int, count: int
-) -> List[Tuple[str, str, str]]:
-    """Generate `count` compilable (id, mutated_main, mutated_guard) pairs for Rattle-vs-rustc execution."""
-    rng = random.Random(seed + 101)
-    guard_edits = [
-        ("slice.elem_size == 0", ["slice.elem_size == 0", "slice.elem_size <= 1", "slice.elem_size > 1024", "slice.elem_size == 3"]),
-        ("!slice.align.is_power_of_two()", ["!slice.align.is_power_of_two()", "slice.align == 0", "slice.align < 2", "slice.align == 0 || (slice.align & 1) != 0"]),
-        ("slice.elem_count == 0", ["slice.elem_count == 0", "slice.elem_count <= 1", "slice.elem_count == 2"]),
-        ("slice.ptr == 0", ["slice.ptr == 0", "slice.ptr < 16", "slice.ptr <= 1"]),
-        ("slice.ptr % slice.align != 0", ["slice.ptr % slice.align != 0", "slice.ptr % slice.align == 0", "(slice.ptr & 7) != 0"]),
-        ("return Err(6);", ["return Err(6);", "return Err(16);", "return Err(60);"]),
-        ("return Err(1);", ["return Err(1);", "return Err(11);"]),
-        ("return Err(2);", ["return Err(2);", "return Err(12);"]),
-        ("return Err(3);", ["return Err(3);", "return Err(13);"]),
-        ("return Err(4);", ["return Err(4);", "return Err(14);"]),
-        ("source.ptr + source_len <= target.ptr", [
-            "source.ptr + source_len <= target.ptr",
-            "source.ptr.wrapping_add(source_len) < target.ptr",
-            "source.ptr.saturating_add(source_len) <= target.ptr",
-        ]),
-        ("target.ptr + target_len <= source.ptr", [
-            "target.ptr + target_len <= source.ptr",
-            "target.ptr.wrapping_add(target_len) < source.ptr",
-            "target.ptr.saturating_add(target_len) <= source.ptr",
-        ]),
-        ("        5\n", ["        5\n", "        15\n", "        55\n"]),
-    ]
-    main_edits = [
-        ("byte < b'0' || byte > b'9'", ["byte < b'0' || byte > b'9'", "byte <= b'0' || byte > b'9'", "byte < b'0' || byte >= b'9'"]),
-        ("checked_mul(10)", ["checked_mul(10)", "checked_mul(8)", "checked_mul(16)", "checked_mul(9)"]),
-        ("return 7;", ["return 7;", "return 17;", "return 27;"]),
-        ("guard::decide(source, target)", ["guard::decide(source, target)", "guard::decide(target, source)"]),
-        (
-            "Some(Slice { ptr, elem_count, elem_size, align })",
-            [
-                "Some(Slice { ptr, elem_count, elem_size, align })",
-                "Some(Slice { ptr, elem_count: elem_size, elem_size: elem_count, align })",
-                "Some(Slice { ptr: ptr.wrapping_add(align), elem_count, elem_size, align })",
-            ],
-        ),
-    ]
-    seen = set()
-    muts: List[Tuple[str, str, str]] = []
-    attempts = 0
-    while len(muts) < count and attempts < count * 20:
-        attempts += 1
-        g = guard_src
-        m = main_src
-        # Apply 1..3 guard edits and 0..2 main edits
-        for old, choices in rng.sample(guard_edits, k=rng.randint(1, 3)):
-            repl = rng.choice(choices)
-            g = g.replace(old, repl, 1)
-        for old, choices in rng.sample(main_edits, k=rng.randint(0, 2)):
-            repl = rng.choice(choices)
-            m = m.replace(old, repl, 1)
-        key = (m, g)
-        if key == (main_src, guard_src) or key in seen:
-            continue
-        seen.add(key)
-        muts.append((f"sg_mut_{len(muts):03d}", m, g))
-    return muts
-
-
-def generate_random_diff_program(rng: random.Random, idx: int, vectors_per_prog: int = 30) -> str:
-    """Generate a deterministic, panic-free pure-Rust/Rattle multi-function program for Rattle-vs-rustc diff."""
-    k1 = rng.randrange(1, 1 << 32)
-    k2 = rng.randrange(1, 1 << 32)
-    k3 = rng.randrange(1, 63)
-    k4 = rng.randrange(1, 255)
-    c_mod = rng.choice([3, 5, 7, 11, 13, 17, 31, 64, 127, 251])
-    op_a = rng.choice(["wrapping_add", "wrapping_sub", "wrapping_mul", "saturating_add", "saturating_sub"])
-    op_b = rng.choice(["wrapping_add", "wrapping_sub", "wrapping_mul", "saturating_add", "saturating_sub"])
-    bit_op = rng.choice(["^", "&", "|"])
-    cmp_op = rng.choice(["<", "<=", ">", ">=", "==", "!="])
-    use_signed = rng.choice([True, False])
-
-    # Build 30 diverse input tuples (u64, u64, u32, u8)
-    edge_u64 = [0, 1, 2, 7, 63, 64, 255, 4096, (1 << 31) - 1, 1 << 32, (1 << 63) - 1, 1 << 63, (1 << 64) - 2, (1 << 64) - 1]
-    inputs = []
-    for j in range(vectors_per_prog):
-        a = rng.choice(edge_u64) if j < 10 else rng.randrange(0, 1 << 64)
-        b = rng.choice(edge_u64) if j < 10 else rng.randrange(0, 1 << 64)
-        c = rng.choice([0, 1, 31, 32, 63, 64, 127, rng.randrange(0, 1 << 16)])
-        d = rng.randrange(0, 256)
-        inputs.append((a, b, c, d))
-
-    signed_snippet = (
-        f"let s1 = (a as i64).wrapping_sub(b as i64);\n"
-        f"    let s2 = (s1.wrapping_mul({rng.choice([-7, -3, -1, 3, 5, 11])}i64)).wrapping_shr((c & 63) as u32);\n"
-        f"    acc = acc.wrapping_add(s2 as u64);\n"
-        if use_signed
-        else f"let sh = a.rotate_left((c & 63) as u32) ^ b.rotate_right(((c + {k3}) & 63) as u32);\n"
-             f"    acc = acc.wrapping_add(sh);\n"
-    )
-
-    vec_lines = "\n".join(
-        f'    println!("{{}}", run_case({a}u64, {b}u64, {c}u32, {d}u8));'
-        for a, b, c, d in inputs
-    )
-
-    return f"""\
-#[derive(Clone, Copy)]
-enum Tag {{
-    Zero,
-    One(u64),
-    Pair(u64, u8),
-}}
-
-#[derive(Clone, Copy)]
-struct State {{
-    x: u64,
-    y: u64,
-    flag: bool,
-}}
-
-fn step(st: &mut State, k: u64) -> Option<u64> {{
-    let v = st.x.{op_a}(k);
-    st.x = v {bit_op} st.y.wrapping_add({k1}u64);
-    st.y = st.y.{op_b}(v.wrapping_shr({k3 % 31 + 1}u32));
-    st.flag = !st.flag ^ (st.x {cmp_op} st.y);
-    if st.flag {{
-        st.x.checked_add(st.y & 0xFFFF)
-    }} else {{
-        st.x.checked_mul((k & 0xFF) + 1)
-    }}
-}}
-
-fn classify(a: u64, d: u8) -> Result<Tag, u8> {{
-    if (d as u64) % {c_mod} == 0 {{
-        Err(d.wrapping_add({k4}u8))
-    }} else if a.is_power_of_two() {{
-        Ok(Tag::Zero)
-    }} else if (a & 1) == 0 {{
-        Ok(Tag::One(a.wrapping_add({k2}u64)))
-    }} else {{
-        Ok(Tag::Pair(a ^ {k1}u64, d))
-    }}
-}}
-
-fn slice_mix(bytes: &[u8]) -> u64 {{
-    let mut h: u64 = 0x9e3779b97f4a7c15;
-    let mut i = 0;
-    while i < bytes.len() {{
-        h = h.wrapping_mul(31).wrapping_add(bytes[i] as u64);
-        i += 1;
-    }}
-    h
-}}
-
-fn run_case(a: u64, b: u64, c: u32, d: u8) -> u64 {{
-    let mut st = State {{ x: a, y: b, flag: (d & 1) != 0 }};
-    let mut acc: u64 = (a.count_ones() as u64) ^ ((b.leading_zeros() as u64) << 8);
-    let mut n = (c & 7) + 1;
-    while n > 0 {{
-        match step(&mut st, (n as u64).wrapping_mul({k2}u64)) {{
-            Some(v) => acc = acc.wrapping_add(v),
-            None => acc = acc ^ st.x.wrapping_sub(st.y),
-        }}
-        n -= 1;
-    }}
-    {signed_snippet}
-    let tag_val = match classify(acc, d) {{
-        Ok(Tag::Zero) => 11u64,
-        Ok(Tag::One(v)) => v.wrapping_add(23u64),
-        Ok(Tag::Pair(v, m)) => v ^ ((m as u64) << 16),
-        Err(e) => (e as u64).wrapping_mul(257u64),
-    }};
-    let arr: [u8; 4] = [(a & 0xFF) as u8, (b & 0xFF) as u8, (c & 0xFF) as u8, d];
-    let tup = (acc, tag_val, slice_mix(&arr), st.flag);
-    if tup.3 {{
-        tup.0.wrapping_add(tup.1) ^ tup.2
-    }} else {{
-        tup.0.wrapping_sub(tup.1).wrapping_add(tup.2)
-    }}
-}}
-
-fn main() {{
-{vec_lines}
-}}
-"""
-
-
-def run_phase3_differential(
+def run_clean_execution_check(
     repo_root: Path,
     compiler: Path,
     rustc_bin: str,
     proved_exe: Path,
     seed: int,
-    sg_mut_count: int,
-    rand_prog_count: int,
     clean_numeric_count: int,
 ) -> Dict[str, object]:
-    """Run real Rattle-vs-`rustc` differential fuzzing (3A + 3B) and clean `slice_guard` 4-way/3-way check (3C)."""
+    """Run clean `slice_guard` 4-way numeric check (vs `rustc` & C) + 3-way raw-byte CLI check (vs `rustc`, NOT C)."""
     rng = random.Random(seed)
     limit = 1 << 64
     rattle_dir = repo_root / "rattle"
@@ -801,7 +567,6 @@ def run_phase3_differential(
     main_src = (program_dir / "src" / "main.rt").read_text(encoding="utf-8")
     guard_src = (program_dir / "src" / "guard.rt").read_text(encoding="utf-8")
     env = {"PATH": os.environ["PATH"], "LC_ALL": "C"}
-    workers = min(8, os.cpu_count() or 2)
 
     def rand_slice(near: Tuple[int, int] | None) -> List[int]:
         align = rng.choice([1, 1, 2, 4, 8, 8, 16, 4096, 1 << 63])
@@ -827,106 +592,6 @@ def run_phase3_differential(
         stdlib_dir = tmp / "stdlib"
         stdlib_objs = build_precompiled_rattle_stdlib(compiler, rattle_dir, stdlib_dir, env)
 
-        # ---- 3A: 120 mutated slice_guard programs compiled by BOTH rattle and rustc ----
-        t3a = time.monotonic()
-        sg_muts = generate_slice_guard_diff_mutations(main_src, guard_src, seed, sg_mut_count)
-        # 30 fixed+random inputs per mutated slice_guard program (including malformed & non-UTF-8 CLI)
-        sg_test_inputs: List[List[bytes]] = [
-            [b"4096", b"16", b"8", b"8", b"8192", b"16", b"8", b"8"],
-            [b"4096", b"16", b"8", b"8", b"4224", b"16", b"8", b"8"],
-            [b"4096", b"16", b"8", b"8", b"4223", b"1", b"1", b"1"],
-            [b"0", b"16", b"8", b"8", b"0", b"0", b"1", b"1"],
-            [b"4097", b"16", b"8", b"8", b"0", b"0", b"1", b"1"],
-            [b"4096", str(2**61).encode(), b"8", b"8", b"0", b"0", b"1", b"1"],
-            [str(limit - 8).encode(), b"1", b"8", b"8", b"0", b"0", b"1", b"1"],
-            [b"4096", b"16", b"8", b"12", b"0", b"0", b"1", b"1"],
-            [b"4096", b"16", b"0", b"8", b"0", b"0", b"1", b"1"],
-            [b"00004096", b"00016", b"008", b"08", b"008192", b"016", b"08", b"08"],
-            [b"\xff\xfe", b"0", b"1", b"1", b"0", b"0", b"1", b"1"],
-            [],
-        ]
-        for _ in range(18):
-            a = rand_slice(None)
-            b = rand_slice((a[0], a[0] + a[1] * a[2]))
-            sg_test_inputs.append([str(n).encode() for n in (a + b)])
-
-        def run_sg_mut(item: Tuple[str, str, str]) -> Tuple[str, str, List[str]]:
-            mid, m_src, g_src = item
-            d = tmp / mid
-            (d / "rt").mkdir(parents=True)
-            (d / "rs").mkdir(parents=True)
-            (d / "rt" / "main.rt").write_text(m_src, encoding="utf-8")
-            (d / "rt" / "guard.rt").write_text(g_src, encoding="utf-8")
-            (d / "rs" / "main.rs").write_text(adapt_slice_guard_main_for_rustc(m_src), encoding="utf-8")
-            (d / "rs" / "guard.rs").write_text(strip_rattle_contracts(g_src), encoding="utf-8")
-
-            rt_exe = d / "rt_bin"
-            rs_exe = d / "rs_bin"
-            rc_rt, out_rt = compile_with_rattle_fast(compiler, rattle_dir, stdlib_dir, stdlib_objs, d / "rt" / "main.rt", rt_exe, env)
-            rs_build = subprocess.run(
-                [rustc_bin, "-A", "warnings", "--edition=2024", "-O", str(d / "rs" / "main.rs"), "-o", str(rs_exe)],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                encoding="utf-8",
-                errors="replace",
-                timeout=30,
-            )
-            if rc_rt != 0 or rs_build.returncode != 0:
-                return mid, "BUILD_MISMATCH", [f"rattle_rc={rc_rt} rustc_rc={rs_build.returncode}\nrt:{out_rt[:300]}\nrs:{rs_build.stdout[:300]}"]
-            diffs = compare_two_binaries(rt_exe, rs_exe, sg_test_inputs)
-            return mid, ("MISMATCH" if diffs else "OK"), diffs
-
-        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-            sg_results = list(pool.map(run_sg_mut, sg_muts))
-        sg_failures = [{"id": mid, "status": st, "diffs": diffs} for mid, st, diffs in sg_results if st != "OK"]
-        sg_elapsed = time.monotonic() - t3a
-        print(
-            f"[PHASE 3A DONE] {len(sg_muts)} mutated slice_guard programs x {len(sg_test_inputs)} inputs "
-            f"(= {len(sg_muts) * len(sg_test_inputs)} Rattle-vs-rustc runs) in {sg_elapsed:.1f}s: failures={len(sg_failures)}",
-            flush=True,
-        )
-
-        # ---- 3B: 300 seeded random pure-Rust/Rattle multi-function programs ----
-        t3b = time.monotonic()
-        vectors_per_prog = 30
-        rand_sources = [(f"rand_prog_{i:03d}", generate_random_diff_program(rng, i, vectors_per_prog)) for i in range(rand_prog_count)]
-
-        def run_rand_prog(item: Tuple[str, str]) -> Tuple[str, str, List[str]]:
-            pid, src = item
-            d = tmp / pid
-            d.mkdir(parents=True)
-            rt_src = d / "prog.rt"
-            rs_src = d / "prog.rs"
-            rt_src.write_text(src, encoding="utf-8")
-            rs_src.write_text(src, encoding="utf-8")
-            rt_exe = d / "rt_bin"
-            rs_exe = d / "rs_bin"
-            rc_rt, out_rt = compile_with_rattle_fast(compiler, rattle_dir, stdlib_dir, stdlib_objs, rt_src, rt_exe, env)
-            rs_build = subprocess.run(
-                [rustc_bin, "-A", "warnings", "--edition=2024", "-O", str(rs_src), "-o", str(rs_exe)],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                encoding="utf-8",
-                errors="replace",
-                timeout=30,
-            )
-            if rc_rt != 0 or rs_build.returncode != 0:
-                return pid, "BUILD_MISMATCH", [f"rattle_rc={rc_rt} rustc_rc={rs_build.returncode}\nrt:{out_rt[:300]}\nrs:{rs_build.stdout[:300]}"]
-            diffs = compare_two_binaries(rt_exe, rs_exe, [[]])
-            return pid, ("MISMATCH" if diffs else "OK"), diffs
-
-        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-            rand_results = list(pool.map(run_rand_prog, rand_sources))
-        rand_failures = [{"id": pid, "status": st, "diffs": diffs} for pid, st, diffs in rand_results if st != "OK"]
-        rand_elapsed = time.monotonic() - t3b
-        print(
-            f"[PHASE 3B DONE] {len(rand_sources)} random programs x {vectors_per_prog} test vectors "
-            f"(= {len(rand_sources) * vectors_per_prog} Rattle-vs-rustc evals) in {rand_elapsed:.1f}s: failures={len(rand_failures)}",
-            flush=True,
-        )
-
-        # ---- 3C: Clean slice_guard 4-way (numeric vs C) + 3-way (raw-byte CLI, no C) ----
-        t3c = time.monotonic()
         clean_dir = tmp / "clean_sg"
         (clean_dir / "rt").mkdir(parents=True)
         (clean_dir / "rs").mkdir(parents=True)
@@ -934,11 +599,28 @@ def run_phase3_differential(
         (clean_dir / "rt" / "guard.rt").write_text(guard_src, encoding="utf-8")
         (clean_dir / "rs" / "main.rs").write_text(adapt_slice_guard_main_for_rustc(main_src), encoding="utf-8")
         (clean_dir / "rs" / "guard.rs").write_text(strip_rattle_contracts(guard_src), encoding="utf-8")
+
+        baseline_obj = clean_dir / "rt_baseline.object"
         baseline_exe = clean_dir / "rt_baseline"
         rustc_sg_exe = clean_dir / "rs_sg"
-        rc_b, out_b = compile_with_rattle_fast(compiler, rattle_dir, stdlib_dir, stdlib_objs, clean_dir / "rt" / "main.rt", baseline_exe, env)
-        if rc_b != 0:
-            raise RuntimeError(f"clean baseline slice_guard build failed:\n{out_b}")
+        subprocess.run(
+            [
+                str(compiler), "object", "--baseline", "--crate-name", "diffapp", "--output", str(baseline_obj),
+                "--interface", str(stdlib_dir / "core.interface"), "--codegen-interface", str(stdlib_dir / "core.codegen-interface"),
+                "--interface", str(stdlib_dir / "std.interface"), "--codegen-interface", str(stdlib_dir / "std.codegen-interface"),
+                str(clean_dir / "rt" / "main.rt"),
+            ],
+            cwd=rattle_dir, env=env, check=True,
+        )
+        subprocess.run(
+            [
+                str(compiler), "link", "--unproved", "--library-crates", ",".join(LIBRARY_ORDER),
+                "--crate-name", "diffapp", "--output", str(baseline_exe),
+                *(str(p) for p in stdlib_objs), str(baseline_obj),
+            ],
+            cwd=rattle_dir, env=env, check=True,
+        )
+        baseline_exe.chmod(0o755)
         subprocess.run(
             [rustc_bin, "-A", "warnings", "--edition=2024", "-O", str(clean_dir / "rs" / "main.rs"), "-o", str(rustc_sg_exe)],
             check=True,
@@ -1029,51 +711,28 @@ def run_phase3_differential(
                     f"cli[{idx}] {raw_argv!r}: proved={p_rc}, baseline={b_rc}, rustc={r_rc}, expected={expected_rc}"
                 )
 
-        print(
-            f"[PHASE 3C DONE] clean slice_guard 4-way ({len(numeric_cases)} vs C/rustc, mismatches={len(numeric_mismatches)}, "
-            f"dist={dict(sorted(numeric_status.items()))}) + 3-way CLI ({len(cli_cases)} vs rustc, "
-            f"mismatches={len(cli_mismatches)}, dist={dict(sorted(cli_status.items()))}) in {time.monotonic() - t3c:.1f}s",
-            flush=True,
-        )
-
     return {
-        "phase3a_mutated_slice_guard_vs_rustc": {
-            "programs": len(sg_muts),
-            "inputs_per_program": len(sg_test_inputs),
-            "total_comparisons": len(sg_muts) * len(sg_test_inputs),
-            "failures": sg_failures,
+        "four_way_numeric_vs_rustc_and_c": {
+            "cases": len(numeric_cases),
+            "status_distribution": dict(sorted(numeric_status.items())),
+            "mismatches": numeric_mismatches,
         },
-        "phase3b_random_programs_vs_rustc": {
-            "programs": len(rand_sources),
-            "vectors_per_program": vectors_per_prog,
-            "total_evaluations": len(rand_sources) * vectors_per_prog,
-            "failures": rand_failures,
-        },
-        "phase3c_clean_slice_guard": {
-            "four_way_numeric_vs_rustc_and_c": {
-                "cases": len(numeric_cases),
-                "status_distribution": dict(sorted(numeric_status.items())),
-                "mismatches": numeric_mismatches,
-            },
-            "three_way_cli_raw_bytes_vs_rustc": {
-                "cases": len(cli_cases),
-                "note": "Compared across proved verdict, rattle build baseline, and rustc (not C slice_guard.h, which takes parsed u64 structs).",
-                "status_distribution": dict(sorted(cli_status.items())),
-                "mismatches": cli_mismatches,
-            },
+        "three_way_cli_raw_bytes_vs_rustc": {
+            "cases": len(cli_cases),
+            "note": "Compared across proved verdict, rattle build baseline, and rustc (NOT C slice_guard.h, which takes parsed u64 structs).",
+            "status_distribution": dict(sorted(cli_status.items())),
+            "mismatches": cli_mismatches,
         },
     }
 
 
 def main(argv: List[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="RattleX v0.1 targeted .rt frontend differential & mutation fuzz suite.")
+    parser = argparse.ArgumentParser(description="RattleX v0.1 targeted .rt frontend crash, soundness-mutation & clean execution suite.")
     parser.add_argument("--repo-root", type=Path, default=None, help="Path to rattlex repository root")
     parser.add_argument("--compiler", type=Path, default=None, help="Path to bootstrapped rattle compiler binary")
     parser.add_argument("--work", type=Path, default=None, help="Work directory for cached stdlib proofs")
-    parser.add_argument("--rustc", default="rustc", help="Independent rustc binary for differential oracle")
+    parser.add_argument("--rustc", default="rustc", help="Independent rustc binary for clean slice_guard 4-way/3-way check")
     parser.add_argument("--seed", type=int, default=20261226, help="Deterministic PRNG seed")
-    parser.add_argument("--sg-muts", type=int, default=200, help="Number of mutated slice_guard programs vs rustc")
-    parser.add_argument("--rand-progs", type=int, default=500, help="Number of random Rust/Rattle programs vs rustc")
     parser.add_argument("--clean-numeric", type=int, default=2000, help="Clean slice_guard 4-way numeric cases")
     parser.add_argument("--self-test", action="store_true", help="Run harness self-tests only and exit")
     parser.add_argument("--report", type=Path, default=None, help="Optional path to write JSON report")
@@ -1105,7 +764,7 @@ def main(argv: List[str] | None = None) -> int:
     env = {"PATH": os.environ["PATH"], "LC_ALL": "C", "GLIBC_TUNABLES": cv.MALLOC_TUNING}
     iface_flags = [str(w) for w in prover.interfaces(["core", cv.LIBRARY_BELOW_PROGRAMS])]
 
-    # ---- Phase 1A: 160 deterministic frontend crash/ICE mutations (interface + object --baseline) ----
+    # ---- Phase 1A: 160 deterministic frontend crash/ICE mutations ----
     t1 = time.monotonic()
     fuzz_cases = build_frontend_fuzz_corpus(main_src, guard_src, args.seed)
     print(f"[PHASE 1A] Running {len(fuzz_cases)} frontend crash/ICE mutations (interface + object --baseline)...", flush=True)
@@ -1118,26 +777,15 @@ def main(argv: List[str] | None = None) -> int:
             (src_dir / target).write_bytes(raw_bytes)
             for step_name, extra in (("interface", []), ("object", ["--baseline"])):
                 rc, out_txt, crash = run_rattle_step_checked(
-                    prover.compiler,
-                    prover.rattle,
-                    step_name,
-                    "fuzz_sg",
-                    Path(d) / f"out.{step_name}",
-                    [*extra, *iface_flags, src_dir / "main.rt"],
-                    env,
-                    timeout_s=15,
+                    prover.compiler, prover.rattle, step_name, "fuzz_sg",
+                    Path(d) / f"out.{step_name}", [*extra, *iface_flags, src_dir / "main.rt"], env, timeout_s=15,
                 )
                 if crash is not None:
                     return {
-                        "id": case_id,
-                        "category": cat,
-                        "step": step_name,
+                        "id": case_id, "category": cat, "step": step_name,
                         "status": "TIMEOUT" if rc is None else "CRASH",
-                        "reason": crash,
-                        "returncode": rc,
-                        "output": out_txt[:2000],
-                        "target": target,
-                        "raw_hex": raw_bytes.hex(),
+                        "reason": crash, "returncode": rc, "output": out_txt[:2000],
+                        "target": target, "raw_hex": raw_bytes.hex(),
                     }
                 if rc == 1:
                     return {"id": case_id, "category": cat, "step": step_name, "status": "REFUSED", "returncode": 1}
@@ -1151,19 +799,17 @@ def main(argv: List[str] | None = None) -> int:
     p1a_by_cat = Counter((r["category"], r["status"]) for r in p1a_results)
     p1a_crashes = [r for r in p1a_results if r["status"] in ("CRASH", "TIMEOUT")]
     must_refuse_1a = ("parser/builtin_tail_macro", "parser/extern_deref_move_dyn", "typeck/tuple_13_default")
-    p1a_unexpected_accepts = [
-        r for r in p1a_results if r["id"] in must_refuse_1a and r["status"] != "REFUSED"
-    ]
+    p1a_unexpected_accepts = [r for r in p1a_results if r["id"] in must_refuse_1a and r["status"] != "REFUSED"]
     print(
         f"[PHASE 1A DONE] {len(fuzz_cases)} mutations in {time.monotonic() - t1:.1f}s: "
         f"{dict(p1a_counts)} (crashes/timeouts={len(p1a_crashes)}, must_refuse_escapes={len(p1a_unexpected_accepts)})",
         flush=True,
     )
 
-    # ---- Phase 1B: 20 contract/ghost elaborator fuzz mutations via direct `rattle theorem` (real exit codes!) ----
+    # ---- Phase 1B: 20 contract/ghost elaborator fuzz mutations via direct `rattle theorem` ----
     t1b = time.monotonic()
     contract_fuzz_cases = build_contract_fuzz_corpus(main_src, guard_src)
-    print(f"[PHASE 1B] Running {len(contract_fuzz_cases)} contract/ghost elaborator fuzz mutations via direct `rattle theorem`...", flush=True)
+    print(f"[PHASE 1B] Running {len(contract_fuzz_cases)} contract/ghost elaborator mutations via direct `rattle theorem`...", flush=True)
     p1b_results: List[Dict[str, object]] = []
     for case_id, target, raw_bytes in contract_fuzz_cases:
         with tempfile.TemporaryDirectory() as d:
@@ -1176,13 +822,7 @@ def main(argv: List[str] | None = None) -> int:
                 prover, prog, "mutated", Path(d), env, cv.antt_files, cv.LIBRARY_BELOW_PROGRAMS, timeout_s=60
             )
             if crash is not None:
-                p1b_results.append({
-                    "id": case_id,
-                    "status": "TIMEOUT" if rc is None else "CRASH",
-                    "returncode": rc,
-                    "reason": crash,
-                    "output": out_txt[:2000],
-                })
+                p1b_results.append({"id": case_id, "status": "TIMEOUT" if rc is None else "CRASH", "returncode": rc, "reason": crash, "output": out_txt[:2000]})
             elif rc == 0:
                 p1b_results.append({"id": case_id, "status": "ACCEPTED", "returncode": 0})
             else:
@@ -1205,7 +845,7 @@ def main(argv: List[str] | None = None) -> int:
                 json.dumps(c, indent=2), encoding="utf-8"
             )
 
-    # ---- Phase 2: 26 compilable semantic/UB/KD-007 mutations (`object`==0, direct `theorem` real rc==1) ----
+    # ---- Phase 2: 26 compilable semantic/UB/KD-007 mutations ----
     t2 = time.monotonic()
     sem_cases = build_semantic_mutations()
     print(f"[PHASE 2] Running {len(sem_cases)} compilable semantic/UB/KD-007 mutations (`object`==0 then direct `theorem`==1)...", flush=True)
@@ -1220,22 +860,11 @@ def main(argv: List[str] | None = None) -> int:
                     raise RuntimeError(f"mutation {name}: pattern not unique in {rel}: {old!r}")
                 (prog / rel).write_text(txt.replace(old, new), encoding="utf-8")
             obj_rc, obj_out, obj_crash = run_rattle_step_checked(
-                prover.compiler,
-                prover.rattle,
-                "object",
-                "mutated",
-                Path(d) / "mutated.object",
-                ["--baseline", *iface_flags, prog / "src" / "main.rt"],
-                env,
-                timeout_s=15,
+                prover.compiler, prover.rattle, "object", "mutated",
+                Path(d) / "mutated.object", ["--baseline", *iface_flags, prog / "src" / "main.rt"], env, timeout_s=15,
             )
             if obj_crash is not None or obj_rc != 0:
-                p2_results.append({
-                    "id": name,
-                    "status": "INVALID_MUTATION_OBJECT_FAILED",
-                    "returncode": obj_rc,
-                    "output": obj_out[:1000],
-                })
+                p2_results.append({"id": name, "status": "INVALID_MUTATION_OBJECT_FAILED", "returncode": obj_rc, "output": obj_out[:1000]})
                 continue
             for p in prog.rglob("*.antt"):
                 p.write_text(p.read_text(encoding="utf-8").replace("Rattle.slice_guard", "Rattle.mutated"), encoding="utf-8")
@@ -1243,23 +872,11 @@ def main(argv: List[str] | None = None) -> int:
                 prover, prog, "mutated", Path(d), env, cv.antt_files, cv.LIBRARY_BELOW_PROGRAMS, timeout_s=60
             )
             if thm_crash is not None:
-                p2_results.append({
-                    "id": name,
-                    "status": "TIMEOUT" if thm_rc is None else "CRASH",
-                    "returncode": thm_rc,
-                    "reason": thm_crash,
-                    "output": thm_out[:1000],
-                })
+                p2_results.append({"id": name, "status": "TIMEOUT" if thm_rc is None else "CRASH", "returncode": thm_rc, "reason": thm_crash, "output": thm_out[:1000]})
             elif thm_rc == 0:
                 p2_results.append({"id": name, "status": "ESCAPED_SOUNDNESS", "returncode": 0})
             elif expected_re is not None and not re.search(expected_re, thm_out):
-                p2_results.append({
-                    "id": name,
-                    "status": "WRONG_DIAGNOSTIC",
-                    "returncode": thm_rc,
-                    "expected": expected_re,
-                    "output": thm_out[:1000],
-                })
+                p2_results.append({"id": name, "status": "WRONG_DIAGNOSTIC", "returncode": thm_rc, "expected": expected_re, "output": thm_out[:1000]})
             else:
                 p2_results.append({"id": name, "status": "REFUSED", "returncode": thm_rc})
 
@@ -1272,20 +889,21 @@ def main(argv: List[str] | None = None) -> int:
         flush=True,
     )
 
-    # ---- Phase 3: Real Rattle-vs-rustc differential fuzzing + clean slice_guard 4-way/3-way ----
-    print("[PHASE 3] Proving clean slice_guard and running Rattle-vs-rustc differential fuzzing...", flush=True)
+    # ---- Phase 3: Clean slice_guard 4-way numeric + 3-way CLI execution check ----
+    t3 = time.monotonic()
+    print(f"[PHASE 3] Proving clean slice_guard and running {args.clean_numeric} 4-way numeric + 100 3-way CLI checks...", flush=True)
     with contextlib.redirect_stdout(io.StringIO()):
         proved_exe = prover.prove_program(program_dir)
     proved_sha = cv.sha256_of(proved_exe)
-    p3_summary = run_phase3_differential(
-        repo_root, prover.compiler, args.rustc, proved_exe, args.seed, args.sg_muts, args.rand_progs, args.clean_numeric
-    )
-
-    p3_ok = (
-        not p3_summary["phase3a_mutated_slice_guard_vs_rustc"]["failures"]
-        and not p3_summary["phase3b_random_programs_vs_rustc"]["failures"]
-        and not p3_summary["phase3c_clean_slice_guard"]["four_way_numeric_vs_rustc_and_c"]["mismatches"]
-        and not p3_summary["phase3c_clean_slice_guard"]["three_way_cli_raw_bytes_vs_rustc"]["mismatches"]
+    p3_summary = run_clean_execution_check(repo_root, prover.compiler, args.rustc, proved_exe, args.seed, args.clean_numeric)
+    p3_num = p3_summary["four_way_numeric_vs_rustc_and_c"]
+    p3_cli = p3_summary["three_way_cli_raw_bytes_vs_rustc"]
+    p3_ok = not p3_num["mismatches"] and not p3_cli["mismatches"]
+    print(
+        f"[PHASE 3 DONE] clean slice_guard 4-way ({p3_num['cases']} vs C/rustc, mismatches={len(p3_num['mismatches'])}, "
+        f"dist={p3_num['status_distribution']}) + 3-way CLI ({p3_cli['cases']} vs rustc, "
+        f"mismatches={len(p3_cli['mismatches'])}, dist={p3_cli['status_distribution']}) in {time.monotonic() - t3:.1f}s",
+        flush=True,
     )
 
     report = {
@@ -1317,24 +935,18 @@ def main(argv: List[str] | None = None) -> int:
             "theorem_returncodes": dict(p2_rcs),
             "failures": p2_failures,
         },
-        "phase3_rattle_vs_rustc_differential": p3_summary,
+        "phase3_clean_slice_guard_execution": p3_summary,
     }
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
     if not all_crashes and not p1a_unexpected_accepts and not p2_failures and p3_ok:
-        total_diff = (
-            p3_summary["phase3a_mutated_slice_guard_vs_rustc"]["total_comparisons"]
-            + p3_summary["phase3b_random_programs_vs_rustc"]["total_evaluations"]
-            + p3_summary["phase3c_clean_slice_guard"]["four_way_numeric_vs_rustc_and_c"]["cases"]
-            + p3_summary["phase3c_clean_slice_guard"]["three_way_cli_raw_bytes_vs_rustc"]["cases"]
-        )
         print(
-            f"[PASS] v0.1 .rt frontend differential & mutation fuzz gate passed: "
+            f"[PASS] v0.1 .rt crash, soundness-mutation & clean execution gate passed: "
             f"self-tests OK, {len(fuzz_cases)}+{len(contract_fuzz_cases)} crash-free frontend/contract mutations, "
             f"{len(sem_cases)}/{len(sem_cases)} compilable semantic/UB/KD-007 mutations refused (real rc=1), "
-            f"{args.sg_muts + args.rand_progs + 1} programs / {total_diff} Rattle-vs-rustc differential checks matched (0 mismatches)."
+            f"{p3_num['cases']} 4-way numeric + {p3_cli['cases']} 3-way CLI clean slice_guard cases matched."
         )
         return 0
     print("[FAIL] Findings detected — see report / stdout above.", file=sys.stderr)
