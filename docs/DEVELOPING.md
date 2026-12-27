@@ -66,7 +66,7 @@ Some containers don't allow `mbind` or file seals. The `numa` and `safetensors` 
 
 The tests are locked, but the headers that they test, `bitmap64.h`, `slice_guard.h` and `safetensors_header.h`, are for you to change. Such a header:
 - includes only `<limits.h>`, `<stdbool.h>`, `<stddef.h>` and `<stdint.h>`, and calls nothing outside it;
-- expands to the exact same text with and without sanitizers (the checked expansion is what gets compiled);
+- expands to the exact same text with and without sanitizers, and with and without the test (the checked expansion is what gets compiled, and it has to stay the same when gcc expands it again);
 - compiles on its own under strict `-std=c17 -pedantic-errors -Wtrampolines` (no attributes in any spelling, no GNU extensions or nested functions, no `__extension__`, assembly or pragmas);
 - produces only allowlisted ELF sections and symbols (`static` `rx_*` functions in `.text`, `static` `rx_*` objects in `.rodata`/`.data`/`.bss`, a non-executable `.note.GNU-stack`, and no `IFUNC` or custom/init sections);
 - defines only macros that are constants, whose names begin with `RX_` or `RATTLEX_`.

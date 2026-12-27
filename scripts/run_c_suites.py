@@ -12,7 +12,9 @@ with 0 before it tests anything, or switch its checks off. So, for such a header
    other file of the repository can stand in for a system header.
 2. Lets gcc expand the header where the test includes it (requiring identical expansion with and
    without sanitizers), checks what comes out (no attributes, assembly, pragmas or non-constant
-   macros), and compiles that exact checked text both on its own and inside the test binary.
+   macros), and compiles that exact checked text both on its own and inside the test binary. Gcc
+   reads that text a second time then, so it has to be one in which gcc finds nothing more to expand.
+   It also has to be the same text without the test, so that the header can't tell that it is tested.
 3. Compiles the checked text on its own under strict `-std=c17 -pedantic-errors -Wtrampolines`
    (refusing C23 `[[...]]` attributes in every spelling, nested functions and GNU extensions), and
    verifies the resulting ELF object file against a section and symbol-type allowlist (no init/ctor
@@ -96,6 +98,7 @@ SAFE_RESERVED_RE = re.compile(
 WORD_RE = re.compile(r"[A-Za-z_$][\w$]*")
 MACRO_RE = re.compile(r"#define (?P<name>\w+)(?P<parameters>\(.*?\))? ?(?P<body>.*)")
 MACRO_PREFIXES = ("RX_", "RATTLEX_")
+DIRECTIVE_MARKS = ("#", "%:", "??=")  # C has these three spellings of `#`
 NAME_PREFIX = "rx_"
 # What gcc itself may call for plain arithmetic, copies and position-independent code
 COMPILER_CALLS_RE = re.compile(
@@ -146,7 +149,7 @@ def check_expanded(text: str) -> List[str]:
     """Check a header's text, as `gcc -E -P -dD` prints it. Return its macros that have a body."""
     constants: List[str] = []
     for line in text.splitlines():
-        if line.lstrip().startswith("#"):
+        if line.lstrip().startswith(DIRECTIVE_MARKS):
             macro = MACRO_RE.fullmatch(line.strip())
             if macro is None:
                 raise Refused(f"it may have no `{line.strip()}`")
@@ -311,7 +314,13 @@ def check_header(
             other_text = expand_header(test, header, content, other)
             if other_text != text:
                 raise Refused("its expanded text differs with and without sanitizers")
+    by_itself = header.with_name("by_itself.c")
+    by_itself.write_text(f'#include "{header.name}"\n', encoding="utf-8")
+    if expand_header(by_itself, header, content, flags) != text:
+        raise Refused("its expanded text differs with and without the test")
     constants = check_expanded(text)
+    if expand_header(test, header, text, flags).split() != text.split():
+        raise Refused("gcc would expand its text a second time, so the test would get other code than this checks")
 
     alone = header.with_name("alone.c")
     alone.write_text(

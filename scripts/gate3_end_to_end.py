@@ -281,6 +281,20 @@ class TestGate3EndToEnd(unittest.TestCase):
         }
         for reason, line in cases.items():
             self.assert_refused(reason, SLICES, RX_OK, line + RX_OK)
+        # Gcc sees these only when it reads its own output again: `RX_NONE` hides them the first time
+        off = "RX_NONE %:define RX_VOID (void)\nRX_NONE %:undef assert\nRX_NONE %:define assert RX_VOID\n"
+        # `test_bitmap64.c` ends with `exit`, and not with `assert`, and it includes the header before all others
+        off_too = "RX_NONE %:include <stdlib.h>\nRX_NONE %:define RX_VOID (void)\nRX_NONE %:define exit RX_VOID\n"
+        second = ("RX_NONE %:include <stdlib.h>\n", 'RX_NONE %:pragma GCC optimize("O0")\n', off)
+        for flags in ([], SANITIZERS):
+            for lines in second:
+                self.assert_refused("it may have no `%:", SLICES, RX_OK, f"#define RX_NONE\n{lines}{RX_OK}", flags)
+            for lines in (off, off_too):
+                self.assert_refused("it may have no `%:", BITMAP, STDBOOL, f"{STDBOOL}#define RX_NONE\n{lines}", flags)
+        twice = "enum { RX_TWICE = 1 };\n#define RX_TWICE (RX_TWICE)\nstatic inline int rx_twice(void) { return RX_TWICE; }\n"
+        self.assert_refused("a second time", SLICES, RX_OK, twice + RX_OK)
+        seen = "#ifdef _STDIO_H\nstatic inline int rx_is_tested(void) { return 1; }\n#endif\n"
+        self.assert_refused("with and without the test", SLICES, RX_OK, seen + RX_OK)
         again = "#ifndef RX_AGAIN\n#define RX_AGAIN\n#include __FILE__\n#endif\n"
         self.assert_refused("include it just once", BITMAP, "/*\n * Copyright", again + "/*\n * Copyright")
         # Forged marks and an open comment or `#if` don't hide the text that follows
