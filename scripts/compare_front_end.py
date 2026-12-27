@@ -10,9 +10,10 @@ no code with it.
   2. Random functions in expression/control-flow constructs: unparenthesized operator precedence, casts, shadowing,
      labeled loops with `break`/`continue`, `match` with ranges, guards and `@`-bindings, `matches!`, nested functions,
      and 5 kinds of `macro_rules!` (hygiene, token-trees, variadic recursion).
-  3. Random structured-type programs: `struct`, `enum`, `Option`, `Result`, `&[u8]` slices, `checked_*`/`saturating_*`/
-     `wrapping_*`, signed `i64` arithmetic/shifts, bit intrinsics (`rotate_left`, `rotate_right`, `count_ones`,
-     `leading_zeros`), and tuples, comparing full stdout and exit status.
+  3. Variants of a structured-type template (one parameterized template with 3 structural shapes): `struct`, `enum`,
+     `Option`, `Result`, `&[u8]` slices, `checked_*`/`saturating_*`/`wrapping_*`, signed `i64` arithmetic/shifts,
+     bit intrinsics (`rotate_left`, `rotate_right`, `count_ones`, `leading_zeros`), and tuples, comparing full stdout
+     and exit status.
   4. A control: some of the Category 2 functions again, with one `^` changed to `|` for Rattle alone. The comparison
      must detect the planted misreadings.
 
@@ -492,7 +493,7 @@ def inputs_of_functions(rng: random.Random, functions: Dict[int, str]) -> List[L
     return [[str(number), str(a), str(b)] for number in functions for a, b in pairs]
 
 
-# ---- 3. Random structured-type programs (struct, enum, Option/Result, &[u8], i64, bit intrinsics) ----
+# ---- 3. Variants of a structured-type template (struct, enum, Option/Result, &[u8], i64, bit intrinsics) ----
 
 
 def structured_program(seed: str, vectors: int = STRUCTURED_VECTORS_PER_PROG) -> str:
@@ -701,7 +702,7 @@ def main(argv: List[str] | None = None) -> int:
     parser.add_argument("--seed", type=int, default=20261226)
     parser.add_argument("--mutations", type=int, default=1500, help="how many of slice_guard (default 1500)")
     parser.add_argument("--functions", type=int, default=3000, help="how many random functions (default 3000)")
-    parser.add_argument("--structured", type=int, default=300, help="how many structured-type programs (default 300)")
+    parser.add_argument("--structured", type=int, default=300, help="how many variants of the structured-type template (default 300)")
     parser.add_argument("--report", type=Path, help="write the results to this file, as JSON")
     args = parser.parse_args(argv)
     args.work.mkdir(parents=True, exist_ok=True)
