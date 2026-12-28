@@ -252,6 +252,37 @@ class TestGate4EndToEnd(unittest.TestCase):
                 except Refused as refusal:
                     self.fail(f"the compiler refuses this now, so KD-008 in TRUST_LEDGER.md is out of date: {refusal}")
 
+    def test_kd_008_gate_refuses_all_ten_reproducers(self) -> None:
+        """Gate 4's contract-pattern check refuses all ten KD-008 reproducers and injected patterns in slice_guard."""
+        from check_contract_patterns import check_program as check_program_patterns
+
+        cases = sorted(main.parents[1] for main in OPEN_DEFECT.glob("*/src/main.rt"))
+        self.assertEqual(len(cases), 10)
+        for case in cases:
+            with self.subTest(reproducer=case.name):
+                self.assertTrue(
+                    check_program_patterns(case, ROOT),
+                    f"Gate 4 pattern check missed KD-008 case {case.name}",
+                )
+        for name, old, new in (
+            (
+                MAIN,
+                CLAIM,
+                "\n    ensures { let (LIMIT, _) = (result, 0) in LIMIT ≡ specs.status this-call.inputs.arguments }",
+            ),
+            (
+                SPEC,
+                "status arguments = elim (take_both (drop 1 arguments)) [ Some it ↦ decide it.0 it.1 | None ↦ 7 ]",
+                "status arguments = elim (take_both (drop 1 arguments)) [ Some LIMIT ↦ decide LIMIT.0 LIMIT.1 | Non ↦ 7 ]",
+            ),
+            (
+                GUARANTEE,
+                "  ensures = λ status _. status ≡ specs.status arguments;",
+                "  ensures = λ LIMIT _. LIMIT ≡ specs.status arguments;",
+            ),
+        ):
+            self.assert_refused("misleading KD-008 pattern binder", (name, old, new))
+
     def test_rattle_error_suite(self) -> None:
         """All 289 negative compiler tests in rattle/tests/errors/ fail with their exact expected stderr."""
         cases = sorted(p for p in ERROR_TESTS.rglob("*") if p.suffix in (".rs", ".rt"))
