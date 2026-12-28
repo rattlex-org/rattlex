@@ -5,10 +5,12 @@
 -- Target-independent wrapper per RFC-0001. References registered boundary assumption ASM-003.
 -- Zero custom axioms.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
-from native.Bool use eqb, eqb-eq-false_iff, ltb, ltb-eq-false_iff
+from Prim.Native.Nat use log2, suc, ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from native.Bits use log2_self-le, lt-log2_self, two-pow-le-two-pow, two-pow-lt-two-pow, two-pow-pos
+from native.Bool use eqb, eqb-eq-false_iff, eqb-eq-true_iff, ltb, ltb-eq-false_iff
+from rattlex_core.SliceGuard use IsPowerOfTwo
 from std.Bool use Bool, cond, false, not, true, ◌&&◌
-from std.Path use refl, ◌≡◌
+from std.Path use ap, refl, ◌≡◌
 
 abbrev pub U64_LIMIT : ℕ
 U64_LIMIT = 2 ^ 64
@@ -33,9 +35,12 @@ is_default_mode Preferred = false
 is_default_mode Bind = false
 is_default_mode Interleave = false
 
+abbrev pub is_power_of_two : ℕ → Bool
+is_power_of_two x = eqb x (2 ^ log2 x)
+
 abbrev pub valid_range_bool : NumaRange → ℕ → Bool
 valid_range_bool r page_size =
-    ltb 0 page_size
+    is_power_of_two page_size
     && ltb 0 r.len
     && eqb (r.addr % page_size) 0
     && eqb (r.len % page_size) 0
@@ -83,6 +88,22 @@ u64_limit_range_rejected mem r mode nodemask page_size host_outcome hge =
     let hlt : ltb (r.addr + r.len) U64_LIMIT ≡ false = (ltb-eq-false_iff (r.addr + r.len) U64_LIMIT).1 hge
     in let hv : valid_range_bool r page_size ≡ false = grind_qf hlt
     in rw hv refl
+
+-- 2c. `is_power_of_two` is what `P1-03a SPEC.spec` asks of a page size: the test passes for the powers of two, and for
+-- nothing else.
+pub is_power_of_two_exact : (x : ℕ) → (is_power_of_two x ≡ true → IsPowerOfTwo x) × (IsPowerOfTwo x → is_power_of_two x ≡ true)
+is_power_of_two_exact x = (λ passes. (log2 x, (eqb-eq-true_iff x (2 ^ log2 x)).0 passes), λ (exponent, is). rw is (passes exponent))
+  where
+    passes : (exponent : ℕ) → is_power_of_two (2 ^ exponent) ≡ true
+    passes exponent =
+        let low = log2_self-le (2 ^ exponent) (two-pow-pos exponent)
+        in let high = lt-log2_self (2 ^ exponent)
+        in let not_above : ¬ (exponent < log2 (2 ^ exponent)) =
+              λ above. omega only (low, two-pow-lt-two-pow exponent (log2 (2 ^ exponent)) above)
+        in let not_below : ¬ (log2 (2 ^ exponent) < exponent) =
+              λ below. omega only (high, two-pow-le-two-pow (suc (log2 (2 ^ exponent))) exponent omega)
+        in let same : exponent ≡ log2 (2 ^ exponent) = omega
+        in (eqb-eq-true_iff (2 ^ exponent) (2 ^ log2 (2 ^ exponent))).1 (ap (λ n. 2 ^ n) same)
 
 -- 3. A zero nodemask for any non-default NUMA mode is rejected with InvalidMask.
 pub zero_mask_rejected {ℓ} :

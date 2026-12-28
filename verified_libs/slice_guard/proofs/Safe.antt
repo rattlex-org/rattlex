@@ -84,11 +84,11 @@ accepted_are_safe source target is_zero =
                     ap (λ it. both it (specs.checked target) pair) first
                     ∙ ap (λ it. both (Ok 0) it pair) second)
                   ∙ is_zero) in
-                let (source_size, positive, source_align) = metadata source source_valid in
-                let (target_size, above, target_align) = metadata target target_valid in
+                let (source_size, _, source_align) = metadata source source_valid in
+                let (target_size, _, target_align) = metadata target target_valid in
                 let (reads, writes, apart) =
-                  validate_disjoint_pair_ok_sound source target it.0 it.1 source_size positive
-                    target_size above is in
+                  validate_disjoint_pair_ok_sound source target it.0 it.1 source_size source_align
+                    target_size target_align is in
                 record {
                   source_size = source_size;
                   source_align = source_align;

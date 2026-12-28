@@ -9,7 +9,7 @@
 kernel: both
 allow_native_ext: nat
 axioms: none
-substantive_count: 40
+substantive_count: 41
 boundary_stub_count: 2
 
 [substantive rattlex_core.Bitmap64.set_slot_marks_live]
@@ -81,8 +81,8 @@ block_sha256: 3c6153cca8d1e358f66d3df1bd4d901110e0e9897daee08b3a427751397547e2
 statement: "rattlex_core.SliceGuard.disjoint_sym" : (a : "rattlex_core.SliceGuard.VerifiedSlice") → (b : "rattlex_core.SliceGuard.VerifiedSlice") → "rattlex_core.SliceGuard.DisjointSlices" a b → "rattlex_core.SliceGuard.DisjointSlices" b a
 
 [substantive rattlex_core.SliceGuard.validate_slice_ok_sound]
-block_sha256: 432fe3b93999b282a47b737491a77142159fde93218d483a4f363ad688f825e3
-statement: "rattlex_core.SliceGuard.validate_slice_ok_sound" : (r : "rattlex_core.SliceGuard.RawTaintedSlice") → (v : "rattlex_core.SliceGuard.VerifiedSliceDesc") → "Prim.Native.Nat.◌<◌" (\nat 0) r.elem_size → "Prim.Native.Nat.◌<◌" (\nat 0) r.align → "std.Path.◌≡◌" {0} ("rattlex_core.SliceGuard.GuardResult" "rattlex_core.SliceGuard.VerifiedSliceDesc") ("rattlex_core.SliceGuard.validate_slice" r) ("rattlex_core.SliceGuard.ok" v) → "rattlex_core.SliceGuard.ValidSliceDescProp" r v
+block_sha256: d3b5fdadf297857d9b98327d1df39984ef0f8d8b002a34a1979160e5255722d2
+statement: "rattlex_core.SliceGuard.validate_slice_ok_sound" : (r : "rattlex_core.SliceGuard.RawTaintedSlice") → (v : "rattlex_core.SliceGuard.VerifiedSliceDesc") → "Prim.Native.Nat.◌<◌" (\nat 0) r.elem_size → "rattlex_core.SliceGuard.IsPowerOfTwo" r.align → "std.Path.◌≡◌" {0} ("rattlex_core.SliceGuard.GuardResult" "rattlex_core.SliceGuard.VerifiedSliceDesc") ("rattlex_core.SliceGuard.validate_slice" r) ("rattlex_core.SliceGuard.ok" v) → "rattlex_core.SliceGuard.ValidSliceDescProp" r v
 
 [substantive rattlex_core.SliceGuard.validate_slice_err_null]
 block_sha256: 1b263ee7a02fe436b5ff10ebb55ffc5bac1164706d2beed2913f89903bc21f41
@@ -105,43 +105,43 @@ block_sha256: c40ed3bc41b409d17e9577318b9f4a9c78f2cc2c199ec9c4ab83b665bd1f5a06
 statement: "rattlex_core.SliceGuard.validate_slice_never_overlap" : (r : "rattlex_core.SliceGuard.RawTaintedSlice") → "std.Logic.◌≢◌" {0} ("rattlex_core.SliceGuard.GuardResult" "rattlex_core.SliceGuard.VerifiedSliceDesc") ("rattlex_core.SliceGuard.validate_slice" r) ("rattlex_core.SliceGuard.err" "rattlex_core.SliceGuard.OverlappingBuffers")
 
 [substantive rattlex_core.SliceGuard.validate_disjoint_pair_ok_sound]
-block_sha256: b55ef47fe87350072a2247b78b62d50eff3e2dae25e443d99094b27993398306
-statement: "rattlex_core.SliceGuard.validate_disjoint_pair_ok_sound" : (src : "rattlex_core.SliceGuard.RawTaintedSlice") → (dst : "rattlex_core.SliceGuard.RawTaintedSlice") → (vs : "rattlex_core.SliceGuard.VerifiedSliceDesc") → (vd : "rattlex_core.SliceGuard.VerifiedSliceDesc") → "Prim.Native.Nat.◌<◌" (\nat 0) src.elem_size → "Prim.Native.Nat.◌<◌" (\nat 0) src.align → "Prim.Native.Nat.◌<◌" (\nat 0) dst.elem_size → "Prim.Native.Nat.◌<◌" (\nat 0) dst.align → "std.Path.◌≡◌" {0} ("rattlex_core.SliceGuard.GuardResult" ("rattlex_core.SliceGuard.VerifiedSliceDesc" × "rattlex_core.SliceGuard.VerifiedSliceDesc")) ("rattlex_core.SliceGuard.validate_disjoint_pair" src dst) ("rattlex_core.SliceGuard.ok" record {0 = vs; 1 = vd}) → "rattlex_core.SliceGuard.ValidSliceDescProp" src vs × "rattlex_core.SliceGuard.ValidSliceDescProp" dst vd × "rattlex_core.SliceGuard.DisjointDescsProp" vs vd
+block_sha256: 1e9ab0933a95d3d3af47a0c7f98d83f6bc661d7f9fd89170033c1cf53200e95c
+statement: "rattlex_core.SliceGuard.validate_disjoint_pair_ok_sound" : (src : "rattlex_core.SliceGuard.RawTaintedSlice") → (dst : "rattlex_core.SliceGuard.RawTaintedSlice") → (vs : "rattlex_core.SliceGuard.VerifiedSliceDesc") → (vd : "rattlex_core.SliceGuard.VerifiedSliceDesc") → "Prim.Native.Nat.◌<◌" (\nat 0) src.elem_size → "rattlex_core.SliceGuard.IsPowerOfTwo" src.align → "Prim.Native.Nat.◌<◌" (\nat 0) dst.elem_size → "rattlex_core.SliceGuard.IsPowerOfTwo" dst.align → "std.Path.◌≡◌" {0} ("rattlex_core.SliceGuard.GuardResult" ("rattlex_core.SliceGuard.VerifiedSliceDesc" × "rattlex_core.SliceGuard.VerifiedSliceDesc")) ("rattlex_core.SliceGuard.validate_disjoint_pair" src dst) ("rattlex_core.SliceGuard.ok" record {0 = vs; 1 = vd}) → "rattlex_core.SliceGuard.ValidSliceDescProp" src vs × "rattlex_core.SliceGuard.ValidSliceDescProp" dst vd × "rattlex_core.SliceGuard.DisjointDescsProp" vs vd
 
 [substantive rattlex_core.NumaModel.invalid_range_rejected]
-block_sha256: 2bc62b3e3c3fe0abc1be1b974785dbc43fc7d6d950e0b879184c9705b1a66f43
+block_sha256: 8f02e39f69226c3e05f662e73f704dd1ae2960032b9dbd8e633f3c2fc4c7239c
 statement: "rattlex_core.NumaModel.invalid_range_rejected" {ℓ} : (Mem : Type ℓ) → (mem : Mem) → (r : "rattlex_core.NumaModel.NumaRange") → (mode : "rattlex_core.NumaModel.NumaMode") → (nodemask : "Prim.Native.Nat.ℕ") → (page_size : "Prim.Native.Nat.ℕ") → (host_outcome : "rattlex_core.NumaModel.NumaResult") → "std.Path.◌≡◌" {0} "std.Bool.Bool" ("rattlex_core.NumaModel.valid_range_bool" r page_size) "std.Bool.false" → "std.Path.◌≡◌" {0} "rattlex_core.NumaModel.NumaResult" ("rattlex_core.NumaModel.apply_numa_hint" {ℓ} Mem mem r mode nodemask page_size host_outcome).1 ("rattlex_core.NumaModel.err" "rattlex_core.NumaModel.InvalidRange")
 
 [substantive rattlex_core.NumaModel.u64_limit_range_rejected]
-block_sha256: f005303e21e4271be8f9909d3dbaff52a9a96c630b2f471373fbe93e296d838b
+block_sha256: 9e5677c9a3b9731bec3d08aa58b6f5e80478137edb4f7e54891bd3fb1fb8dbc6
 statement: "rattlex_core.NumaModel.u64_limit_range_rejected" {ℓ} : (Mem : Type ℓ) → (mem : Mem) → (r : "rattlex_core.NumaModel.NumaRange") → (mode : "rattlex_core.NumaModel.NumaMode") → (nodemask : "Prim.Native.Nat.ℕ") → (page_size : "Prim.Native.Nat.ℕ") → (host_outcome : "rattlex_core.NumaModel.NumaResult") → "Prim.Native.Nat.◌≤◌" "rattlex_core.NumaModel.U64_LIMIT" ("Prim.Native.Nat.◌+◌" r.addr r.len) → "std.Path.◌≡◌" {0} "rattlex_core.NumaModel.NumaResult" ("rattlex_core.NumaModel.apply_numa_hint" {ℓ} Mem mem r mode nodemask page_size host_outcome).1 ("rattlex_core.NumaModel.err" "rattlex_core.NumaModel.InvalidRange")
 
 [substantive rattlex_core.NumaModel.zero_mask_rejected]
-block_sha256: eb16ff9f9884e70fc3c922d7a471c3a6e5c0a99152a3bb04d22ca4ccb96fb53a
+block_sha256: 3cc1c5b32adbbe6b66dae6d770ede6c871d6647ef071a0031a46ce838e051681
 statement: "rattlex_core.NumaModel.zero_mask_rejected" {ℓ} : (Mem : Type ℓ) → (mem : Mem) → (r : "rattlex_core.NumaModel.NumaRange") → (mode : "rattlex_core.NumaModel.NumaMode") → (nodemask : "Prim.Native.Nat.ℕ") → (page_size : "Prim.Native.Nat.ℕ") → (host_outcome : "rattlex_core.NumaModel.NumaResult") → "std.Path.◌≡◌" {0} "std.Bool.Bool" ("rattlex_core.NumaModel.valid_range_bool" r page_size) "std.Bool.true" → "std.Path.◌≡◌" {0} "Prim.Native.Nat.ℕ" nodemask (\nat 0) → "std.Path.◌≡◌" {0} "std.Bool.Bool" ("rattlex_core.NumaModel.is_default_mode" mode) "std.Bool.false" → "std.Path.◌≡◌" {0} "rattlex_core.NumaModel.NumaResult" ("rattlex_core.NumaModel.apply_numa_hint" {ℓ} Mem mem r mode nodemask page_size host_outcome).1 ("rattlex_core.NumaModel.err" "rattlex_core.NumaModel.InvalidMask")
 
 [substantive rattlex_core.NumaModel.valid_hint_forwards_host]
-block_sha256: 3238320bdb40d30b764722d2893742563946825d3812ea48e4fbcc4b4d92bfbf
+block_sha256: d5436b332dc71f384769b5f1fb53f02ff5f3cc557949f9aff9103032a908c8b7
 statement: "rattlex_core.NumaModel.valid_hint_forwards_host" {ℓ} : (Mem : Type ℓ) → (mem : Mem) → (r : "rattlex_core.NumaModel.NumaRange") → (mode : "rattlex_core.NumaModel.NumaMode") → (nodemask : "Prim.Native.Nat.ℕ") → (page_size : "Prim.Native.Nat.ℕ") → (host_outcome : "rattlex_core.NumaModel.NumaResult") → "std.Path.◌≡◌" {0} "std.Bool.Bool" ("rattlex_core.NumaModel.valid_range_bool" r page_size) "std.Bool.true" → "Prim.Native.Nat.◌<◌" (\nat 0) nodemask → "std.Path.◌≡◌" {0} "rattlex_core.NumaModel.NumaResult" ("rattlex_core.NumaModel.apply_numa_hint" {ℓ} Mem mem r mode nodemask page_size host_outcome).1 host_outcome
 
 [substantive rattlex_core.SafeTensors.header_in_bounds]
-block_sha256: c59d231194ba7d01d7f7d53c2aada6183ba88089aac826820fe5f9adec9ff94f
-statement: "rattlex_core.SafeTensors.header_in_bounds" : (f : "rattlex_core.SafeTensors.SafeTensorsFile") → "Prim.Native.Nat.◌≤◌" (\nat 8) ("rattlex_core.SafeTensors.data_base" f) × "Prim.Native.Nat.◌≤◌" ("rattlex_core.SafeTensors.data_base" f) f.file_size × "Prim.Native.Nat.◌≤◌" f.file_size "rattlex_core.SafeTensors.U64_LIMIT"
+block_sha256: 04051b0e9bda120390412ad70186d70ee197859c735ff0432bff1d408c44f029
+statement: "rattlex_core.SafeTensors.header_in_bounds" : (f : "rattlex_core.SafeTensors.SafeTensorsFile") → "Prim.Native.Nat.◌≤◌" (\nat 8) ("rattlex_core.SafeTensors.data_base" f) × "Prim.Native.Nat.◌≤◌" ("rattlex_core.SafeTensors.data_base" f) f.file_size × "Prim.Native.Nat.◌<◌" f.file_size "rattlex_core.SafeTensors.U64_LIMIT"
 
 [substantive rattlex_core.SafeTensors.tensor_abs_bounds]
-block_sha256: b661edf1c20823b878a930a56912062efd44ff92d78c46d3384eb7325a783acb
-statement: "rattlex_core.SafeTensors.tensor_abs_bounds" : (f : "rattlex_core.SafeTensors.SafeTensorsFile") → (t : "rattlex_core.SafeTensors.TensorEntry" f) → "Prim.Native.Nat.◌≤◌" ("rattlex_core.SafeTensors.data_base" f) ("rattlex_core.SafeTensors.abs_start" f t) × "Prim.Native.Nat.◌≤◌" ("rattlex_core.SafeTensors.abs_start" f t) ("rattlex_core.SafeTensors.abs_end" f t) × "Prim.Native.Nat.◌≤◌" ("rattlex_core.SafeTensors.abs_end" f t) f.file_size × "Prim.Native.Nat.◌≤◌" ("rattlex_core.SafeTensors.abs_end" f t) "rattlex_core.SafeTensors.U64_LIMIT"
+block_sha256: 2f2d0b45ced75ef78f000940cad6e1e838500b1ce4ce94620bf2a4831b1b1fa4
+statement: "rattlex_core.SafeTensors.tensor_abs_bounds" : (f : "rattlex_core.SafeTensors.SafeTensorsFile") → (t : "rattlex_core.SafeTensors.TensorEntry" f) → "Prim.Native.Nat.◌≤◌" ("rattlex_core.SafeTensors.data_base" f) ("rattlex_core.SafeTensors.abs_start" f t) × "Prim.Native.Nat.◌≤◌" ("rattlex_core.SafeTensors.abs_start" f t) ("rattlex_core.SafeTensors.abs_end" f t) × "Prim.Native.Nat.◌≤◌" ("rattlex_core.SafeTensors.abs_end" f t) f.file_size × "Prim.Native.Nat.◌<◌" ("rattlex_core.SafeTensors.abs_end" f t) "rattlex_core.SafeTensors.U64_LIMIT"
 
 [substantive rattlex_core.SafeTensors.tensor_mmap_ptr_in_bounds]
-block_sha256: 4d22873ca1896f05bfe305f4ce7dcf950812439267accef1cef98236fa63911c
-statement: "rattlex_core.SafeTensors.tensor_mmap_ptr_in_bounds" : (f : "rattlex_core.SafeTensors.SafeTensorsFile") → (m : "rattlex_core.SafeTensors.ReadOnlyMmap" f) → (t : "rattlex_core.SafeTensors.TensorEntry" f) → "Prim.Native.Nat.◌≤◌" m.map_base ("rattlex_core.SafeTensors.tensor_vaddr_start" f m t) × "Prim.Native.Nat.◌≤◌" ("rattlex_core.SafeTensors.tensor_vaddr_start" f m t) ("rattlex_core.SafeTensors.tensor_vaddr_end" f m t) × "Prim.Native.Nat.◌≤◌" ("rattlex_core.SafeTensors.tensor_vaddr_end" f m t) ("Prim.Native.Nat.◌+◌" m.map_base f.file_size) × "Prim.Native.Nat.◌≤◌" ("rattlex_core.SafeTensors.tensor_vaddr_end" f m t) "rattlex_core.SafeTensors.U64_LIMIT"
+block_sha256: 8fb78232da60c1dd54e5b37ac4847f0c970bce1e088fecf6416d7ba1480dc105
+statement: "rattlex_core.SafeTensors.tensor_mmap_ptr_in_bounds" : (f : "rattlex_core.SafeTensors.SafeTensorsFile") → (m : "rattlex_core.SafeTensors.ReadOnlyMmap" f) → (t : "rattlex_core.SafeTensors.TensorEntry" f) → "Prim.Native.Nat.◌≤◌" m.map_base ("rattlex_core.SafeTensors.tensor_vaddr_start" f m t) × "Prim.Native.Nat.◌≤◌" ("rattlex_core.SafeTensors.tensor_vaddr_start" f m t) ("rattlex_core.SafeTensors.tensor_vaddr_end" f m t) × "Prim.Native.Nat.◌≤◌" ("rattlex_core.SafeTensors.tensor_vaddr_end" f m t) ("Prim.Native.Nat.◌+◌" m.map_base f.file_size) × "Prim.Native.Nat.◌<◌" ("rattlex_core.SafeTensors.tensor_vaddr_end" f m t) "rattlex_core.SafeTensors.U64_LIMIT"
 
 [substantive rattlex_core.SafeTensors.tensor_elem_in_bounds]
-block_sha256: 8c5a11571b8f6e67ef19e5239a3b47c4645dd28ec6f06d4bb6bd9ea31a9ecc2d
-statement: "rattlex_core.SafeTensors.tensor_elem_in_bounds" : (f : "rattlex_core.SafeTensors.SafeTensorsFile") → (m : "rattlex_core.SafeTensors.ReadOnlyMmap" f) → (t : "rattlex_core.SafeTensors.TensorEntry" f) → (i : "Prim.Native.Nat.ℕ") → "Prim.Native.Nat.◌<◌" i t.elem_count → "Prim.Native.Nat.◌≤◌" ("Prim.Native.Nat.◌+◌" ("Prim.Native.Nat.◌+◌" ("rattlex_core.SafeTensors.tensor_vaddr_start" f m t) ("Prim.Native.Nat.◌*◌" i t.dtype_bytes)) t.dtype_bytes) ("rattlex_core.SafeTensors.tensor_vaddr_end" f m t) × "Prim.Native.Nat.◌≤◌" ("Prim.Native.Nat.◌+◌" ("Prim.Native.Nat.◌+◌" ("rattlex_core.SafeTensors.tensor_vaddr_start" f m t) ("Prim.Native.Nat.◌*◌" i t.dtype_bytes)) t.dtype_bytes) ("Prim.Native.Nat.◌+◌" m.map_base f.file_size) × "Prim.Native.Nat.◌≤◌" ("Prim.Native.Nat.◌+◌" ("Prim.Native.Nat.◌+◌" ("rattlex_core.SafeTensors.tensor_vaddr_start" f m t) ("Prim.Native.Nat.◌*◌" i t.dtype_bytes)) t.dtype_bytes) "rattlex_core.SafeTensors.U64_LIMIT"
+block_sha256: 165271307ab1e4785ee219f9e64c91baf416e9a7c36fa40731d7dc671721d9e8
+statement: "rattlex_core.SafeTensors.tensor_elem_in_bounds" : (f : "rattlex_core.SafeTensors.SafeTensorsFile") → (m : "rattlex_core.SafeTensors.ReadOnlyMmap" f) → (t : "rattlex_core.SafeTensors.TensorEntry" f) → (i : "Prim.Native.Nat.ℕ") → "Prim.Native.Nat.◌<◌" i t.elem_count → "Prim.Native.Nat.◌≤◌" ("Prim.Native.Nat.◌+◌" ("Prim.Native.Nat.◌+◌" ("rattlex_core.SafeTensors.tensor_vaddr_start" f m t) ("Prim.Native.Nat.◌*◌" i t.dtype_bytes)) t.dtype_bytes) ("rattlex_core.SafeTensors.tensor_vaddr_end" f m t) × "Prim.Native.Nat.◌≤◌" ("Prim.Native.Nat.◌+◌" ("Prim.Native.Nat.◌+◌" ("rattlex_core.SafeTensors.tensor_vaddr_start" f m t) ("Prim.Native.Nat.◌*◌" i t.dtype_bytes)) t.dtype_bytes) ("Prim.Native.Nat.◌+◌" m.map_base f.file_size) × "Prim.Native.Nat.◌<◌" ("Prim.Native.Nat.◌+◌" ("Prim.Native.Nat.◌+◌" ("rattlex_core.SafeTensors.tensor_vaddr_start" f m t) ("Prim.Native.Nat.◌*◌" i t.dtype_bytes)) t.dtype_bytes) "rattlex_core.SafeTensors.U64_LIMIT"
 
 [substantive rattlex_core.SafeTensors.disjoint_rel_implies_disjoint_mmap]
-block_sha256: f33b42a6dce81819666314a0e555716e4bc1d03cf7acea5f4bb748f7c4650821
+block_sha256: 8a52024af49ebe5d72baec2ac9c59ff0bee06005a81522fa75a3aad742498198
 statement: "rattlex_core.SafeTensors.disjoint_rel_implies_disjoint_mmap" : (f : "rattlex_core.SafeTensors.SafeTensorsFile") → (m : "rattlex_core.SafeTensors.ReadOnlyMmap" f) → (t1 : "rattlex_core.SafeTensors.TensorEntry" f) → (t2 : "rattlex_core.SafeTensors.TensorEntry" f) → "std.Logic.◌⊎◌" {0, 0} ("Prim.Native.Nat.◌≤◌" t1.rel_end t2.rel_start) ("Prim.Native.Nat.◌≤◌" t2.rel_end t1.rel_start) → "std.Logic.◌⊎◌" {0, 0} ("Prim.Native.Nat.◌≤◌" ("rattlex_core.SafeTensors.tensor_vaddr_end" f m t1) ("rattlex_core.SafeTensors.tensor_vaddr_start" f m t2)) ("Prim.Native.Nat.◌≤◌" ("rattlex_core.SafeTensors.tensor_vaddr_end" f m t2) ("rattlex_core.SafeTensors.tensor_vaddr_start" f m t1))
 
 [substantive rattlex_core.QuantMath.standard_ml_formats_exact]
@@ -169,7 +169,7 @@ block_sha256: 0f5bef58030ca96eef983d14aaf5f6e30dd2fa6748173d4c18383df39bdfbcd2
 statement: "rattlex_core.QuantMath.dequant_roundtrip_error_half_step" : (x : "Prim.Native.Nat.ℕ") → (q : "Prim.Native.Nat.ℕ") → "Prim.Native.Nat.◌<◌" "Prim.Native.Nat.zero" q → "Prim.Native.Nat.◌≤◌" ("rattlex_core.QuantMath.quant_round" x q) ("Prim.Native.Nat.◌+◌" x ("Prim.Native.Nat.◌/◌" q (\nat 2))) × "Prim.Native.Nat.◌≤◌" x ("Prim.Native.Nat.◌+◌" ("rattlex_core.QuantMath.quant_round" x q) ("Prim.Native.Nat.◌-◌" q ("Prim.Native.Nat.◌/◌" q (\nat 2))))
 
 [boundary_stub rattlex_core.NumaModel.numa_hint_preserves_memory]
-block_sha256: c41229e23344592257326cfdce90e052b3bdecf46bcbc461c5f0c647e2f14295
+block_sha256: 5b82fda6d2b798ad0e8b02481a428b38baf5bd27e66f4492fbd5f93d514fea29
 statement: "rattlex_core.NumaModel.numa_hint_preserves_memory" {ℓ} : (Mem : Type ℓ) → (mem : Mem) → (r : "rattlex_core.NumaModel.NumaRange") → (mode : "rattlex_core.NumaModel.NumaMode") → (nodemask : "Prim.Native.Nat.ℕ") → (page_size : "Prim.Native.Nat.ℕ") → (host_outcome : "rattlex_core.NumaModel.NumaResult") → "std.Path.◌≡◌" {ℓ} Mem ("rattlex_core.NumaModel.apply_numa_hint" {ℓ} Mem mem r mode nodemask page_size host_outcome).0 mem
 
 [boundary_stub rattlex_core.SafeTensors.readonly_mmap_preserves_view]
@@ -179,6 +179,10 @@ statement: "rattlex_core.SafeTensors.readonly_mmap_preserves_view" {ℓ} : (View
 [substantive rattlex_core.SegmentAddr.slot_ptr_aligned]
 block_sha256: 83a90790c9fda62f5a4c628a8922d331d0b6a2acbcc6d93b62d6ce8538d4b611
 statement: "rattlex_core.SegmentAddr.slot_ptr_aligned" : (s : "rattlex_core.SegmentAddr.SegmentLayout") → (idx : "Prim.Native.Nat.ℕ") → "std.Path.◌≡◌" {0} "Prim.Native.Nat.ℕ" ("Prim.Native.Nat.◌%◌" ("rattlex_core.SegmentAddr.slot_ptr" s idx) s.block_size) (\nat 0)
+
+[substantive rattlex_core.NumaModel.is_power_of_two_exact]
+block_sha256: 23a3b875132dbf677948f707fed5c1c6f129b9ba81e64147b04ddc6532799718
+statement: "rattlex_core.NumaModel.is_power_of_two_exact" : (x : "Prim.Native.Nat.ℕ") → ("std.Path.◌≡◌" {0} "std.Bool.Bool" ("rattlex_core.NumaModel.is_power_of_two" x) "std.Bool.true" → "rattlex_core.SliceGuard.IsPowerOfTwo" x) × ("rattlex_core.SliceGuard.IsPowerOfTwo" x → "std.Path.◌≡◌" {0} "std.Bool.Bool" ("rattlex_core.NumaModel.is_power_of_two" x) "std.Bool.true")
 
 [public_surface rattlex_core.Bitmap64]
 | def U64_BOUND
@@ -220,11 +224,13 @@ statement: "rattlex_core.SegmentAddr.slot_ptr_aligned" : (s : "rattlex_core.Segm
 | def apply_numa_hint
 | def check_numa_args
 | def is_default_mode
+| def is_power_of_two
 | def valid_range_bool
 | field NumaRange.addr
 | field NumaRange.len
 | record NumaRange
 | sealed invalid_range_rejected
+| sealed is_power_of_two_exact
 | sealed numa_hint_preserves_memory
 | sealed u64_limit_range_rejected
 | sealed valid_hint_forwards_host
@@ -319,6 +325,7 @@ statement: "rattlex_core.SegmentAddr.slot_ptr_aligned" : (s : "rattlex_core.Segm
 | data GuardResult
 | def DisjointDescsProp
 | def DisjointSlices
+| def IsPowerOfTwo
 | def U64_LIMIT
 | def ValidSliceDescProp
 | def disjoint_descs_bool

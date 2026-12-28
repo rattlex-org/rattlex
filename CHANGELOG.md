@@ -6,6 +6,11 @@ All notable changes to **RattleX** (forked from `anthropics/rattle` at commit `3
 
 ## [Unreleased]
 
+### A Specification for `safetensors` Headers (`RFC-0007`)
+- **`P2-03a` is new**: its frozen `SPEC.spec` says which files the header checker of `v0.2` accepts. The checker itself comes later. [RFC-0007](./rfcs/0007-safetensors-header-check.md)
+- **Three models now say what their specs say (`KD-005`)**: `SafeTensors` lets no file or mapping reach `2^64`, and `SliceGuard` and `NumaModel` ask for a power of two where they only asked for more than 0. Six locked statements changed. `slice_guard` checked this already, so its program and its executable are the same.
+- **`is_power_of_two_exact` is new**: `rattlex_core` has 41 substantive theorems.
+
 ---
 
 ## [v0.1.1] - 2026-12-28
