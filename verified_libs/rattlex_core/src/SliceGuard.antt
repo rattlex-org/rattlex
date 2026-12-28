@@ -221,7 +221,7 @@ validate_slice_ok_sound r v hsz hal h =
            )
     go_cnt false _ heq = go_null (eqb r.ptr 0) refl heq
 
--- 5. `validate_slice` Err(NullPointer) exact characterization.
+-- 5. `validate_slice` Err(NullPointer) error soundness (one-way necessary condition matching P1-02a SPEC.spec).
 pub validate_slice_err_null : (r : RawTaintedSlice) → validate_slice r ≡ err NullPointer
     → (0 < r.elem_count) × (r.ptr ≡ 0)
 validate_slice_err_null r h = go_cnt (eqb r.elem_count 0) refl h
@@ -281,7 +281,7 @@ validate_slice_err_null r h = go_cnt (eqb r.elem_count 0) refl h
     go_cnt true _ heq = cc
     go_cnt false hb heq = go_null (eqb r.ptr 0) refl ((eqb-eq-false_iff r.elem_count 0).0 (sym hb)) heq
 
--- 6. `validate_slice` Err(MisalignedPointer) exact characterization.
+-- 6. `validate_slice` Err(MisalignedPointer) error soundness (one-way necessary condition matching P1-02a SPEC.spec).
 pub validate_slice_err_misaligned : (r : RawTaintedSlice) → validate_slice r ≡ err MisalignedPointer
     → (0 < r.elem_count) × (0 < r.ptr) × (r.ptr % r.align ≢ 0)
 validate_slice_err_misaligned r h = go_cnt (eqb r.elem_count 0) refl h
@@ -342,7 +342,7 @@ validate_slice_err_misaligned r h = go_cnt (eqb r.elem_count 0) refl h
     go_cnt true _ heq = cc
     go_cnt false hb heq = go_null (eqb r.ptr 0) refl ((eqb-eq-false_iff r.elem_count 0).0 (sym hb)) heq
 
--- 7. `validate_slice` Err(ByteLengthOverflow) exact characterization.
+-- 7. `validate_slice` Err(ByteLengthOverflow) error soundness (one-way necessary condition matching P1-02a SPEC.spec).
 pub validate_slice_err_len_overflow : (r : RawTaintedSlice) → validate_slice r ≡ err ByteLengthOverflow
     → U64_LIMIT ≤ r.elem_count * r.elem_size
 validate_slice_err_len_overflow r h = go_cnt (eqb r.elem_count 0) h
@@ -402,7 +402,7 @@ validate_slice_err_len_overflow r h = go_cnt (eqb r.elem_count 0) h
     go_cnt true heq = cc
     go_cnt false heq = go_null (eqb r.ptr 0) heq
 
--- 8. `validate_slice` Err(AddressWraparound) exact characterization.
+-- 8. `validate_slice` Err(AddressWraparound) error soundness (one-way necessary condition matching P1-02a SPEC.spec).
 pub validate_slice_err_addr_wrap : (r : RawTaintedSlice) → validate_slice r ≡ err AddressWraparound
     → (0 < r.elem_count)
       × (r.elem_count * r.elem_size < U64_LIMIT)

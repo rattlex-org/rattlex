@@ -31,7 +31,7 @@ The gates are:
    No locked file changes unnoticed, and there is no unregistered axiom, AnTT `?hole`, `sorry`, `--unproved`, Bazel `proved = False`, or proof where no gate would check it.
 2. **Gate 2: all AnTT proofs** (about 1 min in CI, 4 s on your machine once `antt` is built):
    `python3 -I scripts/check_proofs.py`
-   Both kernels, the fast `judge` and the Aeneas-verified `proved`, accept every proof with no axioms, and every locked statement still says the same.
+   Both kernels—the fast `judge` and the `proved` kernel (whose core rules upstream states were verified via Aeneas, though the Lean proof is unpublished)—accept every proof with no axioms, and every locked statement still says the same.
 3. **Gate 3: tests on a real kernel and CPU** (less than a minute in CI):
    `python3 -I scripts/run_c_suites.py`
    C suites on Linux x86-64 for the bitmap, the FFI guard, `mbind`, >128 GiB of mappings, `safetensors` files and AVX2/VNNI, with no compiler warnings, and the Python tests of the bridge and the `safetensors` parser.

@@ -76,13 +76,15 @@ vnni_quad_mac_bound u0 u1 u2 u3 s0 s1 s2 s3 hu0 hu1 hu2 hu3 hs0 hs1 hs2 hs3 =
     in let p3 : u3 * s3 ≤ 255 * 128 = mul-le-mul {n₁ = u3} {m₁ = s3} {n₂ = 255} {m₂ = 128} omega omega
     in omega (p0, p1, p2, p3)
 
--- Theorem 4: Up to 16,384 VNNI quad-MAC groups (65,536 INT8 inner dims) strictly cannot overflow i32 (< 2^31).
+-- Theorem 4: Arithmetic bound (not yet a full dot-product sum model, planned for v0.3):
+-- assuming k <= 16,384 quad-MAC groups (65,536 INT8 dims) and acc <= k * 130,560, strictly acc < 2^31.
 pub vnni_i32_no_overflow : (k acc : ℕ) → k ≤ 16384 → acc ≤ k * 130560 → acc < 2 ^ 31
 vnni_i32_no_overflow k acc hk hacc = omega
 
 -- ---- 3. Universal Quantization Rounding & Dot-Product Error Bounds ----
 
--- Theorem 5: Inductive step for linear error-bound contracts (|y_hat - y| <= n * eps).
+-- Theorem 5: Single arithmetic induction step (not yet a full dot-product error model, planned for v0.3):
+-- err_sum <= n * eps and e <= eps imply err_sum + e <= (n + 1) * eps.
 pub quant_dot_error_step : (n err_sum e eps : ℕ) → err_sum ≤ n * eps → e ≤ eps
     → err_sum + e ≤ (n + 1) * eps
 quant_dot_error_step n err_sum e eps hsum he = omega

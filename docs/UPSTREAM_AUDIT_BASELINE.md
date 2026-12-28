@@ -13,7 +13,7 @@ This report establishes a machine-counted baseline of what is verified versus un
 | Tree | Key Measured Facts | Practical Impact on RattleX |
 | :--- | :--- | :--- |
 | **`rattle/`** | **523** Bazel `proved = False` targets (**515** test/example/harness + **8** non-test tools/utilities); **12** `unproved` modules across `core`/`alloc`/`std` (`0` in `access`, `arena`, `bump`, `global`, `heap`, `os`); **1** conditional compiler verdict (`//compiler/cli/rattle`: MIR-only, **141** AnTT facade axioms) | `rattle verdict` and Gate 4 reject any program that reaches an `unproved` module or foreign function. `build/rattle` is built with `--unproved`, so Gate 4 alone trusts it; **`Gate 4 Recheck` (`#29`) removes `build/rattle` from the TCB** for verified programs (`slice_guard` is now `Tier 2`). |
-| **`antt/`** | `kernels/judge`: **20,606** non-test Rust LOC; `kernels/proved`: **20,168** non-test Rust LOC (**2,205** unverified wrapper `src/` + **15,781** Aeneas-translated `kernel/src/` + **2,125** `unsafe` `store/src/` + **57** `wide/src/`); `antt-native`: **1,685** Rust LOC (`nat`, `string`, `char`, `list`); `soundness-record.md`: **6** open soundness classes + **62** open misreading rows | Gate 2 and Gate 4 Recheck run **both** kernels (`--kernel both`) with zero axioms; Gate 2 `check_notation.py` + `antt tokens` mitigates name/operator misreadings (`E269` logged in `known_fail/`). `antt-native` (`nat`, `char`, `string`) is an active TCB boundary and is now explicitly registered in `TRUST_LEDGER.md`. |
+| **`antt/`** | `kernels/judge`: **20,411** non-test Rust LOC; `kernels/proved`: **19,741** non-test Rust LOC (**2,205** unverified wrapper `src/` + **15,781** Aeneas-translated `kernel/src/` + **1,698** `unsafe` `store/src/` + **57** `wide/src/`); `antt-native`: **1,685** Rust LOC (`nat`, `string`, `char`, `list`); `soundness-record.md`: **6** open soundness classes + **62** open misreading rows | Gate 2 and Gate 4 Recheck run **both** kernels (`--kernel both`) with zero axioms; Gate 2 `check_notation.py` + `antt tokens` mitigates name/operator misreadings (`E269` logged in `known_fail/`). `antt-native` (`nat`, `char`, `string`) is an active TCB boundary and is now explicitly registered in `TRUST_LEDGER.md`. |
 | **`x86-model/`** | **0** `sorry` and **0** `axiom` across all `.lean` and `.antt` files | Formally models `mbind`, `mmap`, `VPDPBUSD`, `BF16`, `FP16`, and `FP8`. However, `rattle/logic/linux/calls/src/Calls.antt:538` excludes `mbind`/`mlock*` from Rattle's Linux syscall whitelist, placing `P1-03` `.rt` wiring into `v0.2`. |
 
 ---
@@ -49,8 +49,8 @@ Any `.rt` program that reaches one of these modules is rejected by `rattle verdi
 
 ### 2.3 `--unproved` Code Paths and `extern` Boundaries
 
-- **121** non-comment occurrences of `--unproved` / `--unproved-module` exist in `rattle/` (CLI argument parsing, Bazel rule plumbing, test scripts, and bootstrap build scripts `rattle/bootstrap/steps.sh:141,236` and `rattle/bootstrap/recheck/listing.sh:24`).
-- `extern "..."` blocks appear in **3** production `rattle/library/` files (`core/src/ffi.rt`, `core/src/ffi/function.rt`, `global/src/lib.rt`) and **27** production `rattle/compiler/` files (principally `compiler/antt/src/facade.rt` plus FFI adapter/resolution support).
+- **118** non-Markdown, non-comment lines containing `--unproved` or `--unproved-module` exist in `rattle/` (`108` in `.sh` scripts, `7` in `.rt` sources, `3` in `.bzl` rules — including CLI argument parsing, Bazel rule plumbing, test scripts, and bootstrap build scripts `rattle/bootstrap/steps.sh:141,236` and `rattle/bootstrap/recheck/listing.sh:24`; plus `8` in `.md` docs and `7` in code comments = `133` raw lines).
+- Production `extern "..." {` blocks (non-test `.rt`/`.rs` files under `rattle/library/` and `rattle/compiler/`) appear in **1** library file (`rattle/library/global/src/lib.rt`, declaring `unsafe extern "Rattle"` allocator hooks) and **1** compiler file (`rattle/compiler/antt/src/facade.rt`, declaring `unsafe extern "Rust"` for the 141 AnTT facade functions). *(An earlier draft counted `3` and `27` by matching doc comments in `core/src/ffi*.rt` and compiler diagnostic strings; corrected in `v0.1.1`. Outside `library/` and `compiler/`, bootstrap image Rust sources under `rattle/bootstrap/image/` and `rattle/third_party/llvm-libc/bootstrap/image/memory.rs` also declare `extern "C"` blocks/functions.)*
 - **Mitigation in RattleX**: `scripts/check_assumptions.py` strictly forbids `proved = False`, `unproved = [...]`, and `--unproved` anywhere outside upstream roots, and PR `#29` (`scripts/recheck_verdicts.py`) re-checks `.rt` proofs with both AnTT kernels on an isolated CI runner that never executes `build/rattle`.
 
 ---
@@ -61,12 +61,12 @@ Any `.rt` program that reaches one of these modules is rejected by `rattle verdi
 
 | Component | Files | Non-Test LOC | Verification & Audit Status |
 | :--- | :---: | :---: | :--- |
-| `antt/kernels/judge/` | 32 | 20,606 | Fast cubical kernel; unaudited |
-| `antt/kernels/proved/src/` | 6 | 2,205 | Unverified outer wrapper (`books.rs`, `grammar.rs`, `lib.rs`, etc.); LEB128/count wraparound fixes landed in PRs `#15` & `#28` |
+| `antt/kernels/judge/` | 31 | 20,411 | Fast cubical kernel; unaudited (excludes `src/raw/tests.rs`, 195 LOC) |
+| `antt/kernels/proved/src/` | 6 | 2,205 | Unverified outer wrapper (`books.rs`, `grammar.rs`, `lib.rs`, etc.); LEB128/count wraparound fixes landed in PRs `#15`, `#28`, and commit `8e458abaa` |
 | `antt/kernels/proved/kernel/src/` | 56 | 15,781 | Aeneas-translated core rules; upstream Lean proof is **not** included in the public snapshot |
-| `antt/kernels/proved/store/src/` | 8 | 2,125 | `unsafe` storage layer beneath `proved` (`#![forbid(unsafe_code)]` exempted per `antt/Cargo.toml`) |
+| `antt/kernels/proved/store/src/` | 6 | 1,698 | `unsafe` storage layer beneath `proved` (`#![forbid(unsafe_code)]` exempted per `antt/Cargo.toml`; excludes `store/src/{raw,life}/tests.rs`, 427 LOC) |
 | `antt/kernels/proved/wide/src/` | 1 | 57 | Wide arithmetic support |
-| **`antt/kernels/proved/` Subtotal** | **71** | **20,168** | Checked alongside `judge` via `--kernel both` in Gate 2 and Gate 4 Recheck |
+| **`antt/kernels/proved/` Subtotal** | **69** | **19,741** | Checked alongside `judge` via `--kernel both` in Gate 2 and Gate 4 Recheck |
 
 ### 3.2 Native Extensions (`antt/crates/antt-native/src/`, `1,685` LOC)
 
@@ -103,7 +103,7 @@ Bugs in native extensions (`N1`–`N3` in `antt/docs/soundness-record.md`) bypas
 
 ## 5. Gaps Registered into `TRUST_LEDGER.md` and `P0-04`
 
-1. Updated [`TRUST_LEDGER.md`](../TRUST_LEDGER.md) with accurate `antt/kernels/proved/` LOC breakdown (`20,168` non-test LOC across wrapper, Aeneas core, and `unsafe` store) and added a dedicated TCB row for **`antt/crates/antt-native/`** (`nat`, `char`, `string`).
+1. Updated [`TRUST_LEDGER.md`](../TRUST_LEDGER.md) with accurate `antt/kernels/proved/` LOC breakdown (`19,741` non-test LOC across wrapper, Aeneas core, `unsafe` store, and `wide`, excluding `tests.rs`) and added a dedicated TCB row for **`antt/crates/antt-native/`** (`nat`, `char`, `string`).
 2. Cross-linked this baseline into `U0-01` ([`BLUEPRINT.md`](../BLUEPRINT.md)) and [`Issue #11`](https://github.com/rattlex-org/rattlex/issues/11) (`P0-04` tracking issue), where PRs `#15` (`#1446/#1451/#1452`) and `#28` (12 Open Rattle AnTT fixes + `E269` MRE) are logged.
 3. Deferred intrusive compiler/heap rewrites (`P1-01` heap rewrite, `P1-02b` `.so` codegen pass, `P1-03` `mbind` whitelist change) to `v0.2` so `v0.1` closes cleanly on verified toolchain fixes, `U0-01`, and the first dual-kernel `Tier 2` program (`slice_guard`).
 
@@ -112,11 +112,22 @@ Bugs in native extensions (`N1`–`N3` in `antt/docs/soundness-record.md`) bypas
 ## 6. Reproduction Commands
 
 ```bash
-# 1. Count non-test .rs LOC in antt/kernels/proved and antt/kernels/judge
+# 1. Count non-test .rs LOC in antt/kernels/judge, antt/kernels/proved, and antt/crates/antt-native
 python3 -c '
 from pathlib import Path
-for p in ["antt/kernels/judge", "antt/kernels/proved", "antt/kernels/proved/src", "antt/kernels/proved/kernel/src", "antt/kernels/proved/store/src", "antt/crates/antt-native/src"]:
-    files = [f for f in Path(p).rglob("*.rs") if "tests" not in f.parts and "target" not in f.parts]
+for p in [
+    "antt/kernels/judge",
+    "antt/kernels/proved",
+    "antt/kernels/proved/src",
+    "antt/kernels/proved/kernel/src",
+    "antt/kernels/proved/store/src",
+    "antt/kernels/proved/wide/src",
+    "antt/crates/antt-native/src",
+]:
+    files = [
+        f for f in Path(p).rglob("*.rs")
+        if "tests" not in f.parts and "target" not in f.parts and f.name != "tests.rs"
+    ]
     print(f"{p:35s}: {len(files):3d} files, {sum(len(f.read_text().splitlines()) for f in files):6d} LOC")
 '
 
@@ -132,5 +143,30 @@ hits = [f"{p}:{i}" for p in Path("x86-model").rglob("*") if p.suffix in (".lean"
         for i, l in enumerate(p.read_text(errors="ignore").splitlines(), 1)
         if not l.lstrip().startswith("--") and (re.search(r"\bsorry\b", l) or re.match(r"^\s*(?:pub\s+)?axiom\b", l))]
 print("x86-model sorry/axiom hits:", len(hits))
+'
+
+# 4. Count --unproved / --unproved-module lines and production `extern "..." {` blocks in rattle/
+python3 -c '
+import re
+from pathlib import Path
+pat = re.compile(r"--unproved(?:-module)?\b")
+raw, code, by_ext = 0, 0, {}
+for p in sorted(Path("rattle").rglob("*")):
+    if not p.is_file(): continue
+    for line in p.read_text(errors="ignore").splitlines():
+        if not pat.search(line): continue
+        raw += 1
+        if p.suffix == ".md" or line.lstrip().startswith(("#", "//", "--")): continue
+        code += 1
+        by_ext[p.suffix or p.name] = by_ext.get(p.suffix or p.name, 0) + 1
+print(f"--unproved: raw={raw}, non_md_non_comment={code}, by_ext={by_ext}")
+for root in ["rattle/library", "rattle/compiler"]:
+    blocks = [
+        str(p) for p in sorted(Path(root).rglob("*"))
+        if p.is_file() and "tests" not in p.parts and p.suffix in (".rt", ".rs")
+        and any(re.match(r"^\s*(?:pub\s+)?(?:unsafe\s+)?extern\s+\"[^\"]+\"\s*\{", l)
+                for l in p.read_text(errors="ignore").splitlines())
+    ]
+    print(f"{root} extern blocks ({len(blocks)}): {blocks}")
 '
 ```

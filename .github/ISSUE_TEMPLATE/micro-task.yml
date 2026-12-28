@@ -1,5 +1,5 @@
-name: "5-Hour Micro-Task (Blueprint Node)"
-description: "Track or claim an atomic blueprint micro-task sized for a single 5-hour $20 AI budget."
+name: "Bounded Micro-Task (Blueprint Node)"
+description: "Track or claim an atomic blueprint micro-task (<= 1,500 LOC context, 50-250 LOC output, < 5s verify)."
 title: "[P1-XXx] <concise micro-task title>"
 labels: ["phase-1", "5h-ai-budget", "good-first-proof"]
 body:

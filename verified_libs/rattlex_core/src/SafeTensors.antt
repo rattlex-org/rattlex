@@ -3,7 +3,8 @@
 
 -- P2-01 + P2-03: Zero-Copy Read-Only mmap `safetensors` Security & Bounds Proofs (AnTT).
 -- Target-independent per RFC-0001. References registered boundary assumption ASM-002.
--- Zero custom axioms; rechecked by both `judge` and Aeneas-verified `proved` kernels.
+-- Zero custom axioms; rechecked by both `judge` and `proved` kernels
+-- (upstream states `proved` core rules are Aeneas-verified; Lean proof unpublished).
 
 from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
 from native.Nat use mul-le-mul_right

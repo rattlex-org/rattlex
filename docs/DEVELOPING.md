@@ -36,13 +36,14 @@ python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 74 \
 - **If it flags a word in a comment**: a comment that also holds a quotation mark, or the start or end of a block comment, counts as code. Reword it.
 - **If you change a locked file**, such as anything in `scripts/`, `skills/` or `.github/`, or `GOVERNANCE.md`, that is a Track-1 change. Update the lock with `python3 scripts/check_assumptions.py --update-spec-lock SPEC_LOCK.sha256 --root .`
 
-### Gate 2 — Dual-Kernel AnTT Verification + Frozen Theorem Signature Lock (`judge` + Aeneas `proved`)
+### Gate 2 — Dual-Kernel AnTT Verification + Frozen Theorem Signature Lock (`judge` + `proved`)
 Build `antt` and `antt-core` once. That takes 4 to 7 minutes on the 4 cores of GitHub's runners, and 10 to 20 on 2 cores. You only need to repeat it when `antt/` changes:
 ```bash
 cargo build --manifest-path antt/Cargo.toml --bin antt --bin antt-core
 
-# Then, in about 7 s: check rattlex_core and the pending goals with antt and both kernels (judge and the
-# Aeneas-verified proved), and hold every theorem and definition to THEOREM_SIGNATURES.lock and GOALS.lock
+# Then, in about 7 s: check rattlex_core and the pending goals with antt and both kernels (judge and proved,
+# whose core rules upstream states were verified via Aeneas with the Lean proof unpublished), and hold every
+# theorem and definition to THEOREM_SIGNATURES.lock and GOALS.lock
 python3 -I scripts/check_proofs.py
 ```
 > **Public surface lock**: the lock also lists every public name of `rattlex_core`, as `antt` itself reports them, and Gate 2 fails if one is added, removed or changed. Each name also needs a locked meaning: it is a locked theorem, or a locked theorem's statement uses it. Comments, proofs, private lemmas and the order of declarations are free to change. To add something public, see [section 6](#6-adding-a-theorem-or-a-public-definition).
