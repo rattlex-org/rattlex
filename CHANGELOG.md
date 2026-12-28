@@ -6,6 +6,10 @@ All notable changes to **RattleX** (forked from `anthropics/rattle` at commit `3
 
 ## [Unreleased]
 
+### The Scope of `v0.2` (2026-12-28)
+- **`v0.2` does two things**: a second `Tier 2` program, `safetensors_check`, and a second batch of upstream fixes with one bootstrap. The heap, the `.so` wrapper, NUMA, `mmap` and `O_DIRECT` move to `v0.3` or later. [`BLUEPRINT.md`](./BLUEPRINT.md) says why.
+- **How to raise the limit on mappings** is written down for programs that reach it: [`P1-01`](./blueprint/phase1/P1-01-arena-heap.md#11-遇到上限时怎么办).
+
 ### A Specification for `safetensors` Headers (`RFC-0007`)
 - **`P2-03a` is new**: its frozen `SPEC.spec` says which files the header checker of `v0.2` accepts. The checker itself comes later. [RFC-0007](./rfcs/0007-safetensors-header-check.md)
 - **Three models now say what their specs say (`KD-005`)**: `SafeTensors` lets no file or mapping reach `2^64`, and `SliceGuard` and `NumaModel` ask for a power of two where they only asked for more than 0. Six locked statements changed. `slice_guard` checked this already, so its program and its executable are the same.

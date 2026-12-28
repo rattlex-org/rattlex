@@ -134,7 +134,7 @@ python3 -I scripts/check_verdicts.py --work ~/.cache/rattlex-verdicts
 | :--- | :--- | :--- |
 | **维护与协作状态** | 官方声明不维护、不接受 PR、未审计 | 社区持续维护、加密 `SPEC_LOCK` + `THEOREM_SIGNATURES.lock`、默认全审 `CODEOWNERS` 与 Proof-Gated CI |
 | **信任与边界模型** | 全有或全无的封闭孤岛（`.so` FFI 须 `proved = False`） | **分层信任（Verified Core + Guarded Boundary）**：`SliceGuard` AnTT 模型、第一个带机器码 `verdict` 的程序，以及边界的 C/Python 原型 |
-| **大内存与现代算力** | `>= 1.50 MiB` 交替常驻块产生 `O(N)` VMA 碎片（`max_map_count=65,530` 下约 65,520 块后分配可能失败）；`os`/`std` 缺安全 `mmap`/`O_DIRECT` 与 MIR 低精度类型 | 64 MiB 属性分区 Arena 池化（$O(W/S)$ 映射，VMA 数约缩小 64 倍）+ NUMA 亲和性（`v0.2`）、只读 `mmap` SafeTensors（原型）、`O_DIRECT`（`P2-02`）及基于上游 `x86-model` 的 VNNI/低精度接线 |
+| **大内存与现代算力** | `>= 1.50 MiB` 交替常驻块产生 `O(N)` VMA 碎片（`max_map_count=65,530` 下约 65,520 块后分配可能失败）；`os`/`std` 缺安全 `mmap`/`O_DIRECT` 与 MIR 低精度类型 | 64 MiB 属性分区 Arena 池化（$O(W/S)$ 映射，VMA 数约缩小 64 倍）+ NUMA 亲和性（`v0.3`+）、只读 `mmap` SafeTensors（原型）、`O_DIRECT`（`P2-02`）及基于上游 `x86-model` 的 VNNI/低精度接线 |
 | **公信力与多架构** | 单内核验证、硬绑定 x86-64 Linux | 双核（`judge` + `proved`，上游 Lean 证明未公开）+ 定理签名锁 CI + 真机差分测试 + `RFC-0001` 多架构接口 |
 
 ---
@@ -142,7 +142,7 @@ python3 -I scripts/check_verdicts.py --work ~/.cache/rattlex-verdicts
 ## 仓库目录与核心文档
 
 - [`verified_libs/`](./verified_libs/)：双核 AnTT 形式化模块（`rattlex_core/`）、证明到机器码的程序（`slice_guard/`）与 Gate 3 C 参比测试套件（边界说明见 [`verified_libs/README.md`](./verified_libs/README.md)）
-- [`prototypes/`](./prototypes/)：未形式化验证的实验原型（如 `ffi_guard_python_demo/` C RLE + Python `memoryview` 守卫边界原型；真实 `.rt` `rattle/examples/zlib` 绑定排入 `v0.2`）
+- [`prototypes/`](./prototypes/)：未形式化验证的实验原型（如 `ffi_guard_python_demo/` C RLE + Python `memoryview` 守卫边界原型；真实 `.rt` `rattle/examples/zlib` 绑定排入 `v0.3` 或以后）
 - [`runtime/`](./runtime/)：大内存 Arena 堆（`arena_heap/`）、守卫 FFI C 头文件（`ffi_guard/`）与附带 LLVM-exception 的运行时代码
 - [`tasks/`](./tasks/)：自包含原子微任务包（上下文 $\le$ 1,500 行、本地验证 `< 5` 秒；`NorthStar.spec`、`SPEC.spec`、`CONTEXT.md`、`verify_task.sh`）
 - [`docs/UPSTREAM_AUDIT_BASELINE.md`](./docs/UPSTREAM_AUDIT_BASELINE.md)：上游 `rattle/`、`antt/`、`x86-model/` `U0-01` 机器盘点基线报告

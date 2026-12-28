@@ -1,7 +1,7 @@
 # 蓝图任务包 P1-02：污点边界类型与 `.so` 自动守卫包装器
 
-- **所属阶段**：Phase 1（`P1-02a` 已随 `v0.1` 达到 `Tier 2`；`P1-02b`、`P1-02c` 目标发布 `v0.2`）
-- **前置依赖**：`P0-02`（证明门禁 CI）、`P0-03`（[RFC-0001](../../rfcs/0001-target-machine-interface.md)）
+- **所属阶段**：Phase 1（`P1-02a` 已随 `v0.1` 达到 `Tier 2`；`P1-02b`、`P1-02c` 目标发布 `v0.3` 或以后）
+- **前置依赖**：`P0-02`（证明门禁 CI）
 - **目标等级**：`Tier 0`（Python 调用跑通 + 畸形输入测试） $\rightarrow$ `Tier 2`（守卫层与核心层完整机器码证明）
 - **目标目录**：`runtime/ffi_guard/`、`compiler/ffi_abi/`（协议：`Apache-2.0 WITH LLVM-exception`）
 
