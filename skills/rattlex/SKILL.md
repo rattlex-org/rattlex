@@ -21,7 +21,7 @@ description: Operational guide for AI Coding Agents implementing and formally ve
    - 证明只能写在门禁会检查的地方，见 [`docs/DEVELOPING.md`](../../docs/DEVELOPING.md#7-where-proofs-go-and-how-to-prove-a-pending-goal) 第 7 节。任务目录里有 `goal/` 时，只改其中的 `Proof.antt`，不改 `Goal.antt`。
    - `rattlex_core` 和 `Goal.antt` 里不用容易被误读的写法，见同一文件第 6 节的 [Notation](../../docs/DEVELOPING.md#notation)。
 3. **严禁向目标无关层泄漏 `x86-64` 硬编码**：
-   - 遵守 [RFC-0001](../../rfcs/0001-target-machine-interface.md)：`compiler/mir/`、`verified_libs/*.spec` 与通用运行时逻辑不得直接硬编码 x86 寄存器或指令名。
+   - `compiler/mir/`、`verified_libs/*.spec` 与通用运行时逻辑不得直接硬编码 x86 寄存器或指令名（[NORTH_STAR](../../NORTH_STAR.md) 的架构前置约束）。[RFC-0001](../../rfcs/0001-target-machine-interface.md) 的接口设计仍是草稿，供参考。
 4. **任何硬件/系统调用模型改动必须配套真机差分测试**：
    - 形式化证明通过只说明“代码符合模型”，绝不代表“模型符合真实 CPU/Linux 内核”。新增指令或 syscall 建模后，必须运行并扩充 `models/diff_fuzz/` 差分套件。
 5. **遵守上游 Apache-2.0 第 4(b) 条**：

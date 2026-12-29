@@ -81,6 +81,8 @@ After a change to `run_c_suites.py` itself, also run its tests:
 python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 14 gate3_end_to_end.py
 ```
 
+> **If you change a model of hardware or of Linux**, in `x86-model/`, `rattle/logic/linux/` or `models/`: a proof shows only that code agrees with the model, and not that the model agrees with a real CPU or kernel. So the pull request also needs tests that compare the two on a real machine.
+
 ### Gate 4 — Rattle Programs Proved Down to Machine Code
 Only a change to `rattle/`, `verified_libs/`, `runtime/ffi_guard/`, the evidence for `KD-007` or `KD-008` in `docs/audit_logs/evidence/`, or the gates themselves needs this one:
 ```bash

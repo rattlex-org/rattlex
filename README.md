@@ -147,7 +147,7 @@ We believe technology should empower people rather than gatekeep them. Respectin
 | :--- | :--- | :--- |
 | **Governance & Collaboration** | Unmaintained research snapshot; PRs closed | Community-governed, cryptographic `SPEC_LOCK` + `THEOREM_SIGNATURES.lock`, Default-Deny `CODEOWNERS` & Proof-Gated CI |
 | **Trust & FFI Model** | Closed island (`.so` FFI requires `proved = False`) | **Tiered Trust (`Verified Core + Guarded Boundary`)**: `SliceGuard` in AnTT, a first program with a machine-code `verdict`, and a C/Python prototype of the boundary |
-| **Memory & Modern Compute** | `O(N)` VMA fragmentation on retained `>= 1.50 MiB` alternating blocks (allocation can fail after ~65,520 blocks under `max_map_count = 65,530`); `os`/`std` lacks safe `mmap`/`O_DIRECT` & MIR `fp8`/`bf16` | Attribute-partitioned 64 MiB Arena pooling ($O(W/S)$ mappings, ~64× fewer VMAs) + NUMA locality (`v0.2`), read-only `mmap` SafeTensors (prototype), `O_DIRECT` (`P2-02`), & VNNI/low-precision wiring on upstream `x86-model` |
+| **Memory & Modern Compute** | `O(N)` VMA fragmentation on retained `>= 1.50 MiB` alternating blocks (allocation can fail after ~65,520 blocks under `max_map_count = 65,530`); `os`/`std` lacks safe `mmap`/`O_DIRECT` & MIR `fp8`/`bf16` | Attribute-partitioned 64 MiB Arena pooling ($O(W/S)$ mappings, ~64× fewer VMAs) + NUMA locality (`v0.3`+), read-only `mmap` SafeTensors (prototype), `O_DIRECT` (`P2-02`), & VNNI/low-precision wiring on upstream `x86-model` |
 | **Verification Assurance** | Single-kernel check; x86-64 Linux only | Dual-kernel (`judge` + `proved`, upstream Lean proof unpublished) + signature-locked CI + real-kernel diff suites + `RFC-0001` target interface |
 
 **Everyone contributes to one shared foundation; that foundation serves everyone in return.**
@@ -157,7 +157,7 @@ We believe technology should empower people rather than gatekeep them. Respectin
 ## Repository Map & Key Documents
 
 - [`verified_libs/`](./verified_libs/) — Dual-kernel AnTT formal modules (`rattlex_core/`), programs proved down to machine code (`slice_guard/`), and Gate 3 C differential harnesses (see [`verified_libs/README.md`](./verified_libs/README.md))
-- [`prototypes/`](./prototypes/) — Unverified experimental prototypes (e.g. `ffi_guard_python_demo/` RLE + Python `memoryview` bridge exercising `slice_guard.h`; real `.rt` `zlib` bindings are scheduled for `v0.2`)
+- [`prototypes/`](./prototypes/) — Unverified experimental prototypes (e.g. `ffi_guard_python_demo/` RLE + Python `memoryview` bridge exercising `slice_guard.h`; real `.rt` `zlib` bindings are scheduled for `v0.3` or later)
 - [`runtime/`](./runtime/) — Large-memory Arena heap (`arena_heap/`), Guarded FFI C headers (`ffi_guard/`), and LLVM-exception runtime code
 - [`tasks/`](./tasks/) — Self-contained bounded micro-task kits ($\le$ 1,500 LOC context, `< 5 s` local verify; `NorthStar.spec`, `SPEC.spec`, `CONTEXT.md`, `verify_task.sh`)
 - [`docs/UPSTREAM_AUDIT_BASELINE.md`](./docs/UPSTREAM_AUDIT_BASELINE.md) — Machine-counted `U0-01` baseline audit of upstream `rattle/`, `antt/`, and `x86-model/`

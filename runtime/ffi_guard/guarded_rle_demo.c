@@ -10,7 +10,7 @@
  * IMPORTANT: This is an unverified C RLE ("RXZ1") + CRC-32 prototype for testing
  * the FFI guard and Python zero-copy buffer protocol—NOT formally verified `zlib`.
  * The `rattle` compiler is now bootstrapped (`bootstrap-af61b0992`); real `.rt`
- * `rattle/examples/zlib` guarded bindings are scheduled for `v0.2` (`P1-02b`/`P1-02c`).
+ * `rattle/examples/zlib` guarded bindings are scheduled for `v0.3` or later (`P1-02b`/`P1-02c`).
  *
  * Frame format for lossless RLE/literal stream (magic "RXZ1"):
  *   [0..4)  : "RXZ1"

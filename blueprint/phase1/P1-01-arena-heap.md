@@ -1,7 +1,7 @@
 # 蓝图任务包 P1-01：大块连续 Arena / Slab 堆分配器
 
-- **所属阶段**：Phase 1（目标发布 `v0.2`）
-- **前置依赖**：`P0-02`（证明门禁 CI）、`P0-03`（[RFC-0001](../../rfcs/0001-target-machine-interface.md)）
+- **所属阶段**：Phase 1（目标发布 `v0.3` 或以后）
+- **前置依赖**：`P0-02`（证明门禁 CI）
 - **目标等级**：`Tier 0`（压测达标） $\rightarrow$ `Tier 2`（机器码级内存安全证明）
 - **目标目录**：`runtime/arena_heap/`（协议：`Apache-2.0 WITH LLVM-exception`）
 
@@ -10,6 +10,18 @@
 ## 1. 背景与痛点
 
 在原版 `anthropics/rattle` 的堆分配策略中，混合分配不同属性（例如清零/未初始化及不同巨页标记）的大缓冲区会导致 Linux 虚拟内存区域（VMA）被频繁切分，每个 1.5 MiB 以上的块各占一个映射。内核上限 `vm.max_map_count` 为 `65530` 时，约 65,520 块之后分配就可能失败（[实测记录](../../docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md)；许多发行版的默认上限已调到 1,048,576），严重制约大内存系统服务与模型权重处理。
+
+### 1.1 遇到上限时怎么办
+
+`v0.2` 不改堆。如果程序真的碰到这个上限，可以先调高它：
+
+```bash
+sysctl vm.max_map_count                        # 看当前的上限
+sudo sysctl -w vm.max_map_count=1048576        # 立即生效，重启后失效
+echo 'vm.max_map_count = 1048576' | sudo tee /etc/sysctl.d/90-max-map-count.conf   # 重启后仍有效
+```
+
+这需要管理员权限，对整台机器生效。每个映射都会多占一点内核内存，所以只在需要时调高。
 
 ---
 

@@ -12,7 +12,7 @@
  *       `pages.rt` ignores `madvise` failure — see Issue #3 and
  *       `docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md`).
  *       Note: this benchmark simulates the alternating pattern in C; integrating the fix
- *       into `rattle/library/heap/src/alloc.rt` is scheduled for `v0.2` (Issue #3).
+ *       into `rattle/library/heap/src/alloc.rt` is scheduled for `v0.3` or later (Issue #3).
  *   (B) RattleX P1-01 Attribute-Partitioned 64 MiB Arena Segment Pools:
  *       holds 128 GiB of live mixed-attribute virtual address space simultaneously AND
  *       executes 256 GiB of cumulative alternating zeroed/uninit 2 MiB allocations
