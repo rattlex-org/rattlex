@@ -50,7 +50,7 @@ python3 -I scripts/check_proofs.py
 
 After a change to the check itself, also run its tests against the real `antt` (about 90 s):
 ```bash
-python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 15 gate2_end_to_end.py
+python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 16 gate2_end_to_end.py
 ```
 
 > **Exact-hash CI note**: `.github/workflows/proof-gate.yml` runs `antt-core --kernel both` against `THEOREM_SIGNATURES.lock` (itself SHA-256 locked in `SPEC_LOCK.sha256`), rejecting any custom axiom, `?hole`, weakened theorem statement, or mutated referenced definition. When `antt/` files change, Gate 2 also runs AnTT's Rust unit test suite (`cargo test`).

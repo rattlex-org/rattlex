@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): fixes taken from Open Rattle, see NOTICE (P0-04)
 
 //! `Scope`: what the scope checker finds. So far: most of what it finds at one leaf of a `use` line
 //! (`Scoper::import_item`); a dotted name of a term that leads into a module which has no such name; a dotted name that is all a module's path, that a module bars, before whose last dot nothing is in scope, or whose first name a declaration hides; a field that the file may not name; a name that is a row of the module's table already, whoever wants it again; and much of what it refuses of a declaration, a
@@ -136,6 +137,13 @@ pub enum Finding in Scope {
         own: NamedItem,
         /// the name under which the module is brought in
         module: Box<NamedItem>,
+    },
+    /// A qualified operator part leads into a module that shares its name with a record or data type whose member covers that operator.
+    CoveredModuleOperator = "covered-module-operator" {
+        written: NamedItem,
+        owner: Box<NamedItem>,
+        operator: Box<NamedItem>,
+        of_type: Box<NamedItem>,
     },
     /// A host lends a name behind a type that has a member of that name.
     LentNameIsAMemberToo = "lent-name-is-a-member-too" { written: NamedItem, owner: NamedItem },
@@ -316,6 +324,11 @@ pub enum Finding in Scope {
     ModulePassedOnAmongDeclarations = "module-passed-on-among-declarations",
     /// A glob stands below the header.
     GlobAmongDeclarations = "glob-among-declarations",
+    /// A glob of the header brings `name`, which is the first name of a `use` line of this file where it means the library `name`.
+    GlobCoversALibrary = "glob-covers-a-library" {
+        glob: NamedItem,
+        name: NamedItem,
+    },
     /// A `use` line gives arguments to a named block in which it stands.
     BlockIsAppliedInsideItself = "block-is-applied-inside-itself" { module: NamedModule },
     /// A named block stands in a module under a plug-in's root. The error's place is the block's name.
@@ -841,6 +854,14 @@ pub enum Finding in Scope {
         first_level: u32,
         other: Box<NamedItem>,
         other_level: u32,
+    },
+    /// An operator is written that begins with the same part as one that cannot be used here: a block hides that one, the file declares its name further down, or a host refuses it. The two do not
+    /// have one fixity (two prefix operators: one level), so the text may be meant for the other. The error's place is the part.
+    FirstPartSharedWithAHiddenOperator = "first-name-part-shared-with-a-hidden-operator" {
+        /// the operator that is written
+        used: Box<OperatorInScope>,
+        /// the other one, which cannot be used here. It has no fixity too where the file's globs offer it with several
+        hidden: Box<OperatorInScope>,
     },
     /// NO ERROR, BUT A NOTE ON A DECLARATION THAT WAS NOT CHECKED (`ScopeErrorKind::NotChecked`). An expression cannot be read, and in it a name is written as an operator
     /// that an `open` line which was refused would have brought, with its fixity. The place is that name's first part, or the whole section of it. (The session keeps such a note's words alone: a caller of the scope checker
@@ -3339,6 +3360,18 @@ impl Worded for Finding {
             Finding::GlobAmongDeclarations => {
                 to.words("a glob works only in the header: list the names, `from a.b use x`");
             }
+            Finding::GlobCoversALibrary { glob, name } => {
+                ticked(to.words("the glob of "), glob);
+                ticked(to.words(" brings "), name);
+                to.words(
+                    ", which is the first name of a `use` line of this file, where it means the library ",
+                );
+                ticked(to, name);
+                to.words(
+                    ". What a glob brings is nearer than a library, so it would cover that one: begin that line's path with `package.",
+                );
+                to.name(name).words("`");
+            }
             Finding::BlockIsAppliedInsideItself { module } => {
                 ticked(to, &module.0);
                 to.words(" is open here, so its parameters are given already; to give an item `x` other arguments, write its whole path, `");
@@ -3693,6 +3726,27 @@ impl Worded for Finding {
                     .words(
                         "`; rename it, or bring the module in under another name (`use … as …`)",
                     );
+            }
+            Finding::CoveredModuleOperator {
+                written,
+                owner,
+                operator,
+                of_type,
+            } => {
+                ticked(to, written);
+                to.words(": `")
+                    .name(owner)
+                    .words(".")
+                    .name(operator)
+                    .words("` is a member of ");
+                ticked(to, of_type);
+                to.words(", which covers the module's ");
+                ticked(to, operator);
+                to.words(" (write `")
+                    .name(owner)
+                    .words(".")
+                    .name(operator)
+                    .words("` prefix for the member, or bring the module in under another name)");
             }
             Finding::LentNameIsAMemberToo { written, owner } => {
                 ticked(to, written);
@@ -4644,6 +4698,17 @@ impl Worded for Finding {
                 to.words(" and ");
                 ticked(to, other);
                 to.words(" share their first name part but not a level; give them one, or apply one prefix");
+            }
+            Finding::FirstPartSharedWithAHiddenOperator { used, hidden } => {
+                ticked(to, &used.operator);
+                to.words(" and ");
+                ticked(to, &hidden.operator);
+                to.words(" share their first name part but not a fixity, and ");
+                ticked(to, &hidden.operator);
+                to.words(" is hidden here; give them the same fixity, or apply ");
+                ticked(to, &used.operator);
+                to.words(" prefix (`");
+                applied_prefix(to, &used.operator);
             }
             Finding::OperatorOfARefusedOpen { operator } => {
                 to.words("not checked: ");

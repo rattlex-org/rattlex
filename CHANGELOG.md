@@ -6,6 +6,12 @@ All notable changes to **RattleX** (forked from `anthropics/rattle` at commit `3
 
 ## [Unreleased]
 
+### Seven More Fixes for AnTT (2026-12-29)
+- **AnTT no longer misreads these texts (`KD-006`)**: `E269`, `E280`, `E281`, `E288`, `E307`, `R101`, `R111` and `R131` (seven fix commits; `E280` and `E281` share one fix). In each, a name or an operator meant something else than AnTT's rules say, so a proof could pass for a statement that isn't the written one. Gate 2 tests all eight misreadings, and `v0.1.1` accepts them all. They need no change in `rattlex_core`, whose theorems keep their meanings. [Audit log](./docs/audit_logs/2026-12-28-antt-batch2-seven-fixes.md)
+- **`R131` is fixed for a library's root alone**, and most of these rows stay open in AnTT's record until somebody has tried to break the fixes. Upstream's Aeneas-verified `antt/kernels/proved/{kernel,store,wide}/` stays untouched (`wire.rs` was omitted).
+- **They come from [Open Rattle](https://github.com/openrattleorg/rattle)**, by manelsen and noler-projects. [`NOTICE`](./NOTICE) has the full hashes.
+- **Gate 4's compiler doesn't have them yet.** It gets them with the next bootstrap.
+
 ### The Scope of `v0.2` (2026-12-28)
 - **`v0.2` does two things**: a second `Tier 2` program, `safetensors_check`, and a second batch of upstream fixes with one bootstrap. The heap, the `.so` wrapper, NUMA, `mmap` and `O_DIRECT` move to `v0.3` or later. [`BLUEPRINT.md`](./BLUEPRINT.md) says why.
 - **How to raise the limit on mappings** is written down for programs that reach it: [`P1-01`](./blueprint/phase1/P1-01-arena-heap.md#11-遇到上限时怎么办).
