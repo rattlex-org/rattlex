@@ -119,10 +119,13 @@ validate_disjoint_pair src dst =
           (ok (vs, vd))
           (err OverlappingBuffers)))
 
+abbrev pub IsPowerOfTwo : ℕ → Type 0
+IsPowerOfTwo x = (exponent : ℕ) × (x ≡ 2 ^ exponent)
+
 abbrev pub ValidSliceDescProp : RawTaintedSlice → VerifiedSliceDesc → Type 0
 ValidSliceDescProp r v =
     (0 < r.elem_size)
-    × (0 < r.align)
+    × IsPowerOfTwo r.align
     × (v.ptr ≡ r.ptr)
     × (v.elem_count ≡ r.elem_count)
     × (v.byte_len ≡ r.elem_count * r.elem_size)
@@ -137,7 +140,7 @@ DisjointDescsProp a b =
 
 -- 4. `validate_slice` Ok soundness (matches P1-02a SPEC.spec `valid_slice_desc`).
 pub validate_slice_ok_sound : (r : RawTaintedSlice) (v : VerifiedSliceDesc)
-    → 0 < r.elem_size → 0 < r.align → validate_slice r ≡ ok v
+    → 0 < r.elem_size → IsPowerOfTwo r.align → validate_slice r ≡ ok v
     → ValidSliceDescProp r v
 validate_slice_ok_sound r v hsz hal h =
     go_cnt (eqb r.elem_count 0) refl h
@@ -549,7 +552,7 @@ disjoint_descs_of_true a b h = go1 (eqb a.byte_len 0) refl h
 -- both descriptors satisfy `ValidSliceDescProp` AND their byte intervals are strictly disjoint.
 pub validate_disjoint_pair_ok_sound :
     (src dst : RawTaintedSlice) (vs vd : VerifiedSliceDesc)
-    → 0 < src.elem_size → 0 < src.align → 0 < dst.elem_size → 0 < dst.align
+    → 0 < src.elem_size → IsPowerOfTwo src.align → 0 < dst.elem_size → IsPowerOfTwo dst.align
     → validate_disjoint_pair src dst ≡ ok (vs, vd)
     → ValidSliceDescProp src vs × ValidSliceDescProp dst vd × DisjointDescsProp vs vd
 validate_disjoint_pair_ok_sound src dst vs vd hss hsa hds hda h =

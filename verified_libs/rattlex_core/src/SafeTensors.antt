@@ -23,7 +23,7 @@ pub record SafeTensorsFile : Type 0 where
   pub header_len : ℕ
   pub header_cap : header_len ≤ MAX_HEADER_LEN
   pub header_fits : 8 + header_len ≤ file_size
-  pub file_fits_u64 : file_size ≤ U64_LIMIT
+  pub file_fits_u64 : file_size < U64_LIMIT
 
 abbrev pub data_base : SafeTensorsFile → ℕ
 data_base f = 8 + f.header_len
@@ -46,7 +46,7 @@ pub record TensorEntry (f : SafeTensorsFile) : Type 0 where
 pub record ReadOnlyMmap (f : SafeTensorsFile) : Type 0 where
   pub map_base : ℕ
   pub base_nz : 0 < map_base
-  pub map_no_wrap : map_base + f.file_size ≤ U64_LIMIT
+  pub map_no_wrap : map_base + f.file_size < U64_LIMIT
 
 abbrev pub abs_start : (f : SafeTensorsFile) → TensorEntry f → ℕ
 abs_start f t = data_base f + t.rel_start
@@ -62,7 +62,7 @@ tensor_vaddr_end f m t = m.map_base + abs_end f t
 
 -- 1. Header region [8, 8 + header_len) stays strictly within file bounds and 64-bit space.
 pub header_in_bounds : (f : SafeTensorsFile)
-    → (8 ≤ data_base f) × (data_base f ≤ f.file_size) × (f.file_size ≤ U64_LIMIT)
+    → (8 ≤ data_base f) × (data_base f ≤ f.file_size) × (f.file_size < U64_LIMIT)
 header_in_bounds f = (omega, f.header_fits, f.file_fits_u64)
 
 -- 2. Every validated tensor's absolute file offsets stay inside [data_base, file_size] without u64 wrap.
@@ -70,7 +70,7 @@ pub tensor_abs_bounds : (f : SafeTensorsFile) (t : TensorEntry f)
     → (data_base f ≤ abs_start f t)
       × (abs_start f t ≤ abs_end f t)
       × (abs_end f t ≤ f.file_size)
-      × (abs_end f t ≤ U64_LIMIT)
+      × (abs_end f t < U64_LIMIT)
 tensor_abs_bounds f t =
     ( omega
     , omega t.ordered
@@ -78,12 +78,12 @@ tensor_abs_bounds f t =
     , omega (f.header_fits, f.file_fits_u64, t.in_data)
     )
 
--- 3. Zero-copy mapped virtual address range stays strictly within [map_base, map_base + file_size] and <= 2^64.
+-- 3. Zero-copy mapped virtual address range stays strictly within [map_base, map_base + file_size] and below 2^64.
 pub tensor_mmap_ptr_in_bounds : (f : SafeTensorsFile) (m : ReadOnlyMmap f) (t : TensorEntry f)
     → (m.map_base ≤ tensor_vaddr_start f m t)
       × (tensor_vaddr_start f m t ≤ tensor_vaddr_end f m t)
       × (tensor_vaddr_end f m t ≤ m.map_base + f.file_size)
-      × (tensor_vaddr_end f m t ≤ U64_LIMIT)
+      × (tensor_vaddr_end f m t < U64_LIMIT)
 tensor_mmap_ptr_in_bounds f m t =
     ( omega
     , omega t.ordered
@@ -96,7 +96,7 @@ pub tensor_elem_in_bounds : (f : SafeTensorsFile) (m : ReadOnlyMmap f) (t : Tens
     → i < t.elem_count
     → (tensor_vaddr_start f m t + i * t.dtype_bytes + t.dtype_bytes ≤ tensor_vaddr_end f m t)
       × (tensor_vaddr_start f m t + i * t.dtype_bytes + t.dtype_bytes ≤ m.map_base + f.file_size)
-      × (tensor_vaddr_start f m t + i * t.dtype_bytes + t.dtype_bytes ≤ U64_LIMIT)
+      × (tensor_vaddr_start f m t + i * t.dtype_bytes + t.dtype_bytes < U64_LIMIT)
 tensor_elem_in_bounds f m t i hi =
     let step : (i + 1) * t.dtype_bytes ≤ t.elem_count * t.dtype_bytes =
           mul-le-mul_right t.dtype_bytes omega
