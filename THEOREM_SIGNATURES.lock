@@ -9,7 +9,7 @@
 kernel: both
 allow_native_ext: nat
 axioms: none
-substantive_count: 41
+substantive_count: 47
 boundary_stub_count: 2
 
 [substantive rattlex_core.Bitmap64.set_slot_marks_live]
@@ -184,6 +184,30 @@ statement: "rattlex_core.SegmentAddr.slot_ptr_aligned" : (s : "rattlex_core.Segm
 block_sha256: 23a3b875132dbf677948f707fed5c1c6f129b9ba81e64147b04ddc6532799718
 statement: "rattlex_core.NumaModel.is_power_of_two_exact" : (x : "Prim.Native.Nat.ℕ") → ("std.Path.◌≡◌" {0} "std.Bool.Bool" ("rattlex_core.NumaModel.is_power_of_two" x) "std.Bool.true" → "rattlex_core.SliceGuard.IsPowerOfTwo" x) × ("rattlex_core.SliceGuard.IsPowerOfTwo" x → "std.Path.◌≡◌" {0} "std.Bool.Bool" ("rattlex_core.NumaModel.is_power_of_two" x) "std.Bool.true")
 
+[substantive rattlex_core.SafeTensorsHeader.accepted_passes]
+block_sha256: 69a42300642ce112eeeb95ddfd6475ca6f4dfbba394532e25f50dc18432b71e5
+statement: "rattlex_core.SafeTensorsHeader.accepted_passes" : (size : "Prim.Native.Nat.ℕ") → (bytes : "std.List.Defs.List" {0} "Prim.Native.Nat.ℕ") → "rattlex_core.SafeTensorsHeader.Accepted" size bytes → "rattlex_core.SafeTensorsHeader.Passes" size bytes
+
+[substantive rattlex_core.SafeTensorsHeader.passed_is_accepted]
+block_sha256: 4d11447239a01420cf2b92afa2cd1137d311c99a7560778e56f543309ac6d00e
+statement: "rattlex_core.SafeTensorsHeader.passed_is_accepted" : (size : "Prim.Native.Nat.ℕ") → (bytes : "std.List.Defs.List" {0} "Prim.Native.Nat.ℕ") → "rattlex_core.SafeTensorsHeader.Passes" size bytes → "rattlex_core.SafeTensorsHeader.Accepted" size bytes
+
+[substantive rattlex_core.SafeTensorsHeader.whole_stays]
+block_sha256: c885107dbacb20af4fa978ccf3d1b962556008baf70ab8cc03dcb22f292e0bf6
+statement: "rattlex_core.SafeTensorsHeader.whole_stays" : (bytes : "std.List.Defs.List" {0} "Prim.Native.Nat.ℕ") → (rest : "std.List.Defs.List" {0} "Prim.Native.Nat.ℕ") → (it : "rattlex_core.SafeTensorsHeader.Reader") → (lists : "rattlex_core.SafeTensorsHeader.Lists") → "std.Path.◌≡◌" {0} ("std.Option.Option" {0} ("rattlex_core.SafeTensorsHeader.Reader" × "rattlex_core.SafeTensorsHeader.Lists")) ("rattlex_core.SafeTensorsHeader.read" record {0 = "rattlex_core.SafeTensorsHeader.start"; 1 = "rattlex_core.SafeTensorsHeader.empty"} bytes) ("std.Option.some" record {0 = it; 1 = lists}) → "std.Path.◌≡◌" {0} "std.Bool.Bool" ("rattlex_core.SafeTensorsHeader.is_done" it) "std.Bool.true" → "std.Path.◌≡◌" {0} ("std.Option.Option" {0} ("rattlex_core.SafeTensorsHeader.Reader" × "rattlex_core.SafeTensorsHeader.Lists")) ("rattlex_core.SafeTensorsHeader.read" record {0 = "rattlex_core.SafeTensorsHeader.start"; 1 = "rattlex_core.SafeTensorsHeader.empty"} ("std.List.Defs.◌++◌" {0} "Prim.Native.Nat.ℕ" bytes rest)) ("std.Option.some" record {0 = it; 1 = lists})
+
+[substantive rattlex_core.SafeTensorsHeader.refused_stays]
+block_sha256: 514bcb557caa00c31ea8025c11769225ea5e4239883791e101ceb0fc2e598d89
+statement: "rattlex_core.SafeTensorsHeader.refused_stays" : (bytes : "std.List.Defs.List" {0} "Prim.Native.Nat.ℕ") → (rest : "std.List.Defs.List" {0} "Prim.Native.Nat.ℕ") → (it : "rattlex_core.SafeTensorsHeader.Reader" × "rattlex_core.SafeTensorsHeader.Lists") → "std.Path.◌≡◌" {0} ("std.Option.Option" {0} ("rattlex_core.SafeTensorsHeader.Reader" × "rattlex_core.SafeTensorsHeader.Lists")) ("rattlex_core.SafeTensorsHeader.read" it bytes) "std.Option.none" → "std.Path.◌≡◌" {0} ("std.Option.Option" {0} ("rattlex_core.SafeTensorsHeader.Reader" × "rattlex_core.SafeTensorsHeader.Lists")) ("rattlex_core.SafeTensorsHeader.read" it ("std.List.Defs.◌++◌" {0} "Prim.Native.Nat.ℕ" bytes rest)) "std.Option.none"
+
+[substantive rattlex_core.SafeTensorsHeader.never_accepted]
+block_sha256: 0c8cebecb4c726efe11935b1c7a7800c2563de789ea20eb3c193b16c67312a5e
+statement: "rattlex_core.SafeTensorsHeader.never_accepted" : (size : "Prim.Native.Nat.ℕ") → (bytes : "std.List.Defs.List" {0} "Prim.Native.Nat.ℕ") → (rest : "std.List.Defs.List" {0} "Prim.Native.Nat.ℕ") → "std.Path.◌≡◌" {0} ("std.Option.Option" {0} ("rattlex_core.SafeTensorsHeader.Reader" × "rattlex_core.SafeTensorsHeader.Lists")) ("rattlex_core.SafeTensorsHeader.read" record {0 = "rattlex_core.SafeTensorsHeader.start"; 1 = "rattlex_core.SafeTensorsHeader.empty"} bytes) "std.Option.none" → "Prim.¬◌" {0} ("rattlex_core.SafeTensorsHeader.Accepted" size ("std.List.Defs.◌++◌" {0} "Prim.Native.Nat.ℕ" bytes rest))
+
+[substantive rattlex_core.SafeTensorsHeader.example_is_accepted]
+block_sha256: d55c485811606ac918fdb231ad7ade5d8bd57997daff1c1ae9a2adcdd5bf31ad
+statement: "rattlex_core.SafeTensorsHeader.example_is_accepted" : "rattlex_core.SafeTensorsHeader.Accepted" (\nat 89) "rattlex_core.SafeTensorsHeader.EXAMPLE"
+
 [public_surface rattlex_core.Bitmap64]
 | def U64_BOUND
 | def alloc_slot
@@ -293,6 +317,175 @@ statement: "rattlex_core.NumaModel.is_power_of_two_exact" : (x : "Prim.Native.Na
 | sealed tensor_abs_bounds
 | sealed tensor_elem_in_bounds
 | sealed tensor_mmap_ptr_in_bounds
+
+[public_surface rattlex_core.SafeTensorsHeader]
+| constructor AfterEntry
+| constructor AfterMeta
+| constructor AfterName
+| constructor AfterShape
+| constructor AfterType
+| constructor BF16
+| constructor BOOL
+| constructor Begin
+| constructor C64
+| constructor Colon
+| constructor End
+| constructor Escape
+| constructor F16
+| constructor F32
+| constructor F4
+| constructor F64
+| constructor F6_E2M3
+| constructor F6_E3M2
+| constructor F8_E4M3
+| constructor F8_E4M3FNUZ
+| constructor F8_E5M2
+| constructor F8_E5M2FNUZ
+| constructor First
+| constructor Hex
+| constructor I16
+| constructor I32
+| constructor I64
+| constructor I8
+| constructor Kind
+| constructor MetaFirst
+| constructor MetaNext
+| constructor MetaQuote
+| constructor Name
+| constructor Next
+| constructor Open
+| constructor Pair
+| constructor PairU
+| constructor Quote
+| constructor Shape
+| constructor Size
+| constructor Spaces
+| constructor Text
+| constructor U16
+| constructor U32
+| constructor U64
+| constructor U8
+| constructor ValueQuote
+| constructor of_metadata
+| constructor of_tensor
+| data Dtype
+| data Entry
+| data Phase
+| def Accepted
+| def Cover
+| def Each
+| def Fill
+| def FollowEachOther
+| def HasRightSize
+| def MAX_HEADER_LEN
+| def NoneTwice
+| def Passes
+| def Rule
+| def SpansFollow
+| def U64_LIMIT
+| def any_number_of
+| def begins
+| def between
+| def bits
+| def bits_among
+| def bits_of
+| def character
+| def character_step
+| def code_on
+| def colon
+| def comma
+| def count_metadata
+| def decimal
+| def digit
+| def empty
+| def ends
+| def entry
+| def escape
+| def escape_step
+| def exactly
+| def fits
+| def fits_one_of
+| def fits_row
+| def header
+| def header_step
+| def hex_digit
+| def hex_step
+| def if_some
+| def in_turn
+| def is_all
+| def is_digit
+| def is_done
+| def is_last
+| def is_one_of
+| def is_white
+| def keep
+| def length_step
+| def listed
+| def little_endian
+| def many
+| def metadata
+| def name_step
+| def number
+| def only
+| def other_items
+| def pair
+| def quote
+| def read
+| def same_so_far
+| def sized
+| def spaces
+| def start
+| def step
+| def string
+| def tensor
+| def tensor_name
+| def text_step
+| def token_step
+| def total_bits
+| def turn
+| def typed
+| def unit
+| def word
+| def ws
+| field Lists.current
+| field Lists.names
+| field Lists.spans
+| field Reader.came
+| field Reader.header_len
+| field Reader.left
+| field Reader.state
+| field Reader.weight
+| field Span.after
+| field Span.first
+| field Span.size
+| field State.at
+| field State.begin
+| field State.digits
+| field State.half
+| field State.high
+| field State.low
+| field State.meta
+| field State.more
+| field State.phase
+| field State.size
+| field State.so_far
+| field State.value
+| field Tensor.begin
+| field Tensor.dtype
+| field Tensor.end
+| field Tensor.name
+| field Tensor.shape
+| record Lists
+| record Reader
+| record Span
+| record State
+| record Tensor
+| sealed accepted_passes
+| sealed example_is_accepted
+| sealed never_accepted
+| sealed passed_is_accepted
+| sealed refused_stays
+| sealed whole_stays
 
 [public_surface rattlex_core.SegmentAddr]
 | def IsPowerOfTwo
