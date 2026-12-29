@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): initialize KD-008 CheckOptions fields to defaults.
 
 //! What antt filled in: for each written `_` and each omitted implicit argument of a file, the
 //! solution as an edit of the file's text, for `antt info`.
@@ -602,6 +603,8 @@ impl Runs<'_, '_> {
             progress: None,
             places: None,
             kernel: None,
+            strict_capital_patterns: false,
+            check_file_pattern: None,
         };
         let path = self.req.path;
         let by_need =

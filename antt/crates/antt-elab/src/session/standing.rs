@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): account for KD-008 CheckOptions fields in standing-session destructuring.
 
 //! Which roots of a check STAND AS JUDGED, and what is said of them (`crate::judged` has the record and the rule).
 //!
@@ -163,6 +164,8 @@ fn key(
         heads: _,
         parts_of_the_goal: _,
         kernel: _,
+        strict_capital_patterns: _,
+        check_file_pattern: _,
         // given apart
         allow_holes: _,
         // it decides which interfaces lie below, and whether any is taken: both are in `carried`

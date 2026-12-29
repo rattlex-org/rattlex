@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): update exhaustive CheckOptions test literal for KD-008 options.
 
 //! What tests/schedule_oracle.rs and tests/walks_oracle.rs compare of two runs, and how.
 #![allow(dead_code)]
@@ -352,6 +353,8 @@ pub fn options(
         progress: None,
         places: None,
         kernel: None,
+        strict_capital_patterns: false,
+        check_file_pattern: None,
     }
 }
 

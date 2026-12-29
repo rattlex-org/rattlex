@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): account for KD-008 CheckOptions fields in held-session destructuring.
 
 //! One session for many texts of one module. What the module imports is judged and loaded once. Each text is made APART, with a hand of the kernel whose items never settle
 //! ([`Globals::hand_apart`]) and a part of the table that is never set aside, so no text sees another. The session waits on a thread of its own.
@@ -129,6 +130,8 @@ fn loads_by(opts: &CheckOptions) -> Option<Vec<u8>> {
         limits: _,
         natives: _,
         kernel: _,
+        strict_capital_patterns: _,
+        check_file_pattern: _,
         // `Surface` and `fillings` set these alike
         item_encoder: _,
         keeps_files: _,

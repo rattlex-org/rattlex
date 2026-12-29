@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): run opt-in check_file_pattern hook on source groups in admit_once (KD-008).
 
 //! Entering a group's rows and auxiliary definitions, and what the scope checker asks of the session.
 
@@ -1303,12 +1304,25 @@ impl Elaborating {
             let always = (declared.patterns_read.iter())
                 .filter(|p| p.always && p.of_a_constant.is_none_or(a_constant));
             // (one warning for each place: the first)
-            let new = |note: &Note| {
+            let mut new = |note: &Note| {
                 let new = !warned_at.contains(&note.at);
                 warned_at.extend(note.kind.is_a_warning().then_some(note.at));
                 new
             };
-            first.note_each(always.map(crate::scope::PatternRead::as_a_note).filter(new));
+            first.note_each(always.map(crate::scope::PatternRead::as_a_note).filter(&mut new));
+            if !self.group_is_built
+                && let Some(check) = self.table.check_file_pattern
+            {
+                let notes = group.pattern_variables(tk).into_iter().filter_map(|var| {
+                    let message = check(&var)?;
+                    Some(Note::new(
+                        var.at,
+                        NoteKind::VariableLikeAConstructor,
+                        message,
+                    ))
+                });
+                first.note_each(notes.filter(&mut new));
+            }
         }
         // (the rest is said of a refused declaration alone, once for a `mutual` block)
         let mut reports = self.decls[reports_before..].iter_mut();

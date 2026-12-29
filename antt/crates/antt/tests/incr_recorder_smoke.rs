@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): update exhaustive CheckOptions test literals for KD-008 options.
 
 //! The read recorder and group key (antt-elab `incr`), smoke-tested on the library: keys are a
 //! function of the scoped group (the same file elaborated twice gives the same keys; every key
@@ -49,6 +50,8 @@ fn opts() -> CheckOptions {
         progress: None,
         places: None,
         kernel: None,
+        strict_capital_patterns: false,
+        check_file_pattern: None,
     }
 }
 
@@ -302,6 +305,8 @@ fn groups_are_reused_and_reuse_equals_fresh() {
         progress: None,
         places: None,
         kernel: None,
+        strict_capital_patterns: false,
+        check_file_pattern: None,
     };
     // 1. cold: everything elaborated, records written
     let a = internal::none_in(&root, check_path(&root, &text, opts()));

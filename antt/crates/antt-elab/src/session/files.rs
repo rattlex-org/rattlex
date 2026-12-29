@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): hash KD-008 CheckOptions fields into incremental cache keys.
 
 //! Cached files: their keys and markers, what they are judged by, and loading them.
 
@@ -200,6 +201,9 @@ pub(super) fn key_prefix_under(opts: &CheckOptions, allow_holes: bool) -> Vec<u8
         places: _,
         // (a checked file has it in the hash of its source: `DepGraph::kernel`)
         kernel,
+        // changes which pattern warnings a group records
+        strict_capital_patterns,
+        check_file_pattern,
         // It is read only where a module's report is complete ([`ModuleReport::not_accepted`])
         axioms: _,
     } = opts;
@@ -218,6 +222,12 @@ pub(super) fn key_prefix_under(opts: &CheckOptions, allow_holes: bool) -> Vec<u8
     let build = crate::artifact::kernel_id();
     let folds = folds.map_or("", |_| " folds");
     let heads = heads.map_or("", |_| " heads");
+    let strict_caps = if *strict_capital_patterns {
+        " strict-caps"
+    } else {
+        ""
+    };
+    let file_pats = check_file_pattern.map_or("", |_| " file-pats");
     let by = kernel.map_or(String::new(), |it| format!(" by={:?}", it.name));
     let added_natives = added_natives(*natives);
     let parts = match parts_of_the_goal.is_empty() {
@@ -225,7 +235,7 @@ pub(super) fn key_prefix_under(opts: &CheckOptions, allow_holes: bool) -> Vec<u8
         false => format!(" parts={parts_of_the_goal:?}"),
     };
     format!(
-        "kernel={build} natives={natives:?} holes={allow_holes} max_bytes={max_bytes} max_steps={max_steps} arena_nodes={nodes} arena_runs={runs} arena_interned={interned}{folds}{heads}{parts}{by}{added_natives}"
+        "kernel={build} natives={natives:?} holes={allow_holes} max_bytes={max_bytes} max_steps={max_steps} arena_nodes={nodes} arena_runs={runs} arena_interned={interned}{folds}{heads}{strict_caps}{file_pats}{parts}{by}{added_natives}"
     )
     .into_bytes()
 }

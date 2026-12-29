@@ -1,6 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-// Modified by RattleX Contributors (2026): fixes taken from Open Rattle, see NOTICE (P0-04)
+// Modified by RattleX Contributors (2026): fixes taken from Open Rattle (P0-04), see NOTICE; propagate KD-008 CheckOptions fields.
 
 //! The prelude and the modules of native extensions.
 
@@ -191,6 +191,8 @@ pub(super) fn prelude_over(
     kept.into_iter().for_each(BuiltIn::write);
     prelude.table.folds = opts.folds;
     prelude.table.heads = opts.heads;
+    prelude.table.strict_capital_patterns = opts.strict_capital_patterns;
+    prelude.table.check_file_pattern = opts.check_file_pattern;
     prelude.table.parts_of_the_goal = opts.parts_of_the_goal.clone();
     prelude.table.is_asked_under(&opts);
     if over_interfaces {

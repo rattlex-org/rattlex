@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): initialize KD-008 CheckOptions fields to defaults.
 
 //! The surface language as a language-server front end (`antt_ide::FrontEnd`; `docs/tooling.md`,
 //! "One server, two front doors"). Coloring and navigation come from what the session knows
@@ -111,6 +112,8 @@ impl Surface {
             allow_holes: options.allow_holes,
             natives: options.natives,
             kernel: options.kernel,
+            strict_capital_patterns: options.strict_capital_patterns,
+            check_file_pattern: options.check_file_pattern,
             axioms: options.axioms,
             cache: options.cache,
             cache_below: options.cache_below,

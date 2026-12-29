@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): update exhaustive CheckOptions test literal for KD-008 options.
 
 //! Several modules in one session (docs/packaging.md §1; `session::check_with`): qualified
 //! access, `use` groups with renaming, aliases, what is not `pub`, fixities across files, and the loader's
@@ -12885,6 +12886,8 @@ fn editor_products_only_when_recording_info() {
                     progress: None,
                     places: None,
                     kernel: None,
+                    strict_capital_patterns: false,
+                    check_file_pattern: None,
                 },
             )
         })
