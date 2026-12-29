@@ -193,6 +193,153 @@ p = λ i. zero
 """
 
 
+VALUES = """pub data T : Type 0 where
+  a : T
+  b : T
+
+pub data Same : T → T → Type 0 where
+  same : {x : T} → Same x x
+
+pub record Box : Type 0 where
+  pub it : T
+"""
+VAL_IS_A, VAL_IS_B = (f"from toy.T use T, {name}\nabbrev pub val : T\nval = {name}\n" for name in "ab")
+DEPENDENCY = {
+    "base/antt-project.json": '{"name": "base", "src": "."}',
+    "base/Lib.antt": VALUES,
+}
+# For each fault: the modules, other files beside them, and the words of the refusal
+MISREAD: dict[str, tuple[dict[str, str], dict[str, str], str]] = {
+    "R101: through its type's name, `a` is the module's `a`, which is `b`": (
+        {
+            "Lib": "pub mod T\npub mod Swapped\nmod Use\n",
+            "T": VALUES,
+            "Swapped": "pub from toy.T use T, a as b, b as a\n",
+            "Use": "from toy.T use Same, same\nfrom toy.Swapped use T.a\n\np : Same a toy.T.b\np = same\n",
+        },
+        {},
+        "does not pass it on under that name",
+    ),
+    "R111: `toy.One` below the header is what a glob calls `toy`": (
+        {
+            "Lib": "pub mod T\npub mod One\npub mod Two\npub mod Fake\npub mod Use\n",
+            "T": VALUES,
+            "One": VAL_IS_A,
+            "Two": VAL_IS_B,
+            "Fake": "pub use toy.Two as One\n",
+            "Use/Sub": "pub use toy.Fake as toy\n",
+            "Use": """pub mod Sub
+from package.toy.T use b, Same, same
+from Sub use *
+
+mod _ where
+  from toy.One use val
+  p : Same val b
+  p = same
+""",
+        },
+        {},
+        "the glob of `toy.Use.Sub` brings `toy`",
+    ),
+    "R131: a mounted library's parameter is looked up behind `Q`": (
+        {
+            "Lib": """from base use T, a, b, Box
+use lib.P a as Q
+
+instance pub local : Box
+local = record { it = b }
+
+p : T
+p = Q.seen.val
+"""
+        },
+        {
+            **DEPENDENCY,
+            "antt-project.json": '{"name": "toy", "mounts": {"base": "base", "lib": "lib", "lib.P.seen": "seen"}}',
+            "lib/antt-project.json": '{"name": "lib", "src": ".", "mounts": {"base": "../base"}}',
+            "lib/Lib.antt": "pub mod P\n",
+            "lib/P.antt": "from base use T\nmod P (x : T) where\npub val : T\nval = x\n",
+            "seen/antt-project.json": '{"name": "seen", "src": ".", "mounts": {"base": "../base"}}',
+            "seen/Lib.antt": "from base use T, Box\nmod seen ⦃box : Box⦄ where\npub val : T\nval = box.it\n",
+        },
+        "`Q.seen.val` comes through a module that has parameters",
+    ),
+    "E280: inside `◌+◌-◌`, its own signs mean two other operators": (
+        {
+            "Lib": "pub mod T\nmod Use\n",
+            "T": VALUES,
+            "Use": """from toy.T use T
+
+infixr 7 ◌+◌
+abbrev ◌+◌ : T → T → T
+x + y = x
+
+infixr 4 ◌-◌
+abbrev ◌-◌ : T → T → T
+x - y = y
+
+infixr 5 ◌+◌-◌
+◌+◌-◌ : T → T → T → T
+◌+◌-◌ x y z = inner
+  where
+    inner : T
+    inner = x + y - z
+""",
+        },
+        {},
+        "`+` is a name part of `◌+◌-◌`, which is not in scope inside its own `where` block",
+    ),
+    "E281: a name of the file means a constructor, and then a variable": (
+        {
+            "Lib": "pub mod T\npub mod Use\n",
+            "T": VALUES,
+            "Use/Sub": "pub data D : Type 0 where\n  c : D\n  d : D\n",
+            "Use": """pub mod Sub
+from toy.T use T, a, b
+from Sub use *
+
+f : D → T
+f c = a
+
+abbrev c : T
+c = b
+""",
+        },
+        {},
+        "`c` is not in scope: the file declares it further down",
+    ),
+    "E288: another project file gives `base` another meaning": (
+        {"Lib": "pub mod Child\n", "Child/Lib": "from base use T\n\nabbrev pub f : T → T\nf x = x\n"},
+        {
+            **DEPENDENCY,
+            "antt-project.json": '{"name": "toy", "mounts": {"base": "base"}}',
+            "src/Child/antt-project.json": '{"name": "child", "src": ".", "mounts": {"base": "../../other"}}',
+            "other/antt-project.json": '{"name": "base", "src": "."}',
+            "other/Lib.antt": "pub data Other : Type 0 where\n",
+        },
+        "lies below another project file",
+    ),
+    "E307: `it` is the box's, until a line below declares another": (
+        {
+            "Lib": "pub mod T\nmod Use\n",
+            "T": VALUES,
+            "Use": """from toy.T use T, a, b, Same, Box
+
+mod X where
+  record Claim : Type 0 where
+    box : Box
+    open box use *
+    claim : Same it a
+  it : T
+  it = b
+""",
+        },
+        {},
+        "`it` is not in scope: the file declares it further down",
+    ),
+}
+
+
 class TestGate2EndToEnd(unittest.TestCase):
     def setUp(self) -> None:
         temp = tempfile.TemporaryDirectory()
@@ -517,13 +664,24 @@ class TestReadingOfTexts(unittest.TestCase):
             with self.subTest(result):  # E302: 0 + 1 was 0
                 self.reads({**PACKAGE, "Use": PACKAGE["Use"].replace("RESULT", result)}, expected)
 
-    def test_e269_is_still_open(self) -> None:
-        # The two claims should mean the same. If AnTT treats them alike now, KD-006 in TRUST_LEDGER.md is out of date
-        for claim, expected in (("zero facade.Sum.+ zero", None), ("facade.Sum.◌+◌ zero zero", "BoundaryMismatch")):
+    def test_e269_covered_module_operator_is_refused(self) -> None:
+        # E269: infix use of a module operator behind a type of the same name with its own operator must be refused.
+        for claim, expected in (
+            ("zero facade.Sum.+ zero", "which covers the module's"),
+            ("facade.Sum.◌+◌ zero zero", "BoundaryMismatch"),
+        ):
             with self.subTest(claim):
                 status, out = self.antt({"Lib": "mod Use\n", "Use": TWO_MEANINGS.replace("CLAIM", claim)}, FACADE)
-                self.assertEqual(status, 0 if expected is None else 1, out)
-                self.assertIn(expected or " 0 not", out)
+                self.assertEqual(status, 1, out)
+                self.assertIn(expected, out)
+
+    def test_the_second_batch_of_fixes(self) -> None:
+        # `antt` accepted all of these before
+        for fault, (texts, others, expected) in MISREAD.items():
+            with self.subTest(fault):
+                status, out = self.antt(texts, others)
+                self.assertEqual(status, 1, out)
+                self.assertIn(expected, out)
 
 
 if __name__ == "__main__":

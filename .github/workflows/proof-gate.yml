@@ -141,9 +141,20 @@ jobs:
         run: |
           cd antt
           cargo test -p antt-bytes -p antt-text -p antt-tree -p antt-values -p antt-formats -p antt-judge -p antt-proved
-          cargo test -p antt-elab --test conflicting_import_fixities --test mutual_block_fixities \
+          cargo test -p antt-elab --lib blocks_scope -- --nocapture
+          cargo test -p antt-elab --lib the_catalog_of_codes_has_what_the_tables_have
+          cargo test -p antt-elab --lib tests::fixity::
+          cargo test -p antt-elab \
+            --test conflicting_import_fixities --test mutual_block_fixities \
             --test qualified_operators_behind_package --test qualified_operators_in_one_sequence \
-            --test unreadable_module_paths
+            --test unreadable_module_paths \
+            --test use_through_type_name --test glob_row_named_like_library \
+            --test mounted_behind_applied_module --test shared_type_module_operator \
+            --test e280_covered_mutual --test e280_covered_where --test e280_ghost_opus \
+            --test e280_ghost_waiver --test e280_hidden_face --test e280_hidden_fixity \
+            --test e280_hidden_longer --test e280_hidden_plain --test e280_hidden_where \
+            --test e280_reading_pairs --test e281_offered_by_a_glob --test syntax_beside_an_operator
+          cargo test -p antt --test cli_project_of_the_working_directory --test cli_source_alias
           RUSTFLAGS="--cfg antt_second_reading" cargo check -p antt-elab
 
       - name: Check all AnTT proofs with both kernels, the Theorem Signature Lock, and pending goals
@@ -155,7 +166,7 @@ jobs:
         run: |
           python3 -I scripts/run_unittest_guarded.py \
             --root-dir scripts \
-            --min-tests 15 \
+            --min-tests 16 \
             gate2_end_to_end.py
 
   gate-3-differential-fuzzing:

@@ -45,6 +45,27 @@ Open Rattle (https://github.com/openrattleorg/rattle) is another community fork 
   fc5e649ea5232e5b39807b83ee0cd4e96040585d  noler-projects         order of reads: follow-up
   e12d9b5c6bbe90a63d587e12026a70985674fe33  Artem MELNYK           char literals
   6331d99eb55a53f2146e25a7f8f891ea16fb529f  minchopa               bytes of a bool
+  dafec5cd2699b16b81c8110cc74157d988052e4a  manelsen               R101: constructor through type name
+  216abe26044882838de105685c2e6eee2d891f39  manelsen               R111: glob row named like library
+  b9cc4b3233606ef808aaca9fe3919c0b2d5a9fca  manelsen               R111: follow-up for empty list
+  68af66f813837d90072b99f6f944c662b5fb55d5  manelsen               R131: unapplied mounted library behind applied module
+  4d01499759748b09dd2eeac56139d225f5b331be  manelsen               R131: test scratch cleanup guard
+  9e8d8637eb2c8e2fcf0aa1907b6e825f4aa7d46c  manelsen               E288: module below a second project file
+  387be3645494cd744c6a0009c926ebbd53d9ef20  manelsen               E288: follow-up for symlinks and nested roots
+  8400ea6c20979dabb88f4c5638bdd9d268927682  noler-projects         E307: `open ... use *` lends no name taken below
+  b1e3fe658834838316f72b785243e7e1cd707157  manelsen               E269: covered module operator behind type/module name
+  c286a99f550b06cf63dfbf756ef7af5450cd6984  manelsen               E269: hardening and typed Finding
+  7df0bb04703cd632662432db7756c93c7474d4a9  manelsen               E269: test behind mounted library
+  f962c367b192317649ac7dc3a213534c8d44cc52  manelsen               E280: refuse texts read only via a barred operator
+  8e68a10ea8a144fd61720147c6d12c7bff337951  manelsen               E280: diagnostics for barred operators
+  233368354949bffaaacd6e26a2d17cf85112d0e0  manelsen               E280: glob fixities for barred operators
+  61e2e2b7c0da9304f54e692671d0b0cdd61fbbe4  manelsen               E280: check each fixity of a barred operator
+  750c63efb4743ccd0838c2e28cc17f664d71c7b6  manelsen               E280: binder locals take no barred operator fixity
+  8bb35adc51cabdc91208c56e0b99636f5a618089  manelsen               R111: documents
+  22e76ff955f8e6c0ea3e4453943242a7c2c67ade  manelsen               R131: documents
+  3cc6281740bcadeb954aa9c8a05aa3bc97e9a874  manelsen               E269: documents
+  3d0b142bd646b7c29e7bbce142f0497147bb54dc  manelsen               R101, R111, R131, E269: record
+  af0c248a4cde768296428e99c3b4f8e154d216b6  noler-projects         E307: record
 
 These were adapted for `rattle/`, and for the two files of `skills/rattle/` that describe it:
 

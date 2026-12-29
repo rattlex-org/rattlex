@@ -1,5 +1,6 @@
 // Copyright 2026 Open Rattle contributors
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): use String::from_utf8_lossy on Unix instead of Open Rattle common::said helper, see NOTICE (P0-04)
 #![cfg(unix)]
 mod common;
 
@@ -28,7 +29,11 @@ fn a_link_to_a_source_root_must_not_hide_a_nearer_project() {
             .unwrap();
         (
             out.status.code(),
-            format!("{}{}", common::said(&out.stdout), common::said(&out.stderr)),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
         )
     };
     let accepts = |cwd: &str, path: &str| {
