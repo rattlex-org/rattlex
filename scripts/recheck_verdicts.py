@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import List
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # `python3 -I` leaves it out
+from check_contract_patterns import check_claim as check_claim_patterns  # noqa: E402
 from check_verdicts import MOST_THREADS, ROOT, Refused, find_programs, sha256_of, test_program  # noqa: E402
 
 RECHECK = Path("rattle") / "bootstrap" / "recheck"
@@ -55,8 +56,12 @@ def caches_of(program: str, folder: Path) -> List[Path]:
 
 def recheck(root: Path, program: str, caches: List[Path], work: Path) -> Path:
     """Check a program's claim with both kernels. Return the executable that meets it."""
-    if not (root / RECHECK / "claims" / f"{program}.antt").is_file():
+    claim_file = root / RECHECK / "claims" / f"{program}.antt"
+    if not claim_file.is_file():
         raise Refused(f"{program} has no claim in {RECHECK}/claims, so its proofs can't be rechecked")
+    if findings := check_claim_patterns(claim_file, root):
+        details = "\n".join(f"  {finding.format()}" for finding in findings)
+        raise Refused(f"{program}'s recheck claim has misleading KD-008 pattern binder(s):\n{details}")
     antt, antt_core = root / BINARIES / "antt", root / BINARIES / "antt-core"
     for binary in (antt, antt_core):
         if not os.access(binary, os.X_OK):

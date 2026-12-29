@@ -42,6 +42,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, Iterable, List, Set, Tuple
 
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))  # `python3 -I` leaves it out
+from check_contract_patterns import check_repository as check_contract_pattern_repository  # noqa: E402
+
 # Extensions subject to proof/code assumption scanning
 CODE_EXTENSIONS = {
     ".rattle",
@@ -952,6 +956,15 @@ def main(argv: List[str] | None = None) -> int:
 
     all_violations.extend(check_forbidden_cargo_configs(root))
     all_violations.extend(check_committed_files(list_committed_files(root)))
+    all_violations.extend(
+        Violation(
+            finding.path,
+            finding.line,
+            "MISLEADING_CONTRACT_PATTERN",
+            f"Misleading pattern binder `{finding.word}` ({finding.reason}): {finding.context}",
+        )
+        for finding in check_contract_pattern_repository(root)
+    )
 
     if args.spec_lock is not None:
         lock_path = (

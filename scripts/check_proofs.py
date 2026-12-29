@@ -95,6 +95,16 @@ def check_library(root: Path, folder: Path, library: str, cache: Path, any_notat
     errors = signatures.verify_check_log(checked.stdout, library)
     if checked.returncode != 0 or errors:
         raise Refused("\n".join([f"antt refused {folder.relative_to(root)}:", checked.stdout.rstrip(), *errors]))
+    pattern_warnings = [
+        line
+        for line in checked.stdout.splitlines()
+        if ": warning: this pattern binds a variable" in line
+        and (not any_notation or not line.startswith(f"{any_notation}:"))
+    ]
+    if pattern_warnings:
+        raise Refused(
+            "\n".join([f"antt warned of a misleading pattern in {folder.relative_to(root)}:", *pattern_warnings])
+        )
     misleading = notation.check_library(folder, root / "antt", tokens_of, skip=any_notation)
     if misleading:
         reason = "is easily misread (docs/DEVELOPING.md, section 6)"

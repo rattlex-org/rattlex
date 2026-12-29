@@ -459,6 +459,8 @@ class TestPendingGoals(unittest.TestCase):
             "\nbad : 1 ≤ 0\nbad = omega\n": "antt refused verified_libs/rattlex_core",
             "\npub unlisted : 1 ≤ 2\nunlisted = omega\n": "doesn't match THEOREM_SIGNATURES.lock",
             "\nmutual\n  f : ℕ → ℕ\n  f x = x\n": "but its text is easily misread",
+            "\ndata Flag : Type 0 where\n  On : Flag\n  Off : Flag\nis_on : Flag → ℕ\nis_on LIMIT = 0\n": "antt warned of a misleading pattern",
+            "\nis_fp16 : FloatFormat → ℕ\nis_fp16 FP16 = 0\n": "antt warned of a misleading pattern",
         }
         for text, expected in cases.items():
             with self.subTest(text):

@@ -29,9 +29,9 @@ python3 scripts/check_assumptions.py \
   --strict-tier2
 
 # Run the unit tests of the gate scripts
-python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 74 \
-  test_check_assumptions.py test_check_notation.py test_check_proofs.py test_check_theorem_signatures.py \
-  test_check_verdicts.py test_recheck_verdicts.py test_run_unittest_guarded.py
+python3 -I scripts/run_unittest_guarded.py --root-dir scripts --min-tests 94 \
+  test_check_assumptions.py test_check_contract_patterns.py test_check_notation.py test_check_proofs.py \
+  test_check_theorem_signatures.py test_check_verdicts.py test_recheck_verdicts.py test_run_unittest_guarded.py
 ```
 - **If it flags a word in a comment**: a comment that also holds a quotation mark, or the start or end of a block comment, counts as code. Reword it.
 - **If you change a locked file**, such as anything in `scripts/`, `skills/` or `.github/`, or `GOVERNANCE.md`, that is a Track-1 change. Update the lock with `python3 scripts/check_assumptions.py --update-spec-lock SPEC_LOCK.sha256 --root .`
@@ -92,10 +92,10 @@ It downloads the compiler that RattleX bootstrapped, checks its hash, and has it
 
 The library's theorems leave out 12 modules, all named `unproved`. A program that needs one at run time gets no verdict. But the proofs of other library code may rest on their contracts, or on that of a function in an `extern` block, and nothing proves those. So the script lists both and refuses any others, and `SPEC_LOCK.sha256` locks their files. An unproved module has to stay in its locked file. If you add one, say in the pull request why it can't be proved.
 
-After a change to `check_verdicts.py` itself, also run its tests (which include all 289 tests in `rattle/tests/errors/`, the five reproducers of `KD-007`, and ten of `KD-008`, which the compiler still accepts):
+After a change to `check_verdicts.py` itself, also run its tests (which include all 289 tests in `rattle/tests/errors/`, the five reproducers of `KD-007`, and ten of `KD-008`, which the compiler still accepts while the gate check refuses):
 ```bash
 RATTLEX_VERDICTS=~/.cache/rattlex-verdicts python3 -I scripts/run_unittest_guarded.py \
-  --root-dir scripts --min-tests 11 gate4_end_to_end.py
+  --root-dir scripts --min-tests 12 gate4_end_to_end.py
 ```
 
 > **Rule for future compiler fixes**: Because `gate4_end_to_end.py` runs all `rattle/tests/errors/` against the currently released Gate 4 compiler, a future PR that fixes `rattle/compiler/` and adds new tests under `rattle/tests/errors/` will fail Gate 4 until the compiler is replaced. Pair the source fix and the RFC compiler switch in the same PR (bootstrap and publish `bootstrap-<short>` from the fix commit on the PR branch, then push the RFC + `scripts/check_verdicts.py` update commit onto the same PR and merge with a merge commit), or keep the new reproducer in `docs/audit_logs/evidence/` until the compiler-switch PR moves it into `rattle/tests/errors/`.

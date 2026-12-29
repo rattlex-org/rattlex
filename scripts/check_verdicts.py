@@ -37,6 +37,13 @@ import urllib.request
 from pathlib import Path
 from typing import Dict, List, Tuple
 
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))  # `python3 -I` leaves it out
+from check_contract_patterns import (  # noqa: E402
+    check_program as check_program_patterns,
+    check_repository as check_repository_patterns,
+)
+
 ROOT = Path(__file__).resolve().parents[1]
 PROGRAMS = Path("verified_libs")
 CORE = "rattlex_core"  # The only library that programs add to Rattle's own
@@ -177,6 +184,7 @@ class Prover:
     """Runs the compiler's steps in `rattle/`, with their outputs in a folder."""
 
     def __init__(self, root: Path, compiler: Path, out: Path, keep_caches: bool = False) -> None:
+        self.root = root
         self.rattle, self.compiler, self.out = root / "rattle", compiler, out
         self.core = root / PROGRAMS / CORE
         self.threads = str(min(MOST_THREADS, os.cpu_count() or 1))
@@ -360,6 +368,9 @@ class Prover:
         for claim in ("specs/Lib.antt", "proofs/Guarantee.antt"):
             if not (program / claim).is_file():
                 raise Refused(f"{program.name} has no {claim}, which says what `main` claims")
+        if findings := check_program_patterns(program, self.root):
+            details = "\n".join(f"  {finding.format()}" for finding in findings)
+            raise Refused(f"{program.name} has misleading KD-008 pattern binder(s):\n{details}")
         crate, main = program.name, program / "src" / "main.rt"
         theorem, verdict = self.out / f"{crate}.theorem", self.out / f"{crate}.verdict"
         for old in (theorem, verdict):
@@ -436,6 +447,9 @@ def main(argv: List[str] | None = None, root: Path = ROOT) -> int:
         programs = find_programs(root)
         if not programs:
             raise Refused(f"there is no {PROGRAMS}/*/src/main.rt, so nothing was checked")
+        if findings := check_repository_patterns(root):
+            details = "\n".join(f"  {finding.format()}" for finding in findings)
+            raise Refused(f"misleading KD-008 pattern binder(s) refused before proving:\n{details}")
         with tempfile.TemporaryDirectory() as directory:
             work = args.work.resolve() if args.work else Path(directory)
             prover = make_prover(root, args.compiler, work, args.work is not None, args.caches is not None)
