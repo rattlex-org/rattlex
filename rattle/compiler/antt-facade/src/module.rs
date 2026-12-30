@@ -1,6 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-// Modified by RattleX Contributors (2026): fixes taken from Open Rattle, see NOTICE (U1-02)
+// Modified by RattleX Contributors (2026): fixes taken from Open Rattle (U1-02), see NOTICE; expose scalar constant names for KD-008.
 
 //! A generated module.
 
@@ -106,6 +106,20 @@ impl Definition {
             _ => &[],
         };
         fields.iter().map(|(name, _)| name)
+    }
+
+    /// Whether this generated definition in a crate's `types` library represents a scalar/array constant
+    /// (with `Signature::empty()` and type `Bool`, `ℕ`, `ℤ`, or `List` of one of those, rather than a
+    /// type/record/view/static-id definition).
+    pub(crate) fn is_scalar_constant(&self) -> bool {
+        self.location_id != NO_LOCATION
+            && !self.opaque
+            && self.signature.has_no_level
+            && self.signature.has_no_instance
+            && self.signature.further.is_empty()
+            && !self.name.ends_with("-id")
+            && !self.name.ends_with("-stage")
+            && is_scalar_constant_ty(&self.ty)
     }
 
     pub fn constructors_of_several_fields(&self) -> Vec<String> {
@@ -655,5 +669,23 @@ impl Hasher for Bytes {
     fn finish(&self) -> u64 {
         let last = self.sum().digest.into_iter().skip(24);
         last.fold(0, |bits, byte| bits << 8 | u64::from(byte))
+    }
+}
+
+/// Scalar/array constants emitted by `prover/src/constants/scalars.rt` have type `Bool`, `ℕ`, `ℤ`,
+/// or `List (Bool | ℕ | ℤ)`.
+fn is_scalar_constant_ty(ty: &Packed) -> bool {
+    let mut nodes = ty.preorder();
+    match (nodes.next(), nodes.next(), nodes.next(), nodes.next()) {
+        (Some(Term::Global(_, name)), None, None, None) => {
+            matches!(name.as_str(), "Bool" | "ℕ" | "ℤ")
+        }
+        (
+            Some(Term::Apply(..)),
+            Some(Term::Global(_, list)),
+            Some(Term::Global(_, elem)),
+            None,
+        ) => list == "List" && matches!(elem.as_str(), "Bool" | "ℕ" | "ℤ"),
+        _ => false,
     }
 }

@@ -1,6 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-// Modified by RattleX Contributors (2026): fixes taken from Open Rattle, see NOTICE (U1-02)
+// Modified by RattleX Contributors (2026): fixes taken from Open Rattle (U1-02), see NOTICE; add KD-008 pattern-check tests.
 
 //! A build in three steps: the first states a claim, the second proves it, and the last uses it.
 
@@ -899,4 +899,338 @@ fn refuses_a_cache_that_saw_a_fault() {
     assert!(is_accepted());
     std::fs::write(cache.join("fault"), []).unwrap();
     assert!(!is_accepted());
+}
+
+#[test]
+fn rejects_a_value_in_destructuring_patterns() {
+    let specs = "
+pub record Pair : Type 0 where
+  pub EAX : ℕ
+  pub EBX : ℕ
+
+pub pair : ℕ × ℕ
+pair = (8, 9)
+
+pub rec : Pair
+rec = record { EAX = 8 ; EBX = 9 }
+";
+    for valid in [
+        "let (a, _) = specs.pair in a",
+        "let (limit_2, _) = specs.pair in limit_2",
+        "let (0<n, _) = specs.pair in 0<n",
+        "let f : specs.ℕ × specs.ℕ → specs.ℕ = λ (a, _). a in f specs.pair",
+        "let record { EAX = a ; EBX = _ } = specs.rec in a",
+    ] {
+        check_beside(specs, valid).unwrap();
+    }
+
+    let bad_names = [
+        "LIMIT",
+        "1u8",
+        "1f64",
+        "'a'",
+        "u8::MAX",
+        "Color::Red",
+        "-0xFF",
+        "+0xFF",
+        "-0b1010",
+        "-0o77",
+        "+1",
+        "-1",
+        "-limit",
+        "&LIMIT",
+        "*limit",
+        "n+1",
+        "x∷[]",
+    ];
+    for name in bad_names {
+        for text in [
+            format!("let ({name}, _) = specs.pair in {name}"),
+            format!("let f : specs.ℕ × specs.ℕ → specs.ℕ = λ ({name}, _). {name} in f specs.pair"),
+            format!("let record {{ EAX = {name} ; EBX = _ }} = specs.rec in {name}"),
+        ] {
+            let error = check_beside(specs, &text).unwrap_err();
+            assert!(
+                error.message().contains("match anything"),
+                "{text}: {error:?}"
+            );
+            assert_eq!(error.location_id(), CLAIM, "{text}: {error:?}");
+        }
+    }
+}
+
+#[test]
+fn rejects_a_value_in_a_specs_file() {
+    let check_spec = |body: &str, step: &str| {
+        let mut files = Files::default();
+        let text = format!(
+            "pub from Prim.Native.Nat use ℕ\n\
+             pub data Option (A : Type 0) : Type 0 where\n  none : Option A\n  some : A → Option A\n\
+             pub data Op : Type 0 where\n  ADD : Op\n  MOV : Op\n\
+             {body}\n"
+        );
+        files.add("Lib.antt", &text, PROOF_FILE);
+        let mut project = Project::default();
+        project.add_files(&path(&["Host", "specs"]), files);
+        check(project, step)
+    };
+
+    // Real uppercase constructors and ordinary pattern variables remain accepted.
+    check_spec(
+        "abbrev pub ok_op : Op → ℕ\nok_op x = elim x [ ADD ↦ 1 | MOV ↦ 2 ]\n\
+         abbrev pub ok_var : Option ℕ → ℕ\nok_var x = elim x [ some n ↦ n | none ↦ 0 ]",
+        "spec-ok",
+    )
+    .unwrap();
+
+    for (idx, bad) in [
+        "abbrev pub f : Option ℕ → ℕ\nf x = elim x [ some LIMIT ↦ 1 | _ ↦ 2 ]",
+        "abbrev pub f : Option ℕ → ℕ\nf x = elim x [ some 5u8 ↦ 1 | _ ↦ 2 ]",
+        "abbrev pub f : Option ℕ → ℕ\nf x = elim x [ some u8::MAX ↦ 1 | _ ↦ 2 ]",
+        "abbrev pub f : ℕ × ℕ → ℕ\nf p = let (LIMIT, _) = p in LIMIT",
+        "abbrev pub f : Option ℕ → ℕ\nf (some LIMIT) = 1\nf none = 0",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let step = format!("spec-bad-{idx}");
+        // Both initial and cached runs refuse it.
+        for _ in 0..2 {
+            let error = check_spec(bad, &step).unwrap_err();
+            assert!(
+                error.message().contains("match anything"),
+                "{bad}: {error:?}"
+            );
+            assert_eq!(error.location_id(), PROOF_FILE, "{bad}: {error:?}");
+        }
+    }
+}
+
+#[test]
+fn rejects_misspelled_constructors_on_option_result_and_field_only_enums() {
+    let specs = "
+pub data Option (A : Type 0) : Type 0 where
+  none : Option A
+  some : A → Option A
+
+pub data Result (T E : Type 0) : Type 0 where
+  Ok : T → Result T E
+  Err : E → Result T E
+
+pub data Wrap : Type 0 where
+  A : ℕ → Wrap
+  B : ℕ → Wrap
+
+pub nested_opt : Option (Option ℕ)
+nested_opt = some none
+
+pub nested_res : Result (Result ℕ ℕ) ℕ
+nested_res = Ok (Err 7)
+
+pub wrap : Wrap
+wrap = B 7
+";
+    for bad in [
+        "elim specs.nested_opt [ specs.some (specs.some _) ↦ 0 | Non ↦ 1 ]",
+        "elim specs.nested_opt [ specs.some (specs.some _) ↦ 0 | Nothing ↦ 1 ]",
+        "elim specs.nested_res [ specs.Ok (specs.Ok _) ↦ 0 | Eror ↦ 1 ]",
+        "elim specs.wrap [ specs.A _ ↦ 0 | Baa ↦ 1 ]",
+    ] {
+        let error = check_beside(specs, bad).unwrap_err();
+        assert!(
+            error.message().contains("binds a variable"),
+            "{bad}: {error:?}"
+        );
+        assert_eq!(error.location_id(), CLAIM, "{bad}: {error:?}");
+    }
+
+    for ok in [
+        "elim specs.nested_opt [ specs.some (specs.some _) ↦ 0 | other ↦ 1 ]",
+        "elim specs.nested_opt [ specs.some (specs.some _) ↦ 0 | N ↦ 1 ]",
+        "elim specs.nested_res [ specs.Ok (specs.Ok _) ↦ 0 | err ↦ 1 ]",
+        "elim specs.wrap [ specs.A _ ↦ 0 | other ↦ 1 ]",
+    ] {
+        check_beside(specs, ok).unwrap();
+    }
+}
+
+#[test]
+fn rejects_an_own_crate_scalar_constant_in_a_pattern() {
+    let specs_path = path(&["Rattle", "app", "specs"]);
+    let types_path = path(&["Rattle", "app", "types"]);
+    let other_types_path = path(&["Rattle", "other", "types"]);
+
+    let specs_text = "pub from Prim.Native.Nat use ℕ\n\
+         pub data Bool : Type 0 where\n  false : Bool\n  true : Bool\n\
+         pub data ℤ : Type 0 where\n  pos : ℕ → ℤ\n\
+         pub data List (A : Type 0) : Type 0 where\n  nil : List A\n\
+         pub data Few : Type 0 where\n  none : Few\n  some : ℕ → Few\n\
+         pub few : Few\nfew = some 7\n";
+
+    let build_types = |include_constants: bool| {
+        let mut types_mod = Module::default();
+        let mut empty_sig = antt_facade::Signature::above(antt_facade::Level::number(0));
+        empty_sig.leave_out_level();
+        empty_sig.leave_out_instance();
+        types_mod.set_signature(empty_sig);
+        let nat = Term::global(specs_path.clone(), "ℕ");
+        let bool_ty = Term::global(specs_path.clone(), "Bool");
+        let int_ty = Term::global(specs_path.clone(), "ℤ");
+        let list_nat_ty = Term::apply(
+            Term::global(specs_path.clone(), "List"),
+            nat.clone(),
+        );
+        if include_constants {
+            types_mod.define("N", nat.clone(), Term::Number(5), false, CLAIM);
+            types_mod.define("limit", nat.clone(), Term::Number(5), false, CLAIM);
+            types_mod.define(
+                "flag",
+                bool_ty,
+                Term::global(specs_path.clone(), "true"),
+                false,
+                CLAIM,
+            );
+            types_mod.define(
+                "neg",
+                int_ty,
+                Term::apply(Term::global(specs_path.clone(), "pos"), Term::Number(1)),
+                false,
+                CLAIM,
+            );
+            types_mod.define(
+                "arr",
+                list_nat_ty,
+                Term::global(specs_path.clone(), "nil"),
+                false,
+                CLAIM,
+            );
+        }
+        // A type alias (`Type 0`), `-id`, and `-stage` metadata in `types` are NOT scalar constants.
+        types_mod.define("Alias", Term::Universe(0), nat.clone(), false, CLAIM);
+        types_mod.define("stat-id", nat.clone(), Term::Number(1), false, CLAIM);
+        types_mod.define("ty-stage", nat, Term::Number(1), false, CLAIM);
+        types_mod
+    };
+
+    let run_case = |target: &[&str], pat: &str, include_constants: bool, layered: bool, step: &str| {
+        let mut files = Files::default();
+        files.add("Lib.antt", specs_text, NO_LOCATION);
+
+        let nat = Term::global(specs_path.clone(), "ℕ");
+        let mut other_types_mod = Module::default();
+        let mut empty_sig = antt_facade::Signature::above(antt_facade::Level::number(0));
+        empty_sig.leave_out_level();
+        empty_sig.leave_out_instance();
+        other_types_mod.set_signature(empty_sig);
+        other_types_mod.define("foreign", nat.clone(), Term::Number(9), false, CLAIM);
+
+        let mut contracts_mod = Module::default();
+        contracts_mod.use_module(specs_path.clone());
+        if layered {
+            // 512+ definitions on an exported library trigger `in_layers` -> `Library::beside`.
+            for i in 0..520 {
+                contracts_mod.define(
+                    &format!("filler_{i}"),
+                    nat.clone(),
+                    Term::Number(i),
+                    false,
+                    NO_LOCATION,
+                );
+            }
+        }
+        let text = format!("elim specs.few [ specs.some {pat} ↦ 1 | _ ↦ 2 ]");
+        contracts_mod.define("claim", nat, Term::snippet(&text, 0, CLAIM, ""), false, CLAIM);
+
+        let target_path = path(target);
+        let mut project = Project::default();
+        project.add_files(&specs_path, files);
+        project.add_module(&types_path, build_types(include_constants));
+        project.add_module(&other_types_path, other_types_mod);
+        project.add_module(&target_path, contracts_mod);
+        if layered {
+            project.export(&target_path);
+        }
+        check(project, step)
+    };
+
+    // Allowed: ordinary vars, type aliases, `-id`/`-stage` metadata, and other crates' constants.
+    for ok in ["other", "Alias", "stat-id", "ty-stage", "foreign"] {
+        run_case(&["Rattle", "app", "contracts"], ok, true, false, &format!("const-ok-{ok}"))
+            .unwrap();
+    }
+
+    // Refused across `ℕ`, `Bool`, `ℤ`, and `List ℕ` scalar/array constants in `contracts`,
+    // and in a program's one-step `crate.contracts` and `crate.closures`.
+    for bad in ["N", "limit", "flag", "neg", "arr"] {
+        let error = run_case(
+            &["Rattle", "app", "contracts"],
+            bad,
+            true,
+            false,
+            &format!("const-bad-{bad}"),
+        )
+        .unwrap_err();
+        assert!(
+            error.message().contains("match anything"),
+            "{bad}: {error:?}"
+        );
+        assert_eq!(error.location_id(), CLAIM, "{bad}: {error:?}");
+    }
+    for target in [
+        &["Rattle", "app", "crate", "contracts"][..],
+        &["Rattle", "app", "crate", "closures"][..],
+    ] {
+        let error = run_case(
+            target,
+            "limit",
+            true,
+            false,
+            &format!("const-priv-{}", target[3]),
+        )
+        .unwrap_err();
+        assert!(
+            error.message().contains("match anything"),
+            "{target:?}: {error:?}"
+        );
+        assert_eq!(error.location_id(), CLAIM, "{target:?}: {error:?}");
+    }
+
+    // A layered (sliced via `Library::beside`) library retains its crate's constants.
+    let layered_err = run_case(
+        &["Rattle", "app", "contracts"],
+        "limit",
+        true,
+        true,
+        "const-layered",
+    )
+    .unwrap_err();
+    assert!(
+        layered_err.message().contains("match anything"),
+        "layered: {layered_err:?}"
+    );
+    assert_eq!(layered_err.location_id(), CLAIM, "layered: {layered_err:?}");
+
+    // Cache soundness: reusing the same cache after adding `limit` to `types` must invalidate
+    // the cached acceptance of `Rattle.app.contracts` (requires `constants` in `sum_of_roots`).
+    run_case(
+        &["Rattle", "app", "contracts"],
+        "limit",
+        false,
+        false,
+        "const-cache-invalidation",
+    )
+    .unwrap();
+    let cache_err = run_case(
+        &["Rattle", "app", "contracts"],
+        "limit",
+        true,
+        false,
+        "const-cache-invalidation",
+    )
+    .unwrap_err();
+    assert!(
+        cache_err.message().contains("match anything"),
+        "cache invalidation: {cache_err:?}"
+    );
+    assert_eq!(cache_err.location_id(), CLAIM, "cache invalidation: {cache_err:?}");
 }

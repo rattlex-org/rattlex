@@ -1,6 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-// Modified by RattleX Contributors (2026): fixes taken from Open Rattle, see NOTICE (U1-02)
+// Modified by RattleX Contributors (2026): fixes taken from Open Rattle (U1-02), see NOTICE; record all author snippets for pattern checking (KD-008).
 
 //! Replays one term.
 
@@ -444,9 +444,7 @@ impl<'t> Replay<'_, '_, '_, 't> {
         let text = self
             .filling
             .stretch(self.snippets.partition_point(|other| *other < snippet));
-        if snippet.text.contains('↦') {
-            self.texts_with_cases.push(text);
-        }
+        self.texts_with_patterns.push(text);
         let node = self.filling.term(&mut self.names, group, text, &self.scope);
 
         // A macro's `$name` reads as its value, even in a pattern.

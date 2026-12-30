@@ -1,15 +1,16 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-// Modified by RattleX Contributors (2026): fixes taken from Open Rattle, see NOTICE (U1-02)
+// Modified by RattleX Contributors (2026): fixes taken from Open Rattle (U1-02), see NOTICE; check destructuring patterns and crate constants (KD-008).
 
 //! Replays a generated module into antt's builder.
 
 mod citing;
 mod importing;
-mod matching;
+pub(crate) mod matching;
 mod terms;
 
 use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::LazyLock;
@@ -72,12 +73,14 @@ static NO_LEVELS: LazyLock<Signature> = LazyLock::new(Signature::default);
 pub(crate) fn replay<'t>(
     module: &Module,
     roots: &Roots,
+    constants: &BTreeSet<String>,
     filling: Filling<'_, 't>,
     names: NameTable<'_, 't>,
 ) -> Result<(), Refusal> {
     let mut replay = Replay {
         module,
         roots,
+        constants,
         snippets: module.snippets(),
         filling,
         names,
@@ -94,7 +97,7 @@ pub(crate) fn replay<'t>(
         block: None,
         signature: &NO_LEVELS,
         numbers: BTreeMap::new(),
-        texts_with_cases: Vec::new(),
+        texts_with_patterns: Vec::new(),
     };
 
     if module.has_level && !module.has_no_line {
@@ -141,6 +144,7 @@ impl<'m, 't> Declaring<'m, 't> {
 struct Replay<'m, 'e, 's, 't> {
     module: &'m Module,
     roots: &'m Roots,
+    constants: &'m BTreeSet<String>,
     snippets: Vec<&'m Snippet>,
     filling: Filling<'e, 't>,
     names: NameTable<'s, 't>,
@@ -164,8 +168,8 @@ struct Replay<'m, 'e, 's, 't> {
     signature: &'m Signature,
     /// The variables for its levels' numbers, which no index counts.
     numbers: BTreeMap<u32, Var<'t>>,
-    /// Where the authors' text with cases lies that the group has so far.
-    texts_with_cases: Vec<Span>,
+    /// Where the authors' texts lie that the group has so far.
+    texts_with_patterns: Vec<Span>,
 }
 
 impl<'m, 't> Replay<'m, '_, '_, 't> {
@@ -219,9 +223,9 @@ impl<'m, 't> Replay<'m, '_, '_, 't> {
             .map(|names| (names.own.0, names.name()))
             .collect();
 
-        self.texts_with_cases.clear();
+        self.texts_with_patterns.clear();
         let block = self.block(cycle, &declared).and_then(|built| {
-            self.check_matches(&built, &self.texts_with_cases)?;
+            self.check_matches(&built, &self.texts_with_patterns)?;
             Ok(built)
         });
         let minted = match block {

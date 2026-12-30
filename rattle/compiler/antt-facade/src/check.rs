@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): enable strict_capital_patterns and check_file_pattern for Rattle checks (KD-008).
 
 //! Runs antt on a project.
 
@@ -477,6 +478,8 @@ fn options(
         }))),
         keeps_records,
         session_wanted: !project.computed.is_empty(),
+        strict_capital_patterns: true,
+        check_file_pattern: Some(crate::replay::matching::check_file_pattern),
         ..CheckOptions::on(stack)
     }
 }
