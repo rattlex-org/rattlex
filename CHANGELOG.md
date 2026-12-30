@@ -6,6 +6,14 @@ All notable changes to **RattleX** (forked from `anthropics/rattle` at commit `3
 
 ## [Unreleased]
 
+### Compiler-Side Contract Pattern Hardening (`KD-008`, `RFC-0008` Draft)
+- **Extended the compiler front end (`antt-elab` + `antt-facade`) to directly refuse 8 of 10 `KD-008` reproducers** without modifying any `.rt` compiler source or `antt/kernels/proved/` (keeping 141 FFI axioms unchanged): `.rt` destructuring patterns (`let`, `λ`, `do`, `record`), crate-owned `.antt` files (`specs/`, `lemmas/`, `proofs/`), misspelled constructors on `Option`, `Result`, and field-only enums, signed/suffixed/joined-operator pattern tokens, and crate-root scalar/array constants emitted into `types` (in all contracts of a program, and in cross-crate reachable contracts of a library).
+- **Renamed 33 all-caps clause binders (`CV`, `HV` → `cv`, `hv`)** in two `simplify/lemmas/` files so the compiler's own proofs satisfy the new rule.
+- **Gate 4's bootstrap binary switch** (`RFC-0008`, bringing both this fix and the seven AnTT fixes below into the embedded compiler) will land in the same PR once cloud incremental + zero-seed cold bootstrap and all 307 proofs + 289 error tests complete.
+
+### Contract-Pattern Guard in Gate 1 and Gate 4 (`KD-008`, 2026-12-29)
+- **Added `scripts/check_contract_patterns.py`** to Gate 1 (`scripts/check_assumptions.py`) and Gate 4 (`scripts/check_verdicts.py` / `scripts/gate4_end_to_end.py`) to block all 10 `KD-008` reproducers across `.rt` contracts, `specs/`, `claims/`, and `proofs/`, including unreferenced private single-letter/lowercase constants, submodule constants, hyphenated constant arithmetic (`LIMIT-1`), and standalone dual-kernel recheck files. [Audit log](./docs/audit_logs/2026-12-28-kd008-contract-pattern-gate.md)
+
 ### Seven More Fixes for AnTT (2026-12-29)
 - **AnTT no longer misreads these texts (`KD-006`)**: `E269`, `E280`, `E281`, `E288`, `E307`, `R101`, `R111` and `R131` (seven fix commits; `E280` and `E281` share one fix). In each, a name or an operator meant something else than AnTT's rules say, so a proof could pass for a statement that isn't the written one. Gate 2 tests all eight misreadings, and `v0.1.1` accepts them all. They need no change in `rattlex_core`, whose theorems keep their meanings. [Audit log](./docs/audit_logs/2026-12-28-antt-batch2-seven-fixes.md)
 - **`R131` is fixed for a library's root alone**, and most of these rows stay open in AnTT's record until somebody has tried to break the fixes. Upstream's Aeneas-verified `antt/kernels/proved/{kernel,store,wide}/` stays untouched (`wire.rs` was omitted).
