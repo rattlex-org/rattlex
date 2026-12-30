@@ -1,0 +1,3 @@
+safetensors_check ../verified_libs/safetensors_check
+std library/std
+core library/core

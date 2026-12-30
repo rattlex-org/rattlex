@@ -6,9 +6,15 @@ All notable changes to **RattleX** (forked from `anthropics/rattle` at commit `3
 
 ## [Unreleased]
 
+### A Second Program That Is Proved Down to Machine Code (`P2-03a`, 2026-12-30)
+- **[`safetensors_check`](./verified_libs/safetensors_check/) is new, and `Tier 2`.** It reads a `safetensors` file's header from its input, and says whether it is good: status 0 if it is, 1 if it isn't, and 2 if the file's length or its bytes couldn't be had. All three are proved, for every file and however Linux cuts it into reads.
+- **Its claim cites the grammar and the rules** of [`SafeTensorsHeader.antt`](./verified_libs/rattlex_core/src/SafeTensorsHeader.antt), and says too which system calls its own code makes: two of `lseek`, and then only `read`.
+- **It is the first of RattleX's programs whose claim is about system calls.** `slice_guard` makes none.
+- **It checks a header, and loads nothing.** The loader (`P2-03`) needs `mmap`, and comes in `v0.3` or later.
+- The recheck with both kernels takes about twice as long, since it checks the standard library's proofs once for each program.
+
 ### A Model of `safetensors` Headers (`P2-03a`, 2026-12-29)
 - **[`SafeTensorsHeader.antt`](./verified_libs/rattlex_core/src/SafeTensorsHeader.antt) is new.** It has the grammar and the rules of `P2-03a`'s `SPEC.spec`, and a reader that takes one byte at a time. The reader accepts just the files that the rules allow. That closes a gap that [RFC-0007](./rfcs/0007-safetensors-header-check.md) named: nothing checked that a reader and the grammar say the same.
-- **It isn't a program yet.** `safetensors_check` comes next, and its claim will cite this model.
 - `rattlex_core` has 47 substantive theorems. Gate 2 takes about a minute now, where it took 10 seconds.
 
 ### Seven More Fixes for AnTT (2026-12-29)

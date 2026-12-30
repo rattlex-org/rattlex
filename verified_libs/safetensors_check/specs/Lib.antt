@@ -1,0 +1,159 @@
+-- Copyright 2026 The RattleX Contributors
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+-- What the program says of the file that is its input: `Exits` gives the meaning of each exit status.
+-- Which files are good is `Accepted` in `rattlex_core`'s `SafeTensorsHeader`, which Gate 2 checks on its own.
+
+from Prim.Native.Nat use ℕ, ◌≤◌
+from Rattle.safetensors_check.types use
+    AfterEntry, AfterMeta, AfterName, AfterShape, AfterType, Begin, Colon, End, Escape, First, Hex, Kind, MetaFirst,
+    MetaNext, MetaQuote, Name, Next, Open, Pair, PairU, Quote, Shape, Size, Spaces, Text, ValueQuote, header-Phase,
+    header-Reader, header-State, table-Span
+pub from Rattle.std.specs.System.Io use Own, all_calls, bytes_in
+from Rattle.std.specs.System.Io use Exchange, is_transfer
+from Rattle.std.specs.System.Linux use request
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from RattleIntegers.Integer use negsuc, pos
+from RattleLanguage.Options use all
+use rattlex_core.SafeTensorsHeader as M
+pub from rattlex_core.SafeTensorsHeader use
+    Accepted, Cover, NoneTwice, begins, between, bits_of, character_step, digit, empty, ends, escape_step, header_step,
+    hex_digit, hex_step, is_done, is_last, keep, length_step, name_step, only, read, sized, start, step, text_step,
+    token_step, turn, typed, word
+from native.Bool use eqb, ltb
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use ◌⊎◌
+from std.Path use ◌≡◌
+
+-- ---- The exit status ----
+
+abbrev pub is_reading : Exchange → Bool
+is_reading call = is_transfer "read" 0 call
+
+abbrev pub OnlyReads : List Exchange → Type 0
+OnlyReads calls = all is_reading calls ≡ true
+
+-- `lseek` on its input, to the end (2) or to the start (0).
+abbrev pub Seeks : (whence : ℕ) → Exchange → Type 0
+Seeks whence call = call.request ≡ request "lseek" [ 0, 0, whence ] []
+
+-- It asks for the input's length, goes back to its start, and then only reads it.
+abbrev pub Follows : List Exchange → Type 0
+Follows [] = Unit {0}
+Follows (end ∷ []) = Seeks 2 end
+Follows (end ∷ back ∷ reads) = Seeks 2 end × Seeks 0 back × OnlyReads reads
+
+-- The input is `size` bytes long, as Linux said, and it was read from its start.
+abbrev pub Began : (size : ℕ) → List Exchange → Type 0
+Began size (end ∷ back ∷ reads) =
+    Seeks 2 end × (end.result ≡ pos size) × Seeks 0 back × (back.result ≡ pos 0) × OnlyReads reads
+Began _ _ = ⊥
+
+-- Nothing has been read yet.
+abbrev pub HasReadNothing : (size : ℕ) → List Exchange → Type 0
+HasReadNothing size calls = Began size calls × (bytes_in 0 calls ≡ [])
+
+-- The last read asked for at least one byte, which `is_transfer` demands, and got none.
+abbrev pub HasEnded : List Exchange → Type 0
+HasEnded calls =
+    (before : List Exchange) × (last : Exchange) × (before ++ [ last ] ≡ calls) × (is_reading last ≡ true)
+    × (last.result ≡ pos 0)
+
+-- No file of `size` bytes that starts as this one is accepted. Or this one ended too early, and isn't accepted.
+abbrev pub Refuses : (size : ℕ) → List Exchange → Type 0
+Refuses size calls =
+    ((rest : List ℕ) → ¬ Accepted size (bytes_in 0 calls ++ rest))
+    ⊎ (HasEnded calls × ¬ Accepted size (bytes_in 0 calls))
+
+abbrev pub IsError : Exchange → Type 0
+IsError call = (error : ℕ) × (call.result ≡ negsuc error)
+
+-- Linux didn't give the input's length or go back to its start, or a read was an error.
+abbrev pub HasFailed : List Exchange → Type 0
+HasFailed calls =
+    ((end : Exchange) × (back : Exchange) × (calls ≡ [ end, back ]) × Seeks 2 end × Seeks 0 back
+      × (IsError end ⊎ ¬ (back.result ≡ pos 0)))
+    ⊎ ((before : List Exchange) × (last : Exchange) × (before ++ [ last ] ≡ calls) × (is_reading last ≡ true) × IsError last)
+
+abbrev pub IfError : {A Error : Type 0} → Result A Error → Type 0 → Type 0
+IfError (Ok _) _ = Unit {0}
+IfError (Err _) wanted = wanted
+
+-- What each exit status means, given the program's calls
+abbrev pub Exits : (status : ℕ) → List Exchange → Type 0
+Exits status calls =
+    (status ≡ 0 → (size : ℕ) × Began size calls × Accepted size (bytes_in 0 calls))
+    × (status ≡ 1 → (size : ℕ) × Began size calls × Refuses size calls)
+    × (status ≡ 2 → HasFailed calls)
+    × (status ≤ 2)
+
+-- ---- Contracts of the functions below `main` ----
+
+-- The program's own types, as `SafeTensorsHeader` has them
+abbrev pub phase_of : header-Phase → M.Phase
+phase_of Open = M.Open
+phase_of First = M.First
+phase_of Name = M.Name
+phase_of AfterName = M.AfterName
+phase_of Kind = M.Kind
+phase_of AfterType = M.AfterType
+phase_of Shape = M.Shape
+phase_of Size = M.Size
+phase_of AfterShape = M.AfterShape
+phase_of Begin = M.Begin
+phase_of End = M.End
+phase_of AfterEntry = M.AfterEntry
+phase_of Next = M.Next
+phase_of Quote = M.Quote
+phase_of Spaces = M.Spaces
+phase_of AfterMeta = M.AfterMeta
+phase_of MetaFirst = M.MetaFirst
+phase_of MetaQuote = M.MetaQuote
+phase_of Text = M.Text
+phase_of Escape = M.Escape
+phase_of Hex = M.Hex
+phase_of Pair = M.Pair
+phase_of PairU = M.PairU
+phase_of Colon = M.Colon
+phase_of ValueQuote = M.ValueQuote
+phase_of MetaNext = M.MetaNext
+
+abbrev pub state_of : header-State → M.State
+state_of it = record {
+  phase = phase_of it.phase; at = it.at; so_far = it.so_far; digits = it.digits; size = it.size; begin = it.begin;
+  more = it.more; low = it.low; high = it.high; value = it.value; half = it.half; meta = it.meta
+}
+
+abbrev pub reader_of : header-Reader → M.Reader
+reader_of it = record {
+  came = it.came; weight = it.weight; header_len = it.header_len; left = it.left; state = state_of it.state
+}
+
+abbrev pub a_state : Option header-State → Option M.State
+a_state None = None
+a_state (Some it) = Some (state_of it)
+
+abbrev pub a_reader : Option header-Reader → Option M.Reader
+a_reader None = None
+a_reader (Some it) = Some (reader_of it)
+
+abbrev pub span_of : table-Span → M.Span
+span_of it = record { first = it.first; after = it.after; size = it.size }
+
+abbrev pub spans_of : List table-Span → List M.Span
+spans_of [] = []
+spans_of (it ∷ spans) = span_of it ∷ spans_of spans
+
+abbrev pub lists_of : (spans : List table-Span) (names : List (List ℕ)) (current : List ℕ) → M.Lists
+lists_of spans names current = record { spans = spans_of spans; names = names; current = current }
+
+-- The input was read so far, with this result.
+abbrev pub HasRead : (size : ℕ) → List Exchange → M.Reader → M.Lists → Type 0
+HasRead size calls it lists = Began size calls × (read (start, empty) (bytes_in 0 calls) ≡ Some (it, lists))
+
+-- The order of bytes, as in a dictionary.
+abbrev pub less : List ℕ → List ℕ → Bool
+less _ [] = false
+less [] (_ ∷ _) = true
+less (x ∷ left) (y ∷ right) = cond (eqb x y) (less left right) (ltb x y)

@@ -1,0 +1,126 @@
+-- Copyright 2026 The RattleX Contributors
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+-- What each read adds to what the program knows of the file, and what an answer means for the whole file.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Calls ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌
+from Rattle.safetensors_check.specs use Began, Follows, HasRead, Refuses, is_reading
+from Rattle.std.specs.Lemmas.Io use all_and_one_more, count_is, is_a_read, read_adds_input
+from Rattle.std.specs.System.Io use Exchange, Reads, StartsWith, bytes_in, bytes_read, decode
+from Rattle.std.types use io-Errno
+from RattleGenerated.Prelude use Err, None, Ok, Option, Result, Some
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from native.List use get_or, length, replicate, take
+from rattlex_core.SafeTensorsHeader use
+    Accepted, Cover, Lists, NoneTwice, Reader, accepted_passes, empty, if_some, is_done, keep, never_accepted,
+    passed_is_accepted, read, start, step, whole_stays
+from std.Bool use false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- Two parts give what the whole gives.
+in_parts : (it : Reader × Lists) (first rest : List ℕ)
+    → read it (first ++ rest) ≡ if_some (read it first) λ next'. read next' rest
+in_parts _ [] _ = refl
+in_parts it (byte ∷ first) rest =
+    by_step (step it.0 byte) λ next'. in_parts (next', keep it.1 it.0.state next'.state byte) first rest
+  where
+    after : Reader → Reader × Lists
+    after next' = (next', keep it.1 it.0.state next'.state byte)
+
+    by_step : (now : Option Reader)
+        → ((next' : Reader) → read (after next') (first ++ rest) ≡ if_some (read (after next') first) λ last. read last rest)
+        → if_some now (λ next'. read (after next') (first ++ rest))
+          ≡ if_some (if_some now λ next'. read (after next') first) λ last. read last rest
+    by_step None _ = refl
+    by_step (Some next') again = again next'
+
+pub length-replicate : (count byte : ℕ) → length (replicate count byte) ≡ count
+unfolding replicate
+length-replicate zero _ = refl
+length-replicate (suc count) byte = ap suc (length-replicate count byte)
+
+abbrev pub as_error : ℕ → Result ℕ io-Errno
+as_error error = Err (record { field-0 = error })
+
+is_count : (answer : ℤ) (count : ℕ) → decode Ok as_error answer ≡ Ok count → answer ≡ pos count
+is_count (pos _) count is = cc
+is_count (negsuc _) count never = absurd cc
+
+pub is_error : (answer : ℤ) (error : io-Errno) → decode Ok as_error answer ≡ Err error → (number : ℕ) × (answer ≡ negsuc number)
+is_error (pos _) error never = absurd cc
+is_error (negsuc number) error _ = (number, refl)
+
+-- After a read of `count` bytes, the buffer starts with just what came.
+pub came : {size : ℕ} {io after : List Exchange} (buffer : List ℕ) (it : Reads 0 size io after)
+    → StartsWith buffer it.call
+    → (count : ℕ)
+    → decode Ok as_error it.call.result ≡ Ok count
+    → take count buffer ≡ bytes_read it.call
+came buffer it starts count is =
+    ap (λ n. take n buffer) (sym (count_is it.call count (is_count it.call.result count is))) ∙ starts
+
+pub extends : {size count : ℕ} {io after : List Exchange} → Began size io → Reads 0 count io after → Began size after
+extends {io = []} never _ = absurd never
+extends {io = _ ∷ []} never _ = absurd never
+extends {size = size} {io = _ ∷ _ ∷ reads} (end, long, back, start, only) it =
+    subst (Began size) it.is_next
+      (end, long, back, start, all_and_one_more is_reading reads it.call (is_a_read it) ∙ only)
+
+pub follows : {size : ℕ} {io : List Exchange} → Began size io → Follows io
+follows {io = []} never = absurd never
+follows {io = _ ∷ []} never = absurd never
+follows {io = _ ∷ _ ∷ _} (end, _, back, _, only) = (end, back, only)
+
+-- What a read brings goes on from what was read before.
+pub goes_on : {size count : ℕ} {io after : List Exchange} {now : Reader} {lists : Lists} (it : Reads 0 count io after)
+    → HasRead size io now lists
+    → read (start, empty) (bytes_in 0 after) ≡ read (now, lists) (bytes_read it.call)
+goes_on {io = io} it (_, so_far) =
+    ap (read (start, empty)) (read_adds_input it)
+    ∙ in_parts (start, empty) (bytes_in 0 io) (bytes_read it.call)
+    ∙ ap (λ now'. if_some now' λ next'. read next' (bytes_read it.call)) so_far
+
+-- ---- What an answer says
+
+pub is_good : (size after : ℕ) (bytes : List ℕ) (it : Reader) (lists : Lists)
+    → read (start, empty) bytes ≡ Some (it, lists) → is_done it ≡ true
+    → Cover lists.spans after → 8 + it.header_len + after ≡ size → NoneTwice lists.names
+    → Accepted size bytes
+is_good size after bytes it lists reads done covers fills differ =
+    passed_is_accepted size bytes (it, lists, after, reads, done, covers, fills, differ)
+
+-- Whatever comes after a whole header, a file is refused if its table is bad.
+pub bad_table : (size : ℕ) (calls : List Exchange) (it : Reader) (lists : Lists)
+    → HasRead size calls it lists → is_done it ≡ true
+    → ((after : ℕ) → Cover lists.spans after → 8 + it.header_len + after ≡ size → NoneTwice lists.names → ⊥)
+    → Refuses size calls
+bad_table size calls it lists (_, reads) done bad = inl λ rest accepted.
+    let (it', lists', after, reads', _, covers, fills, differ) = accepted_passes size (bytes_in 0 calls ++ rest) accepted in
+    let whole = whole_stays (bytes_in 0 calls) rest it lists reads done in
+    let same : it' ≡ it = cc in
+    let same_lists : lists' ≡ lists = cc in
+    bad after (subst (λ (now : Lists). Cover now.spans after) same_lists covers)
+      (subst (λ (now : Reader). 8 + now.header_len + after ≡ size) same fills)
+      (subst (λ (now : Lists). NoneTwice now.names) same_lists differ)
+
+-- After a wrong byte, nothing helps.
+pub wrong_byte : (size : ℕ) (calls : List Exchange) → read (start, empty) (bytes_in 0 calls) ≡ None → Refuses size calls
+wrong_byte size calls stuck = inl λ rest. never_accepted size (bytes_in 0 calls) rest stuck
+
+pub ended : {size count : ℕ} {io after : List Exchange} {now : Reader} {lists : Lists} (it : Reads 0 count io after)
+    → HasRead size io now lists
+    → is_done now ≡ false
+    → decode Ok as_error it.call.result ≡ Ok 0
+    → Refuses size after
+ended {size = size} {io = io} {after = after} {now = now} {lists = lists} it before going nothing =
+    let zero_result = is_count it.call.result 0 nothing in
+    let none_came : bytes_read it.call ≡ [] = ap (λ count. take count (get_or it.call.received 0 [])) (count_is it.call 0 zero_result) in
+    let reads : read (start, empty) (bytes_in 0 after) ≡ Some (now, lists) = goes_on it before ∙ ap (read (now, lists)) none_came in
+    inr ((io, it.call, it.is_next, is_a_read it, zero_result), λ accepted.
+      let (other, _, _, reads', done, _, _, _) = accepted_passes size (bytes_in 0 after) accepted in
+      let same : other ≡ now = cc in
+      absurd cc)
