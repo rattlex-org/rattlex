@@ -6,6 +6,12 @@ All notable changes to **RattleX** (forked from `anthropics/rattle` at commit `3
 
 ## [Unreleased]
 
+### The Checks of the Front End Before `v0.2` (2026-12-30)
+- **`compare_front_end.py` covers `safetensors_check` too**: mutations of it go to Rattle and to `rustc`, and both programs read the same files. Its template of structured types now reaches all four arms of a `match`, where it hardly ever reached one. New controls misread each arm, and an operator or a literal of `safetensors_check`, for Rattle alone.
+- **`fuzz_safetensors_check_frontend.py` is new**: damaged texts, 27 wrong versions that must not get a verdict, the proved executable beside three others, and a list of the branches that the program's own test never takes.
+- **`safetensors_check`'s test has six more examples.** That list named nine branches that no example or random file took: characters of four bytes from `F0` to `F3`, the escapes `\b`, `\r` and `\t`, `\ue000` to `\uffff`, a second half of a surrogate pair that is too large, white space inside a pair, and an offset with no digits. The proofs cover them, and the program was right.
+- **A release that changes `rattle/library/` or `rattle/compiler/` now needs all of upstream's tests once** ([`docs/DEVELOPING.md`](./docs/DEVELOPING.md#before-a-release)). `v0.1` left them out, and so missed that one of them no longer built.
+
 ### A Second Program That Is Proved Down to Machine Code (`P2-03a`, 2026-12-30)
 - **[`safetensors_check`](./verified_libs/safetensors_check/) is new, and `Tier 2`.** It reads a `safetensors` file's header from its input, and says whether it is good: status 0 if it is, 1 if it isn't, and 2 if the file's length or its bytes couldn't be had. All three are proved, for every file and however Linux cuts it into reads.
 - **Its claim cites the grammar and the rules** of [`SafeTensorsHeader.antt`](./verified_libs/rattlex_core/src/SafeTensorsHeader.antt), and says too which system calls its own code makes: two of `lseek`, and then only `read`.

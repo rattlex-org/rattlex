@@ -123,7 +123,7 @@ flowchart LR
 
 为避免把原版 Rattle 的编译器与形式化健全性债务全部堆积到 `P4-02 (v1.0)` 集中爆发，**`v0.1`、`v0.2`、`v0.3` 三个里程碑发版前均强制执行以下两条硬检查项**（缺一不可打正式版本标签）：
 
-1. **增量 `.rt` 前端差分 Fuzz 门禁**：针对本阶段新落地或改动的全部 `.rt` 模块，运行一轮面向 Rattle 前端（词法/解析/类型检查/MIR 降级/契约导出）的定向差分 Fuzz 与边界变异测试；凡发现可复现崩溃或健全性异常，按 [GOVERNANCE.md](./GOVERNANCE.md) 原则三立即登记通道 A 负向用例并阻断发版。CI 不运行这一项，由维护者发版前手动执行：[`fuzz_slice_guard_frontend.py`](./scripts/fuzz_slice_guard_frontend.py) 查崩溃与契约/语义逃逸，[`compare_front_end.py`](./scripts/compare_front_end.py) 与 `rustc` 对拍查前端误读。
+1. **增量 `.rt` 前端差分 Fuzz 门禁**：针对本阶段新落地或改动的全部 `.rt` 模块，运行一轮面向 Rattle 前端（词法/解析/类型检查/MIR 降级/契约导出）的定向差分 Fuzz 与边界变异测试；凡发现可复现崩溃或健全性异常，按 [GOVERNANCE.md](./GOVERNANCE.md) 原则三立即登记通道 A 负向用例并阻断发版。CI 不运行这一项，由维护者发版前手动执行：[`fuzz_slice_guard_frontend.py`](./scripts/fuzz_slice_guard_frontend.py) 和 [`fuzz_safetensors_check_frontend.py`](./scripts/fuzz_safetensors_check_frontend.py) 查崩溃与契约/语义逃逸，后者还列出程序自带测试从未跑到的分支，[`compare_front_end.py`](./scripts/compare_front_end.py) 与 `rustc` 对拍查前端误读。
 2. **上游高危已知缺陷分批消债**：每个小版本发版前，必须从 `P0-04` 长期 Tracking Issue 与 [`tests/soundness_regressions/known_fail/`](./tests/soundness_regressions/) 中**彻底清掉一批（按当期 Milestone 划定的）高危原版 Rattle/AnTT/`x86-model` 已知缺陷**，通过通道 B（回归迁入 `fixed/` 转绿 + 双核证明 + 核心维护者语义复核）闭环后再发版。
 
 ---
