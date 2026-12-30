@@ -1,0 +1,24 @@
+-- Copyright 2026 The RattleX Contributors
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+-- What `verified_libs/safetensors_check` claims, whatever its input is. At any moment, its calls so far are the first few of
+-- those that `Follows` in `specs/Lib.antt` allows. It doesn't panic, and if it ends, `Exits` says what its exit status means.
+-- It doesn't claim that it ends: a read may wait for ever. The runtime's own calls don't count here.
+
+from Rattle.safetensors_check.specs use Exits, Follows
+from Rattle.std.specs.Lemmas.Claims use AlwaysOfCalls, EndsOfCalls
+from RattleGenerated.Logic.Special use Both
+from RattleGuarantees.Guarantee use Claim
+from RattleLinuxInputs.Inputs use Inputs
+from std.Bool use false, true
+from std.Option use none
+
+abbrev pub claim : Inputs → Claim {0, 0}
+claim _ = record {
+  always = AlwaysOfCalls Follows;
+  ensures = EndsOfCalls Follows λ status calls. Both {0, _, _} (Unit {0}) (Exits status calls);
+  may_panic = false;
+  total = none;
+  detaches = true;
+  limit = none;
+}

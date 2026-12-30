@@ -1,0 +1,134 @@
+// Copyright 2026 The RattleX Contributors
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+//! What a header lists, and whether it is a good table: no name twice, and no gap or overlap in the data.
+
+use super::header::{Phase, Reader, State, step};
+use std::mem;
+
+/// Where the header says that a tensor's bytes are, and how many its shape and type need.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Span {
+    pub first: u64,
+    pub after: u64,
+    pub size: u64,
+}
+
+/// Keeps a tensor's name as it comes. Once the name is whole, it goes to `names`, and once the tensor is, to `spans`.
+fn keep(
+    before: State,
+    after: State,
+    byte: u8,
+    spans: &mut Vec<Span>,
+    names: &mut Vec<Vec<u8>>,
+    current: &mut Vec<u8>,
+)
+    ensures {
+        specs.lists_of spans.new names.new current.new
+        ≡ specs.keep (specs.lists_of spans.old names.old current.old) (specs.state_of before) (specs.state_of after) byte
+    }
+{
+    match before.phase {
+        Phase::Name => match after.phase {
+            Phase::AfterName => names.push(mem::take(current)),
+            Phase::AfterMeta => *current = Vec::new(),
+            _ => current.push(byte),
+        },
+        Phase::End => match after.phase {
+            Phase::AfterEntry => spans.push(Span { first: before.begin, after: before.so_far, size: before.size / 8 }),
+            _ => {}
+        },
+        _ => {}
+    }
+}
+
+/// Takes more of the file.
+pub fn read(
+    from: Reader,
+    bytes: &[u8],
+    spans: &mut Vec<Span>,
+    names: &mut Vec<Vec<u8>>,
+    current: &mut Vec<u8>,
+) -> Option<Reader>
+    ensures {
+        result ≡ None → specs.read (specs.reader_of from, specs.lists_of spans.old names.old current.old) bytes.now ≡ None
+    }
+    ensures goes_on {
+        (it : types.header-Reader) → result ≡ Some it
+        → specs.read (specs.reader_of from, specs.lists_of spans.old names.old current.old) bytes.now
+          ≡ Some (specs.reader_of it, specs.lists_of spans.new names.new current.new)
+    }
+{
+    let (mut reader, mut index) = (from, 0);
+    while index < bytes.len() {
+        let next = step(reader, bytes[index])?;
+        keep(reader.state, next.state, bytes[index], spans, names, current);
+        reader = next;
+        index += 1;
+    }
+    Some(reader)
+}
+
+/// The order of bytes, as in a dictionary.
+fn less(left: &[u8], right: &[u8]) -> bool
+    ensures { result ≡ specs.less left.now right.now }
+{
+    let mut index = 0;
+    while index < right.len() {
+        let there = right[index];
+        if index == left.len() {
+            return true;
+        }
+        let here = left[index];
+        if here != there {
+            return here < there;
+        }
+        index += 1;
+    }
+    false
+}
+
+/// Whether no name comes twice.
+pub fn differ(names: &mut [Vec<u8>]) -> bool
+    ensures { result ≡ true → specs.NoneTwice names.old }
+    ensures only { specs.NoneTwice names.old → result ≡ true }
+{
+    names.sort_unstable();
+    let mut index = 1;
+    while index < names.len() {
+        if !less(&names[index - 1], &names[index]) {
+            return false;
+        }
+        index += 1;
+    }
+    true
+}
+
+/// Where the data ends, if the tensors follow each other from 0 on, whatever their order in the header.
+pub fn covered(spans: &mut [Span]) -> Option<u64>
+    ensures { (end : ℕ) → result ≡ Some end → specs.Cover (specs.spans_of spans.old) end }
+    ensures only { (end : ℕ) → specs.Cover (specs.spans_of spans.old) end → result ≡ Some end }
+{
+    spans.sort_unstable();
+    let (mut end, mut index) = (0u64, 0);
+    while index < spans.len() {
+        let it = spans[index];
+        if it.first != end || it.after < end || it.after - end != it.size {
+            return None;
+        }
+        end = it.after;
+        index += 1;
+    }
+    Some(end)
+}
+
+/// Whether the header and the data are all of a file of `size` bytes.
+pub fn fills(header_len: u64, after: u64, size: u64) -> bool
+    ensures { result ≡ true → 8 + header_len + after ≡ size }
+    ensures only { 8 + header_len + after ≡ size → result ≡ true }
+{
+    let Some(before) = header_len.checked_add(8) else {
+        return false;
+    };
+    before <= size && size - before == after
+}

@@ -23,6 +23,18 @@ if [ "${CTX_LINES}" -gt 1500 ]; then
 fi
 
 echo "=== [P2-03a] Step 3: The program ==="
-# Whoever implements this task replaces these lines with a check of the program: Gate 4, and its test
-echo "[FAIL] P2-03a not yet implemented, and nothing here can check it yet." >&2
-exit 1
+for thm in accepted_passes passed_is_accepted never_accepted; do
+  if ! grep -q "rattlex_core.SafeTensorsHeader.${thm}" "${REPO_ROOT}/THEOREM_SIGNATURES.lock"; then
+    echo "[FAIL] Missing locked theorem rattlex_core.SafeTensorsHeader.${thm} in THEOREM_SIGNATURES.lock" >&2
+    exit 1
+  fi
+done
+if [ ! -f "${REPO_ROOT}/verified_libs/safetensors_check/src/main.rt" ]; then
+  echo "[FAIL] Missing required artifact: verified_libs/safetensors_check/src/main.rt" >&2
+  exit 1
+fi
+python3 -I "${REPO_ROOT}/scripts/check_proofs.py"
+# Gate 4 proves each program and runs its test. The first run proves the standard library too, for about 20 minutes
+python3 -I "${REPO_ROOT}/scripts/check_verdicts.py" --work "${RATTLEX_VERDICTS:-${HOME}/.cache/rattlex-verdicts}"
+
+echo "=== [P2-03a] PASS ==="

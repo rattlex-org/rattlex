@@ -88,7 +88,7 @@ Only a change to `rattle/`, `verified_libs/`, `runtime/ffi_guard/`, the evidence
 ```bash
 python3 -I scripts/check_verdicts.py --work ~/.cache/rattlex-verdicts
 ```
-It downloads the compiler that RattleX bootstrapped, checks its hash, and has it prove the standard library, which takes about 20 minutes on 2 cores. That is kept in the folder that you name, so later runs take less than half a minute. Then it proves each program, and after all of them runs each program's own test. [RFC-0005](../rfcs/0005-machine-code-gate.md) and [RFC-0006](../rfcs/0006-new-compiler-for-gate-4.md) say what such a proof covers.
+It downloads the compiler that RattleX bootstrapped, checks its hash, and has it prove the standard library, which takes about 20 minutes on 2 cores. That is kept in the folder that you name, so later runs take less than a minute. Then it proves each program, and after all of them runs each program's own test. [RFC-0005](../rfcs/0005-machine-code-gate.md) and [RFC-0006](../rfcs/0006-new-compiler-for-gate-4.md) say what such a proof covers.
 
 The library's theorems leave out 12 modules, all named `unproved`. A program that needs one at run time gets no verdict. But the proofs of other library code may rest on their contracts, or on that of a function in an `extern` block, and nothing proves those. So the script lists both and refuses any others, and `SPEC_LOCK.sha256` locks their files. An unproved module has to stay in its locked file. If you add one, say in the pull request why it can't be proved.
 
@@ -109,7 +109,7 @@ python3 -I scripts/check_verdicts.py --work ~/.cache/rattlex-verdicts --caches /
 python3 -I scripts/recheck_verdicts.py --caches /tmp/proofs
 ```
 
-The first command starts anew if `--work` has only been used without `--caches`. The second takes about 25 minutes on 2 cores, and up to 6 GiB of memory. On one machine this can't rule out a hostile compiler, which could have changed `antt` too. It does rule out one with mistakes.
+The first command starts anew if `--work` has only been used without `--caches`. The second takes about 25 minutes for each program on 2 cores, and up to 6 GiB of memory. On one machine this can't rule out a hostile compiler, which could have changed `antt` too. It does rule out one with mistakes.
 
 ---
 
@@ -227,7 +227,7 @@ Gate 1 refuses a committed `.antt`, `.rt`, `.lean` or `.rattle` file in any othe
 
 A program's `specs/`, its `proofs/Guarantee.antt` and its `test_program.py` are locked, since they say what it claims. To start a new program, copy [`slice_guard`](../verified_libs/slice_guard/), and don't name it after a crate of the standard library. Its `main` has to claim something about every input: a verdict covers only that claim, so a `main` that tries a few examples proves nothing about the code that it calls.
 
-The recheck needs that claim once more, in [`rattle/bootstrap/recheck/claims/`](../rattle/bootstrap/recheck/claims/), since the compiler could misread the one in `proofs/`. It is locked too. For a program `name`, write `name.antt` with the claim, `name.crates` with the crates that it uses, and `name.same`, which leads from the proof to the claim. If its specs name a type or a constant of the program, that goes in `types/name-types.antt`. Those of `slice_guard` are a good start.
+The recheck needs that claim once more, in [`rattle/bootstrap/recheck/claims/`](../rattle/bootstrap/recheck/claims/), since the compiler could misread the one in `proofs/`. It is locked too. For a program `name`, write `name.antt` with the claim, `name.crates` with the crates that it uses, and `name.same`, which leads from the proof to the claim. If its specs name a type or a constant of the program, that goes in `types/name-types.antt`. Those of `slice_guard` are a good start, or of `safetensors_check` for a program that makes system calls.
 
 A **pending goal** is a statement that is locked before anyone has proved it. To prove one:
 

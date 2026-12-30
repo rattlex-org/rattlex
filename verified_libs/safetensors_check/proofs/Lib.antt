@@ -1,0 +1,389 @@
+-- Copyright 2026 The RattleX Contributors
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+mod Calls
+mod Guarantee
+mod Order
+
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌/◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
+from Rattle.safetensors_check.crate.needs use
+    check-needs, header-word-returns-then-at-len-goal, main-needs, table-covered-needs, table-differ-needs,
+    table-keep-returns-goal, table-less-needs, table-read-needs
+from Rattle.safetensors_check.crate.proofs.Calls use
+    as_error, bad_table, came, ended, extends, follows, goes_on, is_error, is_good, length-replicate, wrong_byte
+from Rattle.safetensors_check.crate.proofs.Order use
+    Chained, Rising, covers, none_twice_in_any_order, rises_at, rising_differ, sorted_follow, sorted_rise
+use Rattle.safetensors_check.specs as specs
+from Rattle.safetensors_check.types use table-Span
+from Rattle.std.specs.Lemmas.Claims use only_own
+from Rattle.std.specs.Lemmas.Io use is_a_read
+from Rattle.std.specs.System.Io use Exchange, Reads, StartsWith, decode
+from Rattle.std.types use io-Errno
+from RattleGenerated.Prelude use None, Ok, Option, Result, Some
+from RattleStatements.Proofs.OwnCalls use own_steps
+from native.Bool use eqb, ltb
+from native.List use drop, drop_of_length-le, get_elem?, get_elem?-eq-none, length, length-drop, take
+use rattlex_core.SafeTensorsHeader as M
+from std.Bool use cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.List.Perm use symm
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+pub header-word-returns-then-at-len {𝓁} : header-word-returns-then-at-len-goal {𝓁}
+header-word-returns-then-at-len known =
+    let none_there = get_elem?-eq-none known.args.word.now (subst (λ now. now ≤ known.args.state.at) known.len.ensures.value known.if-at-len.is) in
+    cc
+
+one_more : (spans : List table-Span) (it : table-Span) → specs.spans_of (spans ++ [ it ]) ≡ specs.spans_of spans ++ [ specs.span_of it ]
+one_more [] _ = refl
+one_more (first ∷ spans) it = ap (specs.span_of first ∷◌) (one_more spans it)
+
+pub table-keep-returns {𝓁} : table-keep-returns-goal {𝓁}
+table-keep-returns known =
+    let longer = one_more known.args.spans.old (record { first = known.args.before.begin; after = known.args.before.so_far; size = known.args.before.size / 8 }) in
+    grind
+
+at_byte : (it : M.Reader × M.Lists) (index : ℕ) (bytes : List ℕ) (byte : ℕ) → get_elem? bytes index ≡ Some byte
+    → M.read it (drop index bytes)
+      ≡ M.if_some (M.step it.0 byte) λ next'. M.read (next', M.keep it.1 it.0.state next'.state byte) (drop (index + 1) bytes)
+at_byte it index bytes byte found = ap (M.read it) (drop_next bytes index found)
+
+pub table-read {𝓁} : table-read-needs {𝓁}
+table-read = record {
+  loop-index-init = λ known. (omega, refl);
+  in_bounds-bytes = λ known. omega;
+  returns-in_err-next = λ known _.
+      let now = known.loop-index in
+      let fact = at_byte (specs.reader_of now.reader, specs.lists_of now.spans now.names now.current) now.index known.args.bytes.now
+        known.element-bytes.value known.element-bytes.is in
+      let stuck : M.step (specs.reader_of now.reader) known.element-bytes.value ≡ None =
+        sym known.step-next.ensures.value ∙ ap specs.a_reader known.in_err-next.is in
+      sym now.invariant.1 ∙ fact
+        ∙ ap (λ now'. M.if_some now' λ next'. M.read (next', M.keep (specs.lists_of now.spans now.names now.current)
+            (specs.state_of now.reader.state) next'.state known.element-bytes.value) (drop (now.index + 1) known.args.bytes.now)) stuck;
+  returns-in_err-next-clause-goes_on = λ known it never. absurd cc;
+  overflow_add-index = λ known. omega;
+  loop-index-preserved = λ known.
+      let now = known.loop-index in
+      let next' = known.in_ok-next.field-0 in
+      let fact = at_byte (specs.reader_of now.reader, specs.lists_of now.spans now.names now.current) now.index known.args.bytes.now
+        known.element-bytes.value known.element-bytes.is in
+      let goes : M.step (specs.reader_of now.reader) known.element-bytes.value ≡ Some (specs.reader_of next') =
+        sym known.step-next.ensures.value ∙ ap specs.a_reader known.in_ok-next.is in
+      let same_index : known.index.result ≡ now.index + 1 = omega in
+      (omega,
+        ap (λ count. M.read (specs.reader_of next', specs.lists_of known.borrow-keep-2.new known.borrow-keep-3.new known.borrow-keep.new)
+          (drop count known.args.bytes.now)) same_index
+        ∙ ap (λ kept. M.read (specs.reader_of next', kept) (drop (now.index + 1) known.args.bytes.now)) known.keep.ensures.value
+        ∙ sym (ap (λ now'. M.if_some now' λ next'. M.read (next', M.keep (specs.lists_of now.spans now.names now.current)
+            (specs.state_of now.reader.state) next'.state known.element-bytes.value) (drop (now.index + 1) known.args.bytes.now)) goes)
+        ∙ sym fact ∙ now.invariant.1);
+  returns = λ known never. absurd cc;
+  returns-clause-goes_on = λ known it is.
+      let now = known.loop-index in
+      let ends =
+        drop_of_length-le known.args.bytes.now
+          let goal : length known.args.bytes.now ≤ now.index = omega in goal in
+      let same : now.reader ≡ it = cc in
+      let whole = sym now.invariant.1 ∙ ap (M.read (specs.reader_of now.reader, specs.lists_of now.spans now.names now.current)) ends in
+      cc;
+}
+
+short_rises : (names : List (List ℕ)) → length names ≤ 1 → Rising names
+short_rises [] _ = tt
+short_rises (_ ∷ []) _ = tt
+short_rises (_ ∷ _ ∷ _) long = absurd (omega only long)
+
+less_same : (a b : ℕ) (left right : List ℕ) → a ≡ b → specs.less (a ∷ left) (b ∷ right) ≡ specs.less left right
+less_same a b left right is = let same : eqb a b ≡ true = grind in ap (λ now. cond now (specs.less left right) (ltb a b)) same
+
+less_apart : (a b : ℕ) (left right : List ℕ) → ¬ (a ≡ b) → specs.less (a ∷ left) (b ∷ right) ≡ ltb a b
+less_apart a b left right apart = let same : eqb a b ≡ false = grind in ap (λ now. cond now (specs.less left right) (ltb a b)) same
+
+pub table-less {𝓁} : table-less-needs {𝓁}
+table-less = record {
+  loop-index-init = λ known. (omega, omega, refl);
+  in_bounds-left = λ known. omega;
+  in_bounds-right = λ known. omega;
+  overflow_add-index = λ known. omega;
+  returns-then-index-len = λ known.
+      let ends =
+        drop_of_length-le known.args.left.now
+          let goal : length known.args.left.now ≤ known.loop-index.index = omega in goal in
+      let right = drop_next known.args.right.now known.loop-index.index known.element-right.is in
+      let so_far = known.loop-index.invariant.2 in cc;
+  returns-then-here-there = λ known.
+      let left = drop_next known.args.left.now known.loop-index.index known.element-left.is in
+      let right = drop_next known.args.right.now known.loop-index.index known.element-right.is in
+      let here = less_apart known.element-left.value known.element-right.value (drop (known.loop-index.index + 1) known.args.left.now)
+        (drop (known.loop-index.index + 1) known.args.right.now) known.if-here-there.is in
+      let so_far = known.loop-index.invariant.2 in cc;
+  loop-index-preserved = λ known.
+      let left = drop_next known.args.left.now known.loop-index.index known.element-left.is in
+      let right = drop_next known.args.right.now known.loop-index.index known.element-right.is in
+      let here = less_same known.element-left.value known.element-right.value (drop (known.loop-index.index + 1) known.args.left.now)
+        (drop (known.loop-index.index + 1) known.args.right.now) known.if-here-there.is in
+      let so_far = known.loop-index.invariant.2 in (omega, omega, cc);
+  returns = λ known.
+      let ends =
+        drop_of_length-le known.args.right.now
+          let goal : length known.args.right.now ≤ known.loop-index.index = omega in goal in
+      let so_far = known.loop-index.invariant.2 in cc;
+}
+
+pub table-differ {𝓁} : table-differ-needs {𝓁}
+table-differ = record {
+  loop-index-init = λ known. (omega, λ rest. rest);
+  overflow_sub-index = λ known. omega;
+  in_bounds-names = λ known. omega;
+  in_bounds-names-2 = λ known. omega;
+  overflow_add-index = λ known. omega;
+  returns-then-not-less = λ known never. absurd cc;
+  returns-then-not-less-clause-only = λ known differ.
+      let sorted = known.borrow-sort_unstable.new in
+      let rises = sorted_rise sorted known.sort_unstable.ensures.sorts
+        (none_twice_in_any_order known.args.names.old sorted known.sort_unstable.ensures.permutes differ) in
+      let next : suc (known.loop-index.index - 1) ≡ known.loop-index.index = omega in
+      let left : known.deref.result.now ≡ known.element-names.value = known.deref.ensures.value in
+      let right : known.deref-2.result.now ≡ known.element-names-2.value = known.deref-2.ensures.value in
+      let less = rises_at known.borrow-sort_unstable.new rises (known.loop-index.index - 1) known.element-names.value
+        known.element-names-2.value known.element-names.is
+        (subst (λ now. get_elem? known.borrow-sort_unstable.new now ≡ Some known.element-names-2.value) (sym next)
+          known.element-names-2.is) in
+      let found = known.less.ensures.value in
+      let refused = known.if-not-less.is in
+      cc;
+  returns-clause-only = λ known differ. refl;
+  loop-index-preserved = λ known. (omega, λ rest.
+      let first = drop_next known.borrow-sort_unstable.new (known.loop-index.index - 1) known.element-names.is in
+      let second = drop_next known.borrow-sort_unstable.new known.loop-index.index known.element-names-2.is in
+      let back : known.loop-index.index - 1 + 1 ≡ known.loop-index.index = omega in
+      let here : known.index.result - 1 ≡ known.loop-index.index = omega in
+      let from_here = subst (λ now. Rising (drop now known.borrow-sort_unstable.new)) here rest in
+      let from_second = subst Rising second from_here in
+      let both = first ∙ ap (λ now. known.element-names.value ∷ drop now known.borrow-sort_unstable.new) back
+        ∙ ap (known.element-names.value ∷◌) second in
+      let left : known.deref.result.now ≡ known.element-names.value = known.deref.ensures.value in
+      let right : known.deref-2.result.now ≡ known.element-names-2.value = known.deref-2.ensures.value in
+      let less : specs.less known.deref.result.now known.deref-2.result.now ≡ true = sym known.less.ensures.value ∙ known.if-not-less.is in
+      let in_order : specs.less known.element-names.value known.element-names-2.value ≡ true = cc in
+      known.loop-index.invariant.1 (subst Rising (sym both) (in_order, from_second)));
+  returns = λ known _.
+      let sorted = known.borrow-sort_unstable.new in
+      let left = length-drop (known.loop-index.index - 1) sorted in
+      let rises = known.loop-index.invariant.1 (short_rises (drop (known.loop-index.index - 1) sorted) omega) in
+      none_twice_in_any_order sorted known.args.names.old (symm known.sort_unstable.ensures.permutes) (rising_differ sorted rises);
+}
+
+pub table-covered {𝓁} : table-covered-needs {𝓁}
+table-covered = record {
+  loop-index-init = λ known. (omega, λ _ rest. rest, λ _ all. all);
+  in_bounds-spans = λ known. omega;
+  overflow_sub-after = λ known. omega;
+  returns-then-after-size = λ known end never. absurd cc;
+  returns-then-after-size-clause-only = λ known end covers.
+      let follow = sorted_follow known.args.spans.old known.borrow-sort_unstable.new end known.sort_unstable.ensures.permutes
+        known.sort_unstable.ensures.sorts covers in
+      let left = known.loop-index.invariant.2 end follow in
+      let next = drop_next known.borrow-sort_unstable.new known.loop-index.index known.element-spans.is in
+      let here = subst (λ now. Chained known.loop-index.end now end) next left in
+      let starts = here.0 in let long = here.1 in
+      absurd (elim known.after-if-first-end-2.branch [
+        | inl way ↦ elim way.after-if-first-end-3.branch [
+          | inl apart ↦ apart.if-first-end.is starts
+          | inr early ↦ omega only (starts, long, early.if-after-end.is)
+        ]
+        | inr way ↦ way.if-after-size.is (omega only (starts, long))
+      ]);
+  returns-clause-only = λ known end covers.
+      let follow = sorted_follow known.args.spans.old known.borrow-sort_unstable.new end known.sort_unstable.ensures.permutes
+        known.sort_unstable.ensures.sorts covers in
+      let left = known.loop-index.invariant.2 end follow in
+      let ends =
+        drop_of_length-le known.borrow-sort_unstable.new
+          let goal : length known.borrow-sort_unstable.new ≤ known.loop-index.index = omega in goal in
+      let here = subst (λ now. Chained known.loop-index.end now end) ends left in
+      ap Some here;
+  overflow_add-index = λ known. omega;
+  loop-index-preserved = λ known.
+      (omega, λ after others.
+        let next = drop_next known.borrow-sort_unstable.new known.loop-index.index known.element-spans.is in
+        known.loop-index.invariant.1 after (
+          subst (λ now. Chained known.loop-index.end now after) (sym next) (
+            known.if-first-end.is,
+            omega,
+            subst (λ now. Chained known.element-spans.value.after (drop now known.borrow-sort_unstable.new) after) cc others)),
+        λ after all.
+          let next = drop_next known.borrow-sort_unstable.new known.loop-index.index known.element-spans.is in
+          let here = subst (λ now. Chained known.loop-index.end now after) next (known.loop-index.invariant.2 after all) in
+          subst (λ now. Chained known.element-spans.value.after (drop now known.borrow-sort_unstable.new) after) cc here.2);
+  returns = λ known end is.
+      let sorted = known.borrow-sort_unstable.new in
+      let ends =
+        drop_of_length-le sorted
+          let goal : length sorted ≤ known.loop-index.index = omega in goal in
+      covers known.args.spans.old sorted end known.sort_unstable.ensures.permutes
+        (known.loop-index.invariant.1 end (subst (λ now. Chained known.loop-index.end now end) (sym ends) cc));
+}
+
+-- What `check` has read once `table::read` has taken a buffer
+more : {size : ℕ} {io after : List Exchange} {now next' : M.Reader} {lists longer : M.Lists} {result : Result ℕ io-Errno}
+    (buffer : List ℕ) (count : ℕ)
+    → (it : Reads 0 65536 io after) × StartsWith buffer it.call × (result ≡ decode Ok as_error it.call.result)
+    → result ≡ Ok count
+    → specs.HasRead size io now lists
+    → M.read (now, lists) (take count buffer) ≡ Some (next', longer)
+    → specs.HasRead size after next' longer
+more {now = now} {lists = lists} buffer count (it, starts, is) answered before taken =
+    let same = came buffer it starts count (sym is ∙ answered) in
+    (extends before.0 it, goes_on it before ∙ ap (M.read (now, lists)) (sym same) ∙ taken)
+
+pub check {𝓁} : check-needs {𝓁}
+check = record {
+  loop-count-init = λ known.
+      let (began, nothing) = known.requires.io in
+      ((began, ap (M.read (M.start, M.empty)) nothing ∙ cc), length-replicate 65536 0, cc);
+  read-count-requires = λ known. record { plain = tt; io = omega known.loop-count.invariant.1 };
+  read-count-always = λ known. own_steps λ _ it. follows (extends known.loop-count.invariant.0.0 it);
+  returns-in_err-count = λ known. record { plain = tt; io = (λ is. absurd cc, λ is. absurd cc,
+      let size = known.loop-count.invariant.1 in
+      let (it, _, came_back) = rw size at known.read-count.ensures.io in
+      inr (known.loop-count.io, it.call, it.is_next, is_a_read it,
+        is_error it.call.result known.in_err-count.field-0 (sym came_back ∙ known.in_err-count.is))) };
+  returns-then-count-eq0 = λ known. record {
+    plain = tt;
+    io = (λ is. absurd cc, λ _.
+      let size = known.loop-count.invariant.1 in
+      let (it, _, is) = rw size at known.read-count.ensures.io in
+      (extends known.loop-count.invariant.0.0 it,
+        ended it known.loop-count.invariant.0 known.loop-count.invariant.2 (sym is ∙ known.in_ok-count.is ∙ ap Ok known.if-count-eq0.is)), tt) };
+  split_at-requires = λ known. grind;
+  returns-else-read = λ known. record {
+    plain = tt;
+    io = (λ is. absurd cc, λ _.
+      let size = known.loop-count.invariant.1 in
+      let now = known.loop-count in
+      let (it, starts, is) = rw size at known.read-count.ensures.io in
+      let same = came known.borrow-read.new it starts known.in_ok-count.field-0 (sym is ∙ known.in_ok-count.is) in
+      let stuck : M.read (specs.reader_of now.reader, specs.lists_of now.spans now.names now.current)
+          (take known.in_ok-count.field-0 known.borrow-read.new) ≡ None =
+        ap (M.read (specs.reader_of now.reader, specs.lists_of now.spans now.names now.current)) (sym known.split_at.ensures.front)
+        ∙ known.read-next.ensures.value known.in-None.is in
+      (extends now.invariant.0.0 it,
+        wrong_byte known.args.size known.read-count.io (goes_on it now.invariant.0
+          ∙ ap (M.read (specs.reader_of now.reader, specs.lists_of now.spans now.names now.current)) (sym same) ∙ stuck)), tt) };
+  returns-else-covered = λ known.
+      let size = known.loop-count.invariant.1 in
+      let now_read = more {next' = specs.reader_of known.in-Some.field-0}
+        {longer = specs.lists_of known.borrow-read-2.new known.borrow-read-3.new known.borrow-read-4.new} known.borrow-read.new
+        known.in_ok-count.field-0 (rw size at known.read-count.ensures.io) known.in_ok-count.is known.loop-count.invariant.0
+        (ap (M.read (specs.reader_of known.loop-count.reader,
+            specs.lists_of known.loop-count.spans known.loop-count.names known.loop-count.current)) (sym known.split_at.ensures.front)
+          ∙ known.read-next.ensures.goes_on known.in-Some.field-0 known.in-Some.is) in
+      record { plain = tt; io = (λ is. absurd cc, λ _. (now_read.0, bad_table known.args.size known.read-count.io
+        (specs.reader_of known.in-Some.field-0) (specs.lists_of known.borrow-read-2.new known.borrow-read-3.new known.borrow-read-4.new)
+        now_read (sym known.is_done.ensures.value ∙ known.if-is_done.is)
+        λ after covers _ _.
+          let found = known.covered-after.ensures.only after (subst (λ now. M.Cover (specs.spans_of now) after) (sym known.deref_mut.ensures.before) covers) in
+          absurd cc), tt) };
+  returns-then-not-fills = λ known.
+      let size = known.loop-count.invariant.1 in
+      let now_read = more {next' = specs.reader_of known.in-Some.field-0}
+        {longer = specs.lists_of known.borrow-read-2.new known.borrow-read-3.new known.borrow-read-4.new} known.borrow-read.new
+        known.in_ok-count.field-0 (rw size at known.read-count.ensures.io) known.in_ok-count.is known.loop-count.invariant.0
+        (ap (M.read (specs.reader_of known.loop-count.reader,
+            specs.lists_of known.loop-count.spans known.loop-count.names known.loop-count.current)) (sym known.split_at.ensures.front)
+          ∙ known.read-next.ensures.goes_on known.in-Some.field-0 known.in-Some.is) in
+      record { plain = tt; io = (λ is. absurd cc, λ _. (now_read.0, bad_table known.args.size known.read-count.io
+        (specs.reader_of known.in-Some.field-0) (specs.lists_of known.borrow-read-2.new known.borrow-read-3.new known.borrow-read-4.new)
+        now_read (sym known.is_done.ensures.value ∙ known.if-is_done.is)
+        λ after covers fills _.
+          let found = known.covered-after.ensures.only after (subst (λ now. M.Cover (specs.spans_of now) after) (sym known.deref_mut.ensures.before) covers) in
+          let same_end : known.in-Some-covered.field-0 ≡ after = cc in
+          let filled = known.fills.ensures.only (subst (λ now. 8 + known.in-Some.field-0.header_len + now ≡ known.args.size) (sym same_end) fills) in
+          absurd cc), tt) };
+  returns-then-is_done = λ known.
+      let size = known.loop-count.invariant.1 in
+      let now_read = more {next' = specs.reader_of known.in-Some.field-0}
+        {longer = specs.lists_of known.borrow-read-2.new known.borrow-read-3.new known.borrow-read-4.new} known.borrow-read.new
+        known.in_ok-count.field-0 (rw size at known.read-count.ensures.io) known.in_ok-count.is known.loop-count.invariant.0
+        (ap (M.read (specs.reader_of known.loop-count.reader,
+            specs.lists_of known.loop-count.spans known.loop-count.names known.loop-count.current)) (sym known.split_at.ensures.front)
+          ∙ known.read-next.ensures.goes_on known.in-Some.field-0 known.in-Some.is) in
+      let done = sym known.is_done.ensures.value ∙ known.if-is_done.is in
+      record {
+        plain = tt;
+        io =
+          (λ is. (now_read.0, is_good known.args.size known.in-Some-covered.field-0 (specs.bytes_in 0 known.read-count.io)
+            (specs.reader_of known.in-Some.field-0) (specs.lists_of known.borrow-read-2.new known.borrow-read-3.new known.borrow-read-4.new)
+            now_read.1 done
+            (subst (λ now. M.Cover (specs.spans_of now) known.in-Some-covered.field-0) known.deref_mut.ensures.before
+              (known.covered-after.ensures.value known.in-Some-covered.field-0 known.in-Some-covered.is))
+            (known.fills.ensures.value known.if-not-fills.is)
+            (subst M.NoneTwice known.deref_mut-then-is_done.ensures.before (known.differ.ensures.value cc))),
+          λ is. (now_read.0, bad_table known.args.size known.read-count.io (specs.reader_of known.in-Some.field-0)
+            (specs.lists_of known.borrow-read-2.new known.borrow-read-3.new known.borrow-read-4.new) now_read done
+            λ _ _ _ differ.
+              let apart = known.differ.ensures.only (subst M.NoneTwice (sym known.deref_mut-then-is_done.ensures.before) differ) in
+              absurd cc),
+          tt);
+      };
+  loop-count-preserved = λ known.
+      let size = known.loop-count.invariant.1 in
+      let now_read = more {next' = specs.reader_of known.in-Some.field-0}
+        {longer = specs.lists_of known.borrow-read-2.new known.borrow-read-3.new known.borrow-read-4.new} known.borrow-read.new
+        known.in_ok-count.field-0 (rw size at known.read-count.ensures.io) known.in_ok-count.is known.loop-count.invariant.0
+        (ap (M.read (specs.reader_of known.loop-count.reader,
+            specs.lists_of known.loop-count.spans known.loop-count.names known.loop-count.current)) (sym known.split_at.ensures.front)
+          ∙ known.read-next.ensures.goes_on known.in-Some.field-0 known.in-Some.is) in
+      (now_read, known.read-count.ensures.plain.same_length ∙ known.loop-count.invariant.1,
+        sym known.is_done.ensures.value ∙ known.if-is_done.is);
+}
+
+pub main {𝓁} : main-needs {𝓁}
+main = record {
+  measure-size-requires = λ _. record { plain = tt; io = refl };
+  measure-size-always = λ _ _ follows. follows;
+  returns-else-measure = λ known _ ends. rw (only_own ends) (record { plain = tt; io = (
+    λ never. absurd (omega only never), λ never. absurd (omega only never),
+    λ _. known.measure-size.ensures.io.1 cc,
+    omega) });
+  check-requires = λ known. record { plain = tt; io = known.measure-size.ensures.io.0 known.in-Some.field-0 cc };
+  check-always = λ _ _ follows. follows;
+  returns = λ known _ ends. rw (only_own ends) (record { plain = tt; io = (
+    λ is_zero.
+      let accepted = known.check.ensures.io.0 (elim known.match-check.branch [
+        | inl way ↦ elim way.if-check.branch [
+          | inl on ↦ way.in-Ok.is ∙ ap Ok on.if-check.is
+          | inr off ↦ absurd (omega only (is_zero, way.value-is, off.value-is))
+        ]
+        | inr way ↦ absurd (omega only (is_zero, way.value-is))
+      ]) in (known.in-Some.field-0, accepted.0, accepted.1),
+    λ is_one.
+      let refused = known.check.ensures.io.1 (elim known.match-check.branch [
+        | inl way ↦ elim way.if-check.branch [
+          | inl on ↦ absurd (omega only (is_one, way.value-is, on.value-is))
+          | inr off ↦ way.in-Ok.is ∙ ap Ok off.if-check.is
+        ]
+        | inr way ↦ absurd (omega only (is_one, way.value-is))
+      ]) in (known.in-Some.field-0, refused.0, refused.1),
+    λ is_two. elim known.match-check.branch [
+      | inl way ↦ elim way.if-check.branch [
+        | inl on ↦ absurd (omega only (is_two, way.value-is, on.value-is))
+        | inr off ↦ absurd (omega only (is_two, way.value-is, off.value-is))
+      ]
+      | inr way ↦ subst (λ now. specs.IfError now (specs.HasFailed known.check.io)) way.in-Err.is known.check.ensures.io.2
+    ],
+    elim known.match-check.branch [
+      | inl way ↦ elim way.if-check.branch [
+        | inl on ↦ omega only (way.value-is, on.value-is)
+        | inr off ↦ omega only (way.value-is, off.value-is)
+      ]
+      | inr way ↦ omega only way.value-is
+    ]) });
+}

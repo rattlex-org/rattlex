@@ -1,0 +1,254 @@
+-- Copyright 2026 The RattleX Contributors
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+-- Two sorted lists with the same elements are the same, so sorting finds the order that a file's header has in mind.
+-- It also brings a name that comes twice next to itself.
+
+from RattleGenerated.Prelude use ThisTarget
+mod Order ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Lists use moves_to
+from Rattle.core.specs.Sequences.Slice use HasAt
+from Rattle.core.specs.Traits.Cmp use Equal, IsAtMost, IsSorted, Ordering, and_then, list_cmp, nat_cmp
+use Rattle.safetensors_check.specs as specs
+from Rattle.safetensors_check.types use table-Span
+from native.Bool use eqb, ltb
+use rattlex_core.SafeTensorsHeader as M
+from std.Bool use Bool, cond, false, true
+use std.List as L
+from std.List use List, Perm, Permᴰ, [], ◌∷◌
+use std.List.Permᴰ as Moves
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+
+mod _ {A : Type 0} (cmp : A → A → Ordering) (itself : (x : A) → IsAtMost cmp x x)
+    (same_if : (x y : A) → IsAtMost cmp x y → IsAtMost cmp y x → x ≡ y) where
+  below_all : (first : A) (rest : List A) → IsSorted cmp (first ∷ rest)
+      → (i : ℕ) (x : A) → HasAt (first ∷ rest) i x → IsAtMost cmp first x
+  below_all first rest sorted zero x at = let same : first ≡ x = cc in subst (IsAtMost cmp first) same (itself first)
+  below_all first rest sorted (suc i) x at = sorted 0 (suc i) first x omega refl at
+
+  first_below : (first other : A) (rest others : List A) → Perm (other ∷ others) (first ∷ rest) → IsSorted cmp (first ∷ rest)
+      → IsAtMost cmp first other
+  first_below first other rest others perm sorted greater =
+      ∥∥₁_rec hlevel (λ moves. let (j, at) = moves_to moves 0 other refl in below_all first rest sorted j other at greater) perm
+
+  after_first : (first : A) (rest : List A) → IsSorted cmp (first ∷ rest) → IsSorted cmp rest
+  after_first first rest sorted i j x y less at_x at_y = sorted (suc i) (suc j) x y omega at_x at_y
+
+  pub same_when_sorted : (xs ys : List A) → Perm xs ys → IsSorted cmp xs → IsSorted cmp ys → xs ≡ ys
+  same_when_sorted [] ys perm _ _ = L.Perm.nil-eq perm
+  same_when_sorted (x ∷ xs) [] perm _ _ = L.Perm.eq-nil perm
+  same_when_sorted (x ∷ xs) (y ∷ ys) perm sorted_xs sorted_ys =
+      let same : x ≡ y =
+        same_if x y (first_below x y xs ys (L.Perm.symm perm) sorted_xs) (first_below y x ys xs perm sorted_ys) in
+      let rest : Perm xs ys = L.Perm.cons_inv (subst (λ now. Perm (now ∷ xs) (y ∷ ys)) same perm) in
+      ap₂ (◌∷◌) same (same_when_sorted xs ys rest (after_first x xs sorted_xs) (after_first y ys sorted_ys))
+
+-- ---- Names
+
+abbrev pub Rising : List (List ℕ) → Type 0
+Rising [] = Unit {0}
+Rising (_ ∷ []) = Unit {0}
+Rising (first ∷ second ∷ rest) = (specs.less first second ≡ true) × Rising (second ∷ rest)
+
+abbrev bytes_cmp : List ℕ → List ℕ → Ordering
+bytes_cmp = list_cmp nat_cmp
+
+bytes_itself : (x : List ℕ) → IsAtMost bytes_cmp x x
+bytes_itself [] = λ never. absurd cc
+bytes_itself (_ ∷ rest) = let again = bytes_itself rest in grind
+
+bytes_same_if : (x y : List ℕ) → IsAtMost bytes_cmp x y → IsAtMost bytes_cmp y x → x ≡ y
+bytes_same_if [] [] _ _ = refl
+bytes_same_if [] (_ ∷ _) _ never = absurd (never refl)
+bytes_same_if (_ ∷ _) [] never _ = absurd (never refl)
+bytes_same_if (x ∷ xs) (y ∷ ys) below above =
+    let same : x ≡ y = grind in
+    let rest = bytes_same_if xs ys (grind) (grind) in
+    ap₂ (◌∷◌) same rest
+
+less_is_below : (x y : List ℕ) → specs.less x y ≡ true → IsAtMost bytes_cmp x y
+less_is_below _ [] never = absurd cc
+less_is_below [] (_ ∷ _) _ = λ never. absurd cc
+less_is_below (x ∷ xs) (y ∷ ys) less = let again = less_is_below xs ys in grind
+
+less_trans : (x y z : List ℕ) → specs.less x y ≡ true → specs.less y z ≡ true → specs.less x z ≡ true
+less_trans _ [] _ never _ = absurd cc
+less_trans _ (_ ∷ _) [] _ never = absurd cc
+less_trans [] (_ ∷ _) (_ ∷ _) _ _ = refl
+less_trans (x ∷ xs) (y ∷ ys) (z ∷ zs) first second = let again = less_trans xs ys zs in grind
+
+least_of_rising : (first : List ℕ) (rest : List (List ℕ)) → Rising (first ∷ rest)
+    → (i : ℕ) (x : List ℕ) → HasAt rest i x → specs.less first x ≡ true
+least_of_rising _ [] _ _ _ never = absurd cc
+least_of_rising first (second ∷ rest) (less, _) zero x at = let same : second ≡ x = cc in subst (λ now. specs.less first now ≡ true) same less
+least_of_rising first (second ∷ rest) (less, rising) (suc i) x at =
+    less_trans first second x less (least_of_rising second rest rising i x at)
+
+rising_is_sorted : (names : List (List ℕ)) → Rising names → IsSorted bytes_cmp names
+rising_is_sorted [] _ _ _ _ _ _ never _ = absurd cc
+rising_is_sorted (first ∷ rest) rising zero (suc j) x y _ at_x at_y =
+    let same : first ≡ x = cc in
+    less_is_below x y (subst (λ now. specs.less now y ≡ true) same (least_of_rising first rest rising j y at_y))
+rising_is_sorted (first ∷ rest) rising _ zero _ _ never _ _ = absurd (omega only never)
+rising_is_sorted (first ∷ []) _ (suc _) (suc _) _ _ _ never _ = absurd cc
+rising_is_sorted (first ∷ second ∷ rest) rising (suc i) (suc j) x y less at_x at_y =
+    rising_is_sorted (second ∷ rest) rising.1 i j x y omega at_x at_y
+
+-- What each element has, each has in any order.
+each_moves : {A : Type 0} (holds : A → Type 0) {xs ys : List A} → Permᴰ xs ys → M.Each holds xs → M.Each holds ys
+each_moves _ Moves.nil each = each
+each_moves holds (Moves.cons same moves) (first, each) = (subst holds same first, each_moves holds moves each)
+each_moves holds (Moves.swap left right) (first, (second, each)) = (subst holds right second, (subst holds left first, each))
+each_moves holds (Moves.trans one two) each = each_moves holds two (each_moves holds one each)
+
+none_twice_moves : {xs ys : List (List ℕ)} → Permᴰ xs ys → M.NoneTwice xs → M.NoneTwice ys
+none_twice_moves Moves.nil differ = differ
+none_twice_moves (Moves.cons {l₂ = others} same moves) (apart, differ) =
+    (subst (λ now. M.Each (λ other. ¬ (now ≡ other)) others) same (each_moves _ moves apart), none_twice_moves moves differ)
+none_twice_moves (Moves.swap {l = others} left right) ((apart, first), (second, differ)) =
+    ((λ same. apart (left ∙ sym same ∙ sym right), subst (λ now. M.Each (λ other. ¬ (now ≡ other)) others) right second),
+      (subst (λ now. M.Each (λ other. ¬ (now ≡ other)) others) left first, differ))
+none_twice_moves (Moves.trans one two) differ = none_twice_moves two (none_twice_moves one differ)
+
+each_prop : {A : Type 0} (holds : A → Type 0) → ((it : A) → IsProp (holds it)) → (xs : List A) → IsProp (M.Each holds xs)
+each_prop _ _ [] = hlevel
+each_prop holds prop (x ∷ xs) = λ one two i. (prop x one.0 two.0 i, each_prop holds prop xs one.1 two.1 i)
+
+none_twice_prop : (names : List (List ℕ)) → IsProp (M.NoneTwice names)
+none_twice_prop [] = hlevel
+none_twice_prop (first ∷ names) =
+    λ one two i. (each_prop (λ other. ¬ (first ≡ other)) (λ _. hlevel) names one.0 two.0 i, none_twice_prop names one.1 two.1 i)
+
+pub none_twice_in_any_order : (names order : List (List ℕ)) → Perm names order → M.NoneTwice names → M.NoneTwice order
+none_twice_in_any_order _ order perm differ = ∥∥₁_rec (none_twice_prop order) (λ moves. none_twice_moves moves differ) perm
+
+less_apart : (x y : List ℕ) → specs.less x y ≡ true → ¬ (x ≡ y)
+less_apart x y less same = itself y (subst (λ now. specs.less now y ≡ true) same less)
+  where
+    itself : (it : List ℕ) → specs.less it it ≡ true → ⊥
+    itself [] never = absurd cc
+    itself (byte ∷ rest) less = let again = itself rest in absurd grind
+
+-- Names that rise are all different.
+pub rising_differ : (names : List (List ℕ)) → Rising names → M.NoneTwice names
+rising_differ [] _ = tt
+rising_differ (first ∷ []) _ = (tt, tt)
+rising_differ (first ∷ second ∷ rest) rising =
+    (apart_from (second ∷ rest) (least_of_rising first (second ∷ rest) rising), rising_differ (second ∷ rest) rising.1)
+  where
+    apart_from : (others : List (List ℕ)) → ((i : ℕ) (x : List ℕ) → HasAt others i x → specs.less first x ≡ true)
+        → M.Each (λ other. ¬ (first ≡ other)) others
+    apart_from [] _ = tt
+    apart_from (other ∷ others) least = (less_apart first other (least 0 other refl), apart_from others λ i. least (suc i))
+
+-- Sorted names that are all different rise.
+next_less : (x y : List ℕ) → IsAtMost bytes_cmp x y → ¬ (x ≡ y) → specs.less x y ≡ true
+next_less [] [] _ apart = absurd (apart refl)
+next_less [] (_ ∷ _) _ _ = refl
+next_less (_ ∷ _) [] never _ = absurd (never refl)
+next_less (x ∷ xs) (y ∷ ys) below apart = split (eqb x y) refl (next_less xs ys)
+  where
+    split : (now : Bool) → eqb x y ≡ now → (IsAtMost bytes_cmp xs ys → ¬ (xs ≡ ys) → specs.less xs ys ≡ true)
+        → specs.less (x ∷ xs) (y ∷ ys) ≡ true
+    split true is again =
+        let same : x ≡ y = grind in
+        let rest = again (grind) (λ equal. apart (ap₂ (◌∷◌) same equal)) in cc
+    split false is _ = grind
+
+pub sorted_rise : (names : List (List ℕ)) → IsSorted bytes_cmp names → M.NoneTwice names → Rising names
+sorted_rise [] _ _ = tt
+sorted_rise (_ ∷ []) _ _ = tt
+sorted_rise (first ∷ second ∷ rest) sorted ((apart, _), differ) =
+    (next_less first second (sorted 0 1 first second omega refl refl) apart,
+      sorted_rise (second ∷ rest) (after_first bytes_cmp bytes_itself bytes_same_if first (second ∷ rest) sorted) differ)
+
+pub rises_at : (names : List (List ℕ)) → Rising names
+    → (i : ℕ) (x y : List ℕ) → HasAt names i x → HasAt names (suc i) y → specs.less x y ≡ true
+rises_at [] _ _ _ _ never _ = absurd cc
+rises_at (_ ∷ []) _ _ _ _ _ never = absurd cc
+rises_at (first ∷ second ∷ rest) (less, _) zero x y at_x at_y = let here : first ≡ x = cc in let there : second ≡ y = cc in cc
+rises_at (first ∷ second ∷ rest) rising (suc i) x y at_x at_y = rises_at (second ∷ rest) rising.1 i x y at_x at_y
+
+-- ---- Tensors
+
+abbrev pub Chained : (first : ℕ) → List table-Span → (after : ℕ) → Type 0
+Chained first spans after = M.SpansFollow first (specs.spans_of spans) after
+
+abbrev span_cmp : table-Span → table-Span → Ordering
+span_cmp x y = and_then (nat_cmp x.first y.first) (and_then (nat_cmp x.after y.after) (and_then (nat_cmp x.size y.size) Equal))
+
+span_itself : (x : table-Span) → IsAtMost span_cmp x x
+span_itself x = grind
+
+span_same_if : (x y : table-Span) → IsAtMost span_cmp x y → IsAtMost span_cmp y x → x ≡ y
+span_same_if x y below above =
+    let first : x.first ≡ y.first = grind in
+    let after : x.after ≡ y.after = grind in
+    let size : x.size ≡ y.size = grind in
+    λ i. record { first = first i; after = after i; size = size i }
+
+starts_after : (first : ℕ) (spans : List table-Span) (after : ℕ) → Chained first spans after
+    → (i : ℕ) (x : table-Span) → HasAt spans i x → (first ≤ x.first) × (x.after ≡ x.first + x.size)
+starts_after _ [] _ _ _ _ never = absurd cc
+starts_after first (it ∷ rest) after (starts, long, _) zero x at =
+    let same : it ≡ x = cc in
+    subst (λ (now : table-Span). (first ≤ now.first) × (now.after ≡ now.first + now.size)) same (omega, long)
+starts_after first (it ∷ rest) after (starts, long, others) (suc i) x at =
+    let (later, size) = starts_after it.after rest after others i x at in (omega, size)
+
+chained_is_sorted : (first : ℕ) (spans : List table-Span) (after : ℕ) → Chained first spans after → IsSorted span_cmp spans
+chained_is_sorted _ [] _ _ _ _ _ _ _ never _ = absurd cc
+chained_is_sorted first (it ∷ rest) after chained _ zero _ _ never _ _ = absurd (omega only never)
+chained_is_sorted first (it ∷ rest) after (starts, long, others) zero (suc j) x y _ at_x at_y =
+    let same : it ≡ x = cc in
+    let (later, size) = starts_after it.after rest after others j y at_y in
+    subst (λ now. IsAtMost span_cmp now y) same grind
+chained_is_sorted first (it ∷ rest) after (_, _, others) (suc i) (suc j) x y less at_x at_y =
+    chained_is_sorted it.after rest after others i j x y omega at_x at_y
+
+
+-- The program's spans are the model's, one for one.
+abbrev back : M.Span → table-Span
+back it = record { first = it.first; after = it.after; size = it.size }
+
+abbrev all_back : List M.Span → List table-Span
+all_back [] = []
+all_back (it ∷ spans) = back it ∷ all_back spans
+
+there_and_back : (spans : List table-Span) → all_back (specs.spans_of spans) ≡ spans
+there_and_back [] = refl
+there_and_back (it ∷ spans) = ap (it ∷◌) (there_and_back spans)
+
+back_and_there : (spans : List M.Span) → specs.spans_of (all_back spans) ≡ spans
+back_and_there [] = refl
+back_and_there (it ∷ spans) = ap (it ∷◌) (back_and_there spans)
+
+spans_move : {xs ys : List table-Span} → Permᴰ xs ys → Permᴰ (specs.spans_of xs) (specs.spans_of ys)
+spans_move Moves.nil = Moves.nil
+spans_move (Moves.cons same moves) = Moves.cons (ap specs.span_of same) (spans_move moves)
+spans_move (Moves.swap left right) = Moves.swap (ap specs.span_of left) (ap specs.span_of right)
+spans_move (Moves.trans one two) = Moves.trans (spans_move one) (spans_move two)
+
+all_move_back : {xs ys : List M.Span} → Permᴰ xs ys → Permᴰ (all_back xs) (all_back ys)
+all_move_back Moves.nil = Moves.nil
+all_move_back (Moves.cons same moves) = Moves.cons (ap back same) (all_move_back moves)
+all_move_back (Moves.swap left right) = Moves.swap (ap back left) (ap back right)
+all_move_back (Moves.trans one two) = Moves.trans (all_move_back one) (all_move_back two)
+
+pub covers : (spans sorted : List table-Span) (after : ℕ) → Perm spans sorted → Chained 0 sorted after
+    → M.Cover (specs.spans_of spans) after
+covers spans sorted after perm chained =
+    (specs.spans_of sorted, L.Perm.symm (∥∥₁_rec hlevel (λ moves. ∣ spans_move moves ∣₁) perm), chained)
+
+-- Sorted tensors follow each other if they do in any order.
+pub sorted_follow : (spans sorted : List table-Span) (after : ℕ) → Perm spans sorted → IsSorted span_cmp sorted
+    → M.Cover (specs.spans_of spans) after → Chained 0 sorted after
+sorted_follow spans sorted after perm is_sorted (order, moves, follow) =
+    let chained : Chained 0 (all_back order) after = subst (λ now. M.SpansFollow 0 now after) (sym (back_and_there order)) follow in
+    let same_spans : Perm (all_back order) spans =
+      subst (Perm (all_back order)) (there_and_back spans) (∥∥₁_rec hlevel (λ moves. ∣ all_move_back moves ∣₁) moves) in
+    subst (λ now. Chained 0 now after)
+      (same_when_sorted span_cmp span_itself span_same_if (all_back order) sorted (L.Perm.trans same_spans perm)
+        (chained_is_sorted 0 (all_back order) after chained) is_sorted)
+      chained

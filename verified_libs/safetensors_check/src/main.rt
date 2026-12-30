@@ -1,0 +1,81 @@
+// Copyright 2026 The RattleX Contributors
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+//! Says whether the file that is its input has a good `safetensors` header, as RFC-0007 has it. It reads no further than
+//! the buffer in which the header ends.
+//!
+//! Its exit status is 0 for a good header, 1 for a bad one, and 2 if it couldn't get the file's length or its bytes.
+
+#![never_panics]
+
+mod header;
+mod table;
+
+use std::io::{self, Errno};
+use std::os::linux;
+
+/// The input's length. It is read from its start afterward, wherever it was.
+fn measure() -> Option<u64>
+    requires io { io.old ≡ [] }
+    always io { specs.Own specs.Follows io.log }
+    ensures io {
+        ((size : ℕ) → result ≡ Some size → specs.HasReadNothing size io.new)
+        × (result ≡ None → specs.HasFailed io.new)
+    }
+{
+    let size = linux::lseek(0, 0, 2);
+    let back = linux::lseek(0, 0, 0);
+    if size < 0 || back != 0 {
+        return None;
+    }
+    Some(size as u64)
+}
+
+/// Whether the header is good, and its data fills the rest of a file of `size` bytes.
+fn check(size: u64) -> Result<bool, Errno>
+    requires io { specs.HasReadNothing size io.old }
+    always io { specs.Own specs.Follows io.log }
+    ensures io {
+        (result ≡ Ok true → specs.Began size io.new × specs.Accepted size (specs.bytes_in 0 io.new))
+        × (result ≡ Ok false → specs.Began size io.new × specs.Refuses size io.new)
+        × specs.IfError result (specs.HasFailed io.new)
+    }
+{
+    let mut buffer = [0; 65536];
+    let mut reader = header::start();
+    let (mut spans, mut names, mut current) = (Vec::new(), Vec::new(), Vec::new());
+    loop {
+        let count = io::read(0, &mut buffer)?;
+        if count == 0 {
+            return Ok(false);
+        }
+        let Some(next) = table::read(reader, buffer.split_at(count).0, &mut spans, &mut names, &mut current) else {
+            return Ok(false);
+        };
+        reader = next;
+        if header::is_done(reader) {
+            let Some(after) = table::covered(&mut spans) else {
+                return Ok(false);
+            };
+            if !table::fills(reader.header_len, after, size) {
+                return Ok(false);
+            }
+            return Ok(table::differ(&mut names));
+        }
+    }
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own specs.Follows io.log }
+    ensures io { specs.Exits result (specs.all_calls io.log) }
+{
+    let Some(size) = measure() else {
+        return 2;
+    };
+    match check(size) {
+        Ok(true) => 0,
+        Ok(false) => 1,
+        Err(_) => 2,
+    }
+}

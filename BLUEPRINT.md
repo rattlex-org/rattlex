@@ -175,7 +175,7 @@ flowchart LR
 
 | 任务 ID | 任务名称 | 前置依赖 | 当前状态 | 目标等级 | 核心参考设计与入口 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`P2-03a`** | **`safetensors` 文件头检查器**：从标准输入读一个文件，判断文件头写得对不对，张量是否恰好铺满数据区 | `v0.1` | `In Progress`（模型已证，程序待做；目标 `v0.2`） | Tier 2 | [RFC-0007](./rfcs/0007-safetensors-header-check.md) · [切片](./tasks/P2-03-safetensors/README.md) |
+| **`P2-03a`** | **`safetensors` 文件头检查器**：从标准输入读一个文件，判断文件头写得对不对，张量是否恰好铺满数据区 | `v0.1` | `Done`（程序已达 Tier 2，随 `v0.2` 发布） | Tier 2 | [safetensors_check](./verified_libs/safetensors_check/) · [RFC-0007](./rfcs/0007-safetensors-header-check.md) · [切片](./tasks/P2-03-safetensors/README.md) |
 | `P2-01` | 只读不可变 `mmap` 标准库接线（复用上游 `X86User/Linux/Mm/Mmap`，补齐 `rattle/library/std` 安全封装） | `v0.1` | `In Progress (Tier 0.5/0 Done; .rt 顺延到 v0.3+)` | Tier 2 | [SafeTensors.antt](./verified_libs/rattlex_core/src/SafeTensors.antt) + `ASM-002` |
 | `P2-02` | 页对齐同步 `O_DIRECT` 块读取抽象与 `std/os/unix.rt` 限制解除 | `v0.1` | `Open`（顺延到 `v0.3`+） | Tier 2 | MIT `FSCQ` · [Issue #6](https://github.com/rattlex-org/rattlex/issues/6) |
 | `P2-03` | 端到端机器码级验证的零拷贝 `safetensors` 权重加载器 | `P2-03a`, `P2-01`, `P2-02`, `U2-01` | `In Progress (Tier 0.5/0 Done; .rt 顺延到 v0.3+)` | Tier 2 | [SafeTensors.antt](./verified_libs/rattlex_core/src/SafeTensors.antt) · [test_safetensors_mmap.c](./verified_libs/safetensors/test_safetensors_mmap.c) |
