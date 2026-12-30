@@ -111,6 +111,28 @@ python3 -I scripts/recheck_verdicts.py --caches /tmp/proofs
 
 The first command starts anew if `--work` has only been used without `--caches`. The second takes about 25 minutes for each program on 2 cores, and up to 6 GiB of memory. On one machine this can't rule out a hostile compiler, which could have changed `antt` too. It does rule out one with mistakes.
 
+### Before a Release
+
+No proof covers the front end: a theorem is about the program that it made of the text. So [`BLUEPRINT.md`](../BLUEPRINT.md) asks for these three before each release from `v0.1` to `v0.3`. CI doesn't run them. They need `rustc` 1.85 or later, and take 5 to 15 minutes each on 2 cores:
+
+```bash
+python3 -I scripts/compare_front_end.py --work ~/.cache/rattlex-verdicts                 # with rustc, on mutated and random programs
+python3 -I scripts/fuzz_slice_guard_frontend.py --work ~/.cache/rattlex-verdicts         # crashes, and wrong versions of slice_guard
+python3 -I scripts/fuzz_safetensors_check_frontend.py --work ~/.cache/rattlex-verdicts   # the same for safetensors_check, and its branches
+```
+
+Give each a new `--seed` for a release, or it finds nothing that it didn't find before.
+
+The last one also lists the branches of `safetensors_check` that its test never takes. If you change the program and it names a new one, add an example to `test_program.py`. If nothing can take the branch, say why in `NEVER_TAKEN`.
+
+**If anything in `rattle/library/` or `rattle/compiler/` has changed since the last release**, also run all of upstream's tests once, with the compiler of the new release. CI runs only those in `rattle/tests/errors/`. Upstream says that this takes about 90 minutes on 12 cores, 32 GiB of memory and 100 GB of disk, so it fits in with a bootstrap. In `rattle/`:
+
+```bash
+bazel test --define checked=off //...
+```
+
+Name each test that fails or doesn't build in the release's record, with the reason. One that is out of date gets mended first.
+
 ---
 
 ## 3. 5-Minute Walkthrough: Break & Fix Your First AnTT Proof

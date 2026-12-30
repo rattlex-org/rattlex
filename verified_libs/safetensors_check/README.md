@@ -28,7 +28,7 @@ To see what is claimed, read `Exits` and `Follows` in [`specs/Lib.antt`](./specs
 
 ## What isn't
 
-- **That it gives an answer.** A read may wait for ever. Any Rattle program may also abort for lack of memory or stack, and then a signal ends it, not an exit status. So the proofs alone don't show that it ever gets anywhere: `test_program.py` runs it on 54 examples and 6,000 random files.
+- **That it gives an answer.** A read may wait for ever. Any Rattle program may also abort for lack of memory or stack, and then a signal ends it, not an exit status. So the proofs alone don't show that it ever gets anywhere: `test_program.py` runs it on 60 examples and 6,000 random files.
 - **Anything about the tensors' own bytes.** Only their number is checked.
 - **That the file stays the same.** Somebody may change it while the program reads it, or afterwards.
 - **That the AnTT rules say what `SPEC.spec` says.** People have to compare the two. [`test_program.py`](./test_program.py) helps a little: it has the grammar a third time, as regular expressions, and compares the two on those files.
