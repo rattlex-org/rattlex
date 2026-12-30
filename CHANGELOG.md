@@ -6,6 +6,11 @@ All notable changes to **RattleX** (forked from `anthropics/rattle` at commit `3
 
 ## [Unreleased]
 
+### A Model of `safetensors` Headers (`P2-03a`, 2026-12-29)
+- **[`SafeTensorsHeader.antt`](./verified_libs/rattlex_core/src/SafeTensorsHeader.antt) is new.** It has the grammar and the rules of `P2-03a`'s `SPEC.spec`, and a reader that takes one byte at a time. The reader accepts just the files that the rules allow. That closes a gap that [RFC-0007](./rfcs/0007-safetensors-header-check.md) named: nothing checked that a reader and the grammar say the same.
+- **It isn't a program yet.** `safetensors_check` comes next, and its claim will cite this model.
+- `rattlex_core` has 47 substantive theorems. Gate 2 takes about a minute now, where it took 10 seconds.
+
 ### Seven More Fixes for AnTT (2026-12-29)
 - **AnTT no longer misreads these texts (`KD-006`)**: `E269`, `E280`, `E281`, `E288`, `E307`, `R101`, `R111` and `R131` (seven fix commits; `E280` and `E281` share one fix). In each, a name or an operator meant something else than AnTT's rules say, so a proof could pass for a statement that isn't the written one. Gate 2 tests all eight misreadings, and `v0.1.1` accepts them all. They need no change in `rattlex_core`, whose theorems keep their meanings. [Audit log](./docs/audit_logs/2026-12-28-antt-batch2-seven-fixes.md)
 - **`R131` is fixed for a library's root alone**, and most of these rows stay open in AnTT's record until somebody has tried to break the fixes. Upstream's Aeneas-verified `antt/kernels/proved/{kernel,store,wide}/` stays untouched (`wire.rs` was omitted).

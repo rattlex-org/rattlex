@@ -9,5 +9,6 @@ pub mod Bitmap64
 pub mod NumaModel
 pub mod QuantMath
 pub mod SafeTensors
+pub mod SafeTensorsHeader
 pub mod SegmentAddr
 pub mod SliceGuard
