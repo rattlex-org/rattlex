@@ -66,8 +66,9 @@ Gate 4 当前使用 `v0.1.0` 自举得到的编译器 `2f959390…`（发布页 
 
 切换本身在同一个 PR 中完成以下更新：
 - 更新 `scripts/check_verdicts.py` 中的 `COMPILER_URL` 与 `COMPILER_SHA256`；
-- 更新 `scripts/gate4_end_to_end.py` 中现有的 `test_kd_008_is_still_open`（现断言旧编译器接受全部 10 组样例，换编译器后须改为断言新编译器直接拒绝其中 8 组、仅仍接受 `single_cap/` 与 `lower_const/` 这 2 组），并增加 2 组程序级根 `pub const` 回归测试，同时保留 `test_kd_008_gate_refuses_all_ten_reproducers` 对全部 10 组样例的门禁检查；
-- 同步更新 `TRUST_LEDGER.md`（注明 8/10 由编译器本体关闭、2/10 及第 2.2 节边界由门禁兜底）、`CHANGELOG.md`（填入发布标签与哈希）与 `SPEC_LOCK.sha256`。
+- 更新 `scripts/gate4_end_to_end.py` 中现有的 `test_kd_008_is_still_open`（现断言旧编译器接受全部 10 组样例，换编译器后须改为断言新编译器直接拒绝其中 8 组、仅仍接受 `single_cap/` 与 `lower_const/` 这 2 组），并接入 [`docs/audit_logs/evidence/2026-12-30-kd008-pub-const/`](../docs/audit_logs/evidence/2026-12-30-kd008-pub-const/) 中的 2 组程序级根 `pub const` 回归测试，同时保留 `test_kd_008_gate_refuses_all_ten_reproducers` 对全部 10 组样例的门禁检查；
+- 同步更新 `TRUST_LEDGER.md`（注明 8/10 由编译器本体关闭、2/10 及第 2.2 节边界由门禁兜底）、`CHANGELOG.md`（填入发布标签与哈希）与 `SPEC_LOCK.sha256`；
+- **提交历史保留规则**：云端自举完成之后，本分支**不得再执行 `rebase` 或改写任何提交**，以确保上表登记的来源提交完整保留在历史中；若其他 PR（例如 T5）先行合入 `main` 导致冲突，须通过将 `main` 合并进本分支的方式解决，且最终 PR 须采用合并提交（merge commit）合入，禁止 squash。
 
 ---
 
@@ -105,15 +106,16 @@ Gate 4 当前使用 `v0.1.0` 自举得到的编译器 `2f959390…`（发布页 
 
 ### 5.2 云端自举与全量验收（待维护者单独批准启动云主机后按以下快速失败顺序执行）
 
-为在任何一步失败时尽早止损、避免在最昂贵的冷自举（约 4 小时）上浪费额度，云端按以下顺序执行：
+为在任何一步失败时尽早止损、避免在最昂贵的冷自举（约 4 小时）上浪费额度，云端按以下 6 步顺序执行：
 
 | 顺序 | 检查项 | 结果 | 耗时 | 内存峰值 |
 | :---: | :--- | :---: | :---: | :---: |
 | 1 | 增量自举（Stage 4 === Stage 5）与 `//compiler/antt-facade/...`（13 个套件） | `[待运行]` | — | — |
-| 2 | 10 组 `KD-008` 样例（断言 8 拒 2 过）+ 2 组程序根 `pub const` 样例 + `slice_guard` Gate 4 及双核复查 | `[待运行]` | — | — |
+| 2 | 10 组 `KD-008` 样例（断言 8 拒 2 过）+ 2 组根 `pub const` 样例（`docs/audit_logs/evidence/2026-12-30-kd008-pub-const/`）+ `slice_guard` Gate 4 及双核复查 | `[待运行]` | — | — |
 | 3 | `//compiler/backend/codegen/optimizing/passes/simplify:simplify_test`（优先验证 `CV`/`HV` 改名）与 `//tests/programs/cat` | `[待运行]` | — | — |
 | 4 | `//compiler:proved` 与 `//compiler:verdicts`（307/307）及 `//tests/errors/...`（289/289） | `[待运行]` | — | — |
-| 5 | 无种子冷自举（验证 `build/rattle` 与步骤 1 增量版逐字节完全一致） | `[待运行]` | — | — |
+| 5 | `bazel test --define checked=off //...`（逻辑、标准库与示例的全部证明和测试，对照 `rattle/README.md`） | `[待运行]` | — | — |
+| 6 | 无种子冷自举（验证 `build/rattle` 与步骤 1 增量版逐字节完全一致） | `[待运行]` | — | — |
 
 ---
 
