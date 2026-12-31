@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): a tuple of 17 fields has no `Default` any more (U1-02)
 
 //! A tuple of over 16 fields keeps the later ones in inner tuples, which none of this can see.
 
@@ -186,7 +187,8 @@ fn traits() {
     map.insert(high.clone(), 2);
     println!("{:?} {:?} {high:?}", map.get(&low), map.get(&high));
 
-    let empty: (u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, Text) = Default::default();
+    let empty: (u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, u8, Text) =
+        (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, Default::default());
     println!("{empty:?}");
     println!("{:#?}", counting());
 }
