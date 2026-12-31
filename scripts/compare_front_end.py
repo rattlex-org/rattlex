@@ -203,7 +203,11 @@ class Compilers:
         """Whether each compiler takes the program: 0 if so, and 1 if it refuses."""
         used = self.interfaces_of(["core", "std"])
         words = ["--crate-name", "program", "--output", str(place / "object"), *used, str(place / "rattle" / "main.rt")]
-        return self.run_rattle("object", "--baseline", *words), self.run_rustc(place, "metadata", "checked")
+        by_rattle, by_rustc = self.run_rattle("object", "--baseline", *words), self.run_rustc(place, "metadata", "checked")
+        # rustc refuses some programs only once it makes their code, as one with an array of 2^64 - 1 bytes
+        if by_rattle.status == 1 and by_rustc.status == 0:
+            by_rustc = self.run_rustc(place, "link", "checked")
+        return by_rattle, by_rustc
 
     def run_rustc(self, place: Path, emit: str, output: str) -> Ran:
         words = ["--edition", "2024", "--emit", emit, "-C", "overflow-checks=on", "-C", "opt-level=1", "-A", "warnings"]
