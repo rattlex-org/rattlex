@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/rattlex-org/rattlex/actions/workflows/proof-gate.yml"><img src="https://github.com/rattlex-org/rattlex/actions/workflows/proof-gate.yml/badge.svg" alt="Proof-Gate CI" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-blue.svg" alt="License: Apache-2.0" /></a>
-  <a href="https://github.com/rattlex-org/rattlex/releases/tag/v0.1.1"><img src="https://img.shields.io/badge/Release-v0.1.1-brightgreen.svg" alt="Release: v0.1.1" /></a>
+  <a href="https://github.com/rattlex-org/rattlex/releases/tag/v0.2.0"><img src="https://img.shields.io/badge/Release-v0.2.0-brightgreen.svg" alt="Release: v0.2.0" /></a>
   <a href="https://github.com/rattlex-org/rattlex/issues"><img src="https://img.shields.io/badge/PRs-Humans%20%26%20AI%20Agents-E8792A.svg" alt="PRs Welcome: Humans & AI Agents" /></a>
 </p>
 
@@ -61,7 +61,7 @@ python3 -I scripts/run_unittest_guarded.py --root-dir prototypes/ffi_guard_pytho
 python3 -I scripts/run_unittest_guarded.py --root-dir verified_libs/safetensors --min-tests 5 test_safetensors_parser.py
 
 # 3. Gate 2（Linux 或 macOS + Rust/Cargo）：用两个内核检查全部 AnTT 证明，并核对已锁定的定理和待证目标
-#    4 核机器上构建约 5 分钟，检查约 4 秒
+#    4 核机器上构建约 5 分钟，检查不到一分钟
 cargo build --manifest-path antt/Cargo.toml --bin antt --bin antt-core
 python3 -I scripts/check_proofs.py
 
@@ -91,7 +91,7 @@ python3 -I scripts/check_verdicts.py --work ~/.cache/rattlex-verdicts
 | **>128 GiB Arena 堆**（`Bitmap64`、`SegmentAddr`、`vma_128gib_stress`） | 🟢 15 条定理（`P1-01b/c`，Tier 0.5） | 🟢 真实 `.rt` `library/heap` VMA 实测（`>= 1.50 MiB` 交替块每块占一个映射，`max_map_count=65,530` 下[约 65,520 块后分配可能失败](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md#whether-an-allocation-fails-varies-from-run-to-run-added-2026-12-23)）+ C `test_bitmap64.c` | 🔵 尚未开始（Issue `#3`） |
 | **受守卫 Python / C `.so` FFI**（`SliceGuard`、`Tainted<T>`） | 🟢 10 条定理（`P1-02a`，Tier 0.5） | 🟡 C `slice_guard.h` + Python RLE (`RXZ1`) 原型 | 🟢 **首个 verdict：[`slice_guard`](./verified_libs/slice_guard/)**，对任意输入都有证明，又由两个内核在不信任编译器的前提下复查过的程序，同时用来测试 C 版守卫（Gate 4，`Tier 2`）。下一步是 `.so` 包装器 |
 | **NUMA `SYS_mbind` 白名单**（`NumaModel`、`ASM-003`） | 🟢 5 条定理（`P1-03a`，严格 `< 2^64`）+ 1 条 `ASM-003` 定义桩 | 🟡 278 组真机用例，逐条读回内核策略，32 MiB 零变更 | 🔵 接入运行时系统调用白名单 |
-| **零拷贝只读 `mmap` SafeTensors**（`SafeTensors`、`ASM-002`） | 🟢 5 条定理（`P2-01/03`）+ 1 条 `ASM-002` 定义桩 | 🟡 C 解析器与另一套读取器在近 18 万个文件上结论一致；`F_SEAL_WRITE` EPERM | 🟢 **[`safetensors_check`](./verified_libs/safetensors_check/)**，判断一个文件的文件头写得对不对的程序，对任意输入都有证明，又由两个内核复查过（Gate 4，`Tier 2`）。它只读输入，不映射文件。下一步是加载器 |
+| **零拷贝只读 `mmap` SafeTensors**（`SafeTensors`、`SafeTensorsHeader`、`ASM-002`） | 🟢 11 条定理（`P2-01/03`）+ 1 条 `ASM-002` 定义桩 | 🟡 C 解析器与另一套读取器在近 18 万个文件上结论一致；`F_SEAL_WRITE` EPERM | 🟢 **[`safetensors_check`](./verified_libs/safetensors_check/)**，判断一个文件的文件头写得对不对的程序，对任意输入都有证明，又由两个内核复查过（Gate 4，`Tier 2`）。它只读输入，不映射文件。下一步是加载器 |
 | **低精度 `FP16/BF16/FP8` 与 AVX2/VNNI**（`QuantMath`） | 🟢 6 条定理（`P3-01/02`，全称符号误差界） | 🟡 C 参比：65,536 维 `i32` 零溢出 + 1,000 组 VNNI 差分 | 🔴 编译器内建指令下沉 |
 | **多架构目标机器抽象**（`RFC-0001`：ARM64 / GPU） | 🔵 契约草案见 `rfcs/0001` | 🔴 规划中（v2.0） | 🔴 规划中（v2.0） |
 

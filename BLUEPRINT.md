@@ -179,7 +179,7 @@ flowchart LR
 | `P2-01` | 只读不可变 `mmap` 标准库接线（复用上游 `X86User/Linux/Mm/Mmap`，补齐 `rattle/library/std` 安全封装） | `v0.1` | `In Progress (Tier 0.5/0 Done; .rt 顺延到 v0.3+)` | Tier 2 | [SafeTensors.antt](./verified_libs/rattlex_core/src/SafeTensors.antt) + `ASM-002` |
 | `P2-02` | 页对齐同步 `O_DIRECT` 块读取抽象与 `std/os/unix.rt` 限制解除 | `v0.1` | `Open`（顺延到 `v0.3`+） | Tier 2 | MIT `FSCQ` · [Issue #6](https://github.com/rattlex-org/rattlex/issues/6) |
 | `P2-03` | 端到端机器码级验证的零拷贝 `safetensors` 权重加载器 | `P2-03a`, `P2-01`, `P2-02`, `U2-01` | `In Progress (Tier 0.5/0 Done; .rt 顺延到 v0.3+)` | Tier 2 | [SafeTensors.antt](./verified_libs/rattlex_core/src/SafeTensors.antt) · [test_safetensors_mmap.c](./verified_libs/safetensors/test_safetensors_mmap.c) |
-| **`v0.2` 发版门禁** | 对 `v0.2` 新增的 `.rt` 模块（`safetensors_check`）执行前端差分 Fuzz，并检查分支覆盖 + 清零第二批高危上游已知缺陷（AnTT 的 7 项修复和 `KD-008`） | `P2-03a`, `P0-04`, `U1-02` | `Release Gate` | Tier 2 | [GOVERNANCE.md](./GOVERNANCE.md) · `P0-04` Tracker |
+| **`v0.2` 发版门禁** | 对 `v0.2` 新增的 `.rt` 模块（`safetensors_check`）执行前端差分 Fuzz，并检查分支覆盖 + 清零第二批高危上游已知缺陷（AnTT 的 7 项修复和 `KD-008`） | `P2-03a`, `P0-04`, `U1-02` | `Done`（`KD-008` 的 12 种写法中，编译器拒绝 10 种，其余 2 种由 Gate 1/4 拒绝；见 [发版检查记录](./docs/audit_logs/2026-12-31-v0-2-front-end-checks.md)） | Tier 2 | [GOVERNANCE.md](./GOVERNANCE.md) · `P0-04` Tracker |
 
 ### Phase 3：低精度量化、VNNI 运行时接线与翻译验证（目标 `v0.3` / `NS-2`）
 
