@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): add tests for strict_capital_patterns and check_file_pattern (KD-008).
 
 //! A pattern's variable that is spelled like a constructor of the type that it is matched at draws a warning, and the text is admitted, unless the variable catches cases.
 
@@ -1001,4 +1002,138 @@ fn a_list_set_tight_or_empty_is_told() {
         let said = format!("{:?}", c.decls[1]);
         assert!(said.contains("the empty list is written `[]`"), "{said}");
     }
+}
+
+/// With `CheckOptions::strict_capital_patterns`, unused 2+-char ASCII-capitalized variables in matches/clauses
+/// draw a warning even on `Option` (lowercase `none`/`some` re-exported as `None`/`Some`), `Result`, and
+/// field-only enums whose constructors all begin with a capital. Default options stay unchanged.
+#[test]
+fn strict_capital_patterns_covers_option_result_and_field_only_enums() {
+    let run_strict = |text: &str, strict: bool| {
+        let map = Map::from_iter([("lib.Nat".to_string(), NAT.to_string())]);
+        let src = format!("{ALL}{text}");
+        let checked = antt_terms::with_large_stack(move |stack| {
+            let mut resolve = MemoryModules(map);
+            let mut opts = CheckOptions::on(stack);
+            opts.strict_capital_patterns = strict;
+            check_with(&src, "lib.App", &mut resolve, opts)
+        });
+        assert!(checked.stopped.is_none(), "{text}: {:?}", checked.stopped);
+        let p = checked.decls.iter().find(|d| d.name == "p").expect("p");
+        let warnings: Vec<String> = p
+            .noted
+            .iter()
+            .filter(|note| note.kind == crate::report::NoteKind::VariableLikeAConstructor)
+            .map(|note| note.at.text(&format!("{ALL}{text}")).to_string())
+            .collect();
+        (p.status, warnings)
+    };
+
+    let option_non = "pub data Option (A : Type 0) : Type 0 where\n  none : Option A\n  some : A → Option A\n\npub p : Option (Option ℕ) → ℕ\np r = elim r [ some (some _) ↦ z0 | Non ↦ suc z0 ]\n";
+    let option_nothing = option_non.replace("Non", "Nothing");
+    let option_used = "pub data Option (A : Type 0) : Type 0 where\n  none : Option A\n  some : A → Option A\n\npub p : Option ℕ → Option ℕ\np r = elim r [ some n ↦ some n | Non ↦ Non ]\n";
+    let option_lower = option_non.replace("Non", "other");
+    let option_one_char = option_non.replace("Non", "N");
+    let result_eror = "pub data Result (T E : Type 0) : Type 0 where\n  Ok : T → Result T E\n  Err : E → Result T E\n\npub p : Result (Result ℕ ℕ) ℕ → ℕ\np r = elim r [ Ok (Ok _) ↦ z0 | Eror ↦ suc z0 ]\n";
+    let result_used = "pub data Result (T E : Type 0) : Type 0 where\n  Ok : T → Result T E\n  Err : E → Result T E\n\npub p : Result ℕ ℕ → Result ℕ ℕ\np r = elim r [ Ok n ↦ Ok n | Eror ↦ Eror ]\n";
+    let field_only = "pub data Wrap : Type 0 where\n  A : ℕ → Wrap\n  B : ℕ → Wrap\n\npub p : Wrap → ℕ\np r = elim r [ A _ ↦ z0 | Baa ↦ suc z0 ]\n";
+
+    // Default behavior stays unchanged for all three.
+    assert_eq!(run_strict(option_non, false), (Status::Admitted, vec![]));
+    assert_eq!(run_strict(result_eror, false), (Status::Admitted, vec![]));
+    assert_eq!(run_strict(field_only, false), (Status::Admitted, vec![]));
+
+    // Under `strict_capital_patterns = true`, unused 2+-char capitalized variables are warned on all three.
+    assert_eq!(
+        run_strict(option_non, true),
+        (Status::Admitted, vec!["Non".to_string()])
+    );
+    assert_eq!(
+        run_strict(&option_nothing, true),
+        (Status::Admitted, vec!["Nothing".to_string()])
+    );
+    assert_eq!(
+        run_strict(result_eror, true),
+        (Status::Admitted, vec!["Eror".to_string()])
+    );
+    assert_eq!(
+        run_strict(field_only, true),
+        (Status::Admitted, vec!["Baa".to_string()])
+    );
+
+    // Used variables, lowercase variables, and 1-char variables stay unwarned.
+    assert_eq!(run_strict(option_used, true), (Status::Admitted, vec![]));
+    assert_eq!(run_strict(&option_lower, true), (Status::Admitted, vec![]));
+    assert_eq!(
+        run_strict(&option_one_char, true),
+        (Status::Admitted, vec![])
+    );
+    assert_eq!(run_strict(result_used, true), (Status::Admitted, vec![]));
+}
+
+/// `CheckOptions::check_file_pattern` inspects every scope-checked pattern variable of a source file,
+/// skipping constructors and numeric literals.
+#[test]
+fn check_file_pattern_warns_on_bound_variables_only() {
+    fn reject_caps_or_suffix(var: &crate::session::entry::PatternVariable) -> Option<String> {
+        let is_caps = var.name.len() > 1
+            && var.name.starts_with(|c: char| c.is_ascii_uppercase())
+            && var
+                .name
+                .chars()
+                .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_');
+        if is_caps || var.name.ends_with("u8") {
+            Some(format!(
+                "{}`{}` would match anything in a pattern",
+                crate::report::LIKE_A_CONSTRUCTOR_NOTE,
+                var.name
+            ))
+        } else {
+            None
+        }
+    }
+
+    let check_src = |text: &str| {
+        let map = Map::from_iter([("lib.Nat".to_string(), NAT.to_string())]);
+        let src = format!("{ALL}{text}");
+        let checked = antt_terms::with_large_stack(move |stack| {
+            let mut resolve = MemoryModules(map);
+            let mut opts = CheckOptions::on(stack);
+            opts.check_file_pattern = Some(reject_caps_or_suffix);
+            check_with(&src, "lib.App", &mut resolve, opts)
+        });
+        assert!(checked.stopped.is_none(), "{text}: {:?}", checked.stopped);
+        let p = checked.decls.iter().find(|d| d.name == "p").expect("p");
+        p.noted
+            .iter()
+            .filter(|note| note.kind == crate::report::NoteKind::VariableLikeAConstructor)
+            .map(|note| note.at.text(&format!("{ALL}{text}")).to_string())
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(
+        check_src("pub p : ℕ → ℕ\np n = elim n [ suc LIMIT ↦ z0 | _ ↦ z0 ]\n"),
+        vec!["LIMIT"]
+    );
+    assert_eq!(
+        check_src("pub p : ℕ → ℕ\np n = elim n [ suc 5u8 ↦ z0 | _ ↦ z0 ]\n"),
+        vec!["5u8"]
+    );
+    assert_eq!(
+        check_src("pub p : ℕ × ℕ → ℕ\np q = let (LIMIT, _) = q in z0\n"),
+        vec!["LIMIT"]
+    );
+    assert_eq!(
+        check_src("pub p : ℕ × ℕ → ℕ\np = λ (5u8, _). z0\n"),
+        vec!["5u8"]
+    );
+    assert_eq!(
+        check_src("pub p : ℕ → ℕ\np LIMIT = z0\n"),
+        vec!["LIMIT"]
+    );
+    // Real uppercase constructors are resolved as constructors, not pattern variables.
+    assert_eq!(
+        check_src("pub data Op : Type 0 where\n  ADD : Op\n  MOV : Op\n\npub p : Op → ℕ\np x = elim x [ ADD ↦ z0 | MOV ↦ suc z0 ]\n"),
+        Vec::<String>::new()
+    );
 }

@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): track crate scalar constant names across sibling libraries (KD-008).
 
 //! The libraries that antt gets from memory, each as a plug-in.
 
@@ -38,6 +39,8 @@ pub(crate) struct Library {
     pub(crate) source: Source,
     /// Those of all the project's libraries.
     pub(crate) roots: Arc<Roots>,
+    /// Scalar constants declared in this crate's `types` library, which a pattern variable shouldn't shadow.
+    pub(crate) constants: Arc<BTreeSet<String>>,
     pub(crate) sum_of_roots: Sum,
     /// The libraries that are set apart, and which it may name.
     pub(crate) sees: BTreeSet<String>,
@@ -59,6 +62,7 @@ impl Library {
             name: name.to_string(),
             source,
             roots: Arc::default(),
+            constants: Arc::default(),
             sum_of_roots: Sum::default(),
             sees: BTreeSet::new(),
             identities: Mutex::default(),
@@ -68,7 +72,11 @@ impl Library {
     /// A library of pieces in the same project.
     pub(crate) fn beside(&self, name: String, pieces: Pieces) -> Library {
         let mut library = Library::new(&name, Source::Interface);
-        (library.roots, library.sum_of_roots) = (self.roots.clone(), self.sum_of_roots);
+        (library.roots, library.constants, library.sum_of_roots) = (
+            self.roots.clone(),
+            self.constants.clone(),
+            self.sum_of_roots,
+        );
         library.sees = self.sees.clone();
         library.divide(pieces);
         library
@@ -213,7 +221,7 @@ impl Plugin for Library {
         names: NameTable<'_, 't>,
     ) -> Result<(), Refusal> {
         match (self.generated_module(name), &self.source) {
-            (Some(module), _) => replay(module, &self.roots, filling, names),
+            (Some(module), _) => replay(module, &self.roots, &self.constants, filling, names),
             (None, Source::Pieces(_)) => Ok(()),
             (None, _) => {
                 let message = format!("`{name}` isn't a generated module");

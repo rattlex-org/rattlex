@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): update exhaustive CheckOptions test literal for KD-008 options.
 
 //! The surface front end as the language server sees it (`ide`; `docs/tooling.md`): tokens
 //! colored by the resolution table — operator parts included — go-to-definition and hover from
@@ -5799,6 +5800,8 @@ fn recording_never_changes_a_verdict() {
         progress: None,
         places: None,
         kernel: None,
+        strict_capital_patterns: false,
+        check_file_pattern: None,
     };
     let steps_of = |c: &crate::session::Checked| {
         let d = c.decls.iter().find(|d| d.name == "big").expect("big");

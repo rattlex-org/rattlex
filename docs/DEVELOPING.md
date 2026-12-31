@@ -88,14 +88,14 @@ Only a change to `rattle/`, `verified_libs/`, `runtime/ffi_guard/`, the evidence
 ```bash
 python3 -I scripts/check_verdicts.py --work ~/.cache/rattlex-verdicts
 ```
-It downloads the compiler that RattleX bootstrapped, checks its hash, and has it prove the standard library, which takes about 20 minutes on 2 cores. That is kept in the folder that you name, so later runs take less than a minute. Then it proves each program, and after all of them runs each program's own test. [RFC-0005](../rfcs/0005-machine-code-gate.md) and [RFC-0006](../rfcs/0006-new-compiler-for-gate-4.md) say what such a proof covers.
+It downloads the compiler that RattleX bootstrapped, checks its hash, and has it prove the standard library, which takes about 20 minutes on 2 cores. That is kept in the folder that you name, so later runs take less than a minute. Then it proves each program, and after all of them runs each program's own test. [RFC-0005](../rfcs/0005-machine-code-gate.md) and [RFC-0008](../rfcs/0008-v0-2-compiler-for-gate-4.md) say what such a proof covers.
 
 The library's theorems leave out 12 modules, all named `unproved`. A program that needs one at run time gets no verdict. But the proofs of other library code may rest on their contracts, or on that of a function in an `extern` block, and nothing proves those. So the script lists both and refuses any others, and `SPEC_LOCK.sha256` locks their files. An unproved module has to stay in its locked file. If you add one, say in the pull request why it can't be proved.
 
-After a change to `check_verdicts.py` itself, also run its tests (which include all 289 tests in `rattle/tests/errors/`, the five reproducers of `KD-007`, and ten of `KD-008`, which the compiler still accepts while the gate check refuses):
+After a change to `check_verdicts.py` itself, also run its tests (which include all 289 tests in `rattle/tests/errors/`, the five reproducers of `KD-007`, eight of ten `KD-008` reproducers plus two crate-root `pub const` reproducers refused by the compiler, and the remaining two unreferenced private-constant `KD-008` reproducers refused by the gate check):
 ```bash
 RATTLEX_VERDICTS=~/.cache/rattlex-verdicts python3 -I scripts/run_unittest_guarded.py \
-  --root-dir scripts --min-tests 12 gate4_end_to_end.py
+  --root-dir scripts --min-tests 13 gate4_end_to_end.py
 ```
 
 > **Rule for future compiler fixes**: Because `gate4_end_to_end.py` runs all `rattle/tests/errors/` against the currently released Gate 4 compiler, a future PR that fixes `rattle/compiler/` and adds new tests under `rattle/tests/errors/` will fail Gate 4 until the compiler is replaced. Pair the source fix and the RFC compiler switch in the same PR (bootstrap and publish `bootstrap-<short>` from the fix commit on the PR branch, then push the RFC + `scripts/check_verdicts.py` update commit onto the same PR and merge with a merge commit), or keep the new reproducer in `docs/audit_logs/evidence/` until the compiler-switch PR moves it into `rattle/tests/errors/`.
@@ -125,7 +125,7 @@ Give each a new `--seed` for a release, or it finds nothing that it didn't find 
 
 The last one also lists the branches of `safetensors_check` that its test never takes. If you change the program and it names a new one, add an example to `test_program.py`. If nothing can take the branch, say why in `NEVER_TAKEN`.
 
-**If anything in `rattle/library/` or `rattle/compiler/` has changed since the last release**, also run all of upstream's tests once, with the compiler of the new release. CI runs only those in `rattle/tests/errors/`. Upstream says that this takes about 90 minutes on 12 cores, 32 GiB of memory and 100 GB of disk, so it fits in with a bootstrap. In `rattle/`:
+**If anything in `rattle/library/` or `rattle/compiler/` has changed since the last release**, also run all of upstream's tests once, with the compiler of the new release. CI runs only those in `rattle/tests/errors/`. Upstream says that this takes about 90 minutes on 12 cores, 32 GiB of memory and 100 GB of disk (on `682e71a06`, 12 cores took 149 minutes and peaked at 17.66 GiB), so it fits in with a bootstrap. In `rattle/`:
 
 ```bash
 bazel test --define checked=off //...
@@ -244,7 +244,7 @@ Gate 1 refuses a committed `.antt`, `.rt`, `.lean` or `.rattle` file in any othe
 | `verified_libs/rattlex_core/src/` | Gate 2 |
 | `tasks/<node>/<task>/goal/src/Proof.antt` | Gate 2 |
 | `src/`, `specs/` and `proofs/` of a program: a folder of `verified_libs/` with a `src/main.rt` | Gate 4 |
-| `docs/audit_logs/evidence/` | Attachments of audit records (not RattleX proofs); `2026-12-25-compiler-readings/` and `2026-12-26-kd008-contract-patterns/` are run by Gate 4 (`gate4_end_to_end.py`) and trigger Gate 4 in CI |
+| `docs/audit_logs/evidence/` | Attachments of audit records (not RattleX proofs); `2026-12-25-compiler-readings/`, `2026-12-26-kd008-contract-patterns/`, and `2026-12-30-kd008-pub-const/` are run by Gate 4 (`gate4_end_to_end.py`) and trigger Gate 4 in CI |
 | `antt/`, `rattle/`, `x86-model/` | Upstream's own tests: CI runs `antt/` Rust tests in Gate 2 and all 289 `rattle/tests/errors/` in Gate 4 |
 
 A program's `specs/`, its `proofs/Guarantee.antt` and its `test_program.py` are locked, since they say what it claims. To start a new program, copy [`slice_guard`](../verified_libs/slice_guard/), and don't name it after a crate of the standard library. Its `main` has to claim something about every input: a verdict covers only that claim, so a `main` that tries a few examples proves nothing about the code that it calls.

@@ -1,38 +1,34 @@
-# Unchecked Contract Pattern Forms Still Accepted by `bootstrap-af61b0992` (`KD-008`)
+# Unchecked Contract Pattern Forms (`KD-008`: 8/10 + Root `pub const` Closed in `bootstrap-682e71a06`, 2/10 Guarded by Gate 1/4)
 
 - **RattleX**: `KD-008` in [`TRUST_LEDGER.md`](../../../TRUST_LEDGER.md), tracked under [`#11`](https://github.com/rattlex-org/rattlex/issues/11) (`P0-04`)
 - **Upstream**: [`rattle/docs/THREAT_MODEL_DETAILS.md#contracts-that-mislead`](../../../rattle/docs/THREAT_MODEL_DETAILS.md#contracts-that-mislead)
-- **Reproducers**: [`docs/audit_logs/evidence/2026-12-26-kd008-contract-patterns/`](../../../docs/audit_logs/evidence/2026-12-26-kd008-contract-patterns/)
-- **Tested compiler**: `bootstrap-af61b0992` (`2f9593909acfbb3d97d6bf6ff5d1d55f74d72ba9f1b2b7b7b331bc5c32206944`)
+- **Reproducers**: [`docs/audit_logs/evidence/2026-12-26-kd008-contract-patterns/`](../../../docs/audit_logs/evidence/2026-12-26-kd008-contract-patterns/) (10 original cases) and [`docs/audit_logs/evidence/2026-12-30-kd008-pub-const/`](../../../docs/audit_logs/evidence/2026-12-30-kd008-pub-const/) (2 crate-root `pub const` cases)
+- **Tested compilers**:
+  - `v0.1` (`bootstrap-af61b0992`, `2f9593909acfbb3d97d6bf6ff5d1d55f74d72ba9f1b2b7b7b331bc5c32206944`): accepted all 10 + 2 cases
+  - `v0.2` (`bootstrap-682e71a06`, `7793d22cee80a39d3ca39f517c5d00fb583d508ac5b482bb992b70db9dad7625`, [RFC-0008](../../../rfcs/0008-v0-2-compiler-for-gate-4.md)): **refuses 8 of 10 + both root `pub const` cases directly**; the 2 unreferenced private-constant cases (`single_cap/`, `lower_const/`) remain accepted by the compiler and are blocked by Gate 1 / Gate 4 (`scripts/check_contract_patterns.py`)
 
-`KD-007` (PR `#31` + [RFC-0006](../../../rfcs/0006-new-compiler-for-gate-4.md)) closed multi-letter all-caps constants (`Some LIMIT`), literals (`1u8`), Rust paths (`u8::MAX`), and macro `$name` bindings in `.rt` contract `elim` (`↦`) patterns (plus `$name` in `let`/`λ`/`do` destructuring patterns). The 10 remaining forms below were live-reproduced against the new `2f959390…` compiler on 2026-12-26/27 and **still prove false-reading contracts**:
+`KD-007` (PR `#31` + [RFC-0006](../../../rfcs/0006-new-compiler-for-gate-4.md)) closed multi-letter all-caps constants (`Some LIMIT`), literals (`1u8`), Rust paths (`u8::MAX`), and macro `$name` bindings in `.rt` contract `elim` (`↦`) patterns (plus `$name` in `let`/`λ`/`do` destructuring patterns). [RFC-0008](../../../rfcs/0008-v0-2-compiler-for-gate-4.md) extended `antt-elab` and `antt-facade` (pure Rust, zero `.rt` or `antt/kernels/proved/` changes) to directly close 8 of the 10 remaining `KD-008` forms plus crate-root `pub const` scalars/arrays, while Gate 1 / Gate 4 (`scripts/check_contract_patterns.py`) enforces all 12 cases and the remaining §2.2 boundaries across `verified_libs/`, `specs/`, `claims/`, and `proofs/`:
 
-| Reproducer | Pattern written | Actual return value | `2f959390…` `rattle theorem` result |
-| :--- | :--- | :--- | :--- |
-| `single_cap/` | `elim result [ Some N ↦ Unit {0} \| _ ↦ ⊥ ]` (`const N: u8 = 5`) | `Some(7)` | **Proved** (`N` is a single capital, so `matching.rs` treats it as a fresh variable) |
-| `lower_const/` | `elim result [ Some limit ↦ Unit {0} \| _ ↦ ⊥ ]` (`const limit: u8 = 5`) | `Some(7)` | **Proved** (`limit` is lowercase, so it binds a fresh variable) |
-| `typo_second_arm/` | `elim result [ Some (Some _) ↦ ⊥ \| Non ↦ Unit {0} ]` (`Option<Option<u8>>`) | `Some(None)` | **Proved** (`Option`'s declared AnTT constructors in `Prelude.antt` are lowercase `none`/`some` re-exported `as None`/`Some`, so `Non` and `Nothing` bypass AnTT's capitalized-constructor check in non-first arms and match `Some(None)`) |
-| `result_typo_eror/` | `elim result [ Ok (Ok _) ↦ ⊥ \| Eror ↦ Unit {0} ]` (`Result<Result<u8, u8>, u8>`) | `Ok(Err(7))` | **Proved** (`Result` has no nullary/unit constructor in `Prelude.antt`, so `directory.rs`'s `bare_constructor_near` and `all_capitals` checks do not trigger; `Eror` binds a fresh variable matching `Ok(Err(7))`) |
-| `spec_rust_const/` | In `specs/Lib.antt`: `elim x [ Some LIMIT ↦ Unit {0} \| _ ↦ ⊥ ]` (`const LIMIT: u8 = 5` in `src/main.rt`) | `Some(7)` | **Proved** (`antt-facade` does not inspect `specs/`, and `LIMIT` is not an in-scope AnTT definition there; if `LIMIT` *is* defined in `specs/Lib.antt`, AnTT itself refuses it) |
-| `spec_literal_u8/` | In `specs/Lib.antt`: `elim x [ Some 5u8 ↦ Unit {0} \| _ ↦ ⊥ ]` | `Some(7)` | **Proved** (`5u8` is parsed as an identifier in `specs/Lib.antt` and binds a fresh variable) |
-| `let_limit/` | `let (LIMIT, _) = result in LIMIT ≡ result.0` (`const LIMIT: u8 = 5`) | `(8, 9)` | **Proved** (`replay/terms.rs:447` only records snippets containing `↦`, and `replay/matching.rs:31` only checks `BoundBy::Match`, so `let` destructuring patterns are not checked and `LIMIT` binds a fresh variable) |
-| `let_literal_u8/` | `let (1u8, _) = result in 1u8 ≡ result.0` | `(8, 9)` | **Proved** (`1u8` is parsed as an identifier in an AnTT `let` pattern and binds a fresh variable) |
-| `let_rust_path/` | `let (u8::MAX, _) = result in u8::MAX ≡ result.0` | `(8, 9)` | **Proved** (`u8::MAX` is parsed as a single identifier in an AnTT `let` pattern and binds a fresh variable) |
-| `let_enum_path/` | `let (Color::Red, _) = result in Color::Red ≡ result.0` | `(Color::Blue, 9)` | **Proved** (`Color::Red` is parsed as a single identifier in an AnTT `let` pattern and binds a fresh variable; writing `result.0 ≡ types.LIMIT` as a control is refused) |
+| Reproducer | Pattern written | Actual return value | `2f959390…` (`v0.1`) | `7793d22c…` (`v0.2`) | Gate 1/4 (`check_contract_patterns.py`) |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `single_cap/` | `elim result [ Some N ↦ Unit {0} \| _ ↦ ⊥ ]` (private `const N: u8 = 5`) | `Some(7)` | Proved | **Still proved** (private constant not emitted into `types`) | **Refused** |
+| `lower_const/` | `elim result [ Some limit ↦ Unit {0} \| _ ↦ ⊥ ]` (private `const limit: u8 = 5`) | `Some(7)` | Proved | **Still proved** (private constant not emitted into `types`) | **Refused** |
+| `pub_single_cap/` | `elim result [ Some N ↦ Unit {0} \| _ ↦ ⊥ ]` (`pub const N: u8 = 5`) | `Some(7)` | Proved | **Refused** (`Project::share_roots`) | **Refused** |
+| `pub_lower_const/` | `elim result [ Some limit ↦ Unit {0} \| _ ↦ ⊥ ]` (`pub const limit: u8 = 5`) | `Some(7)` | Proved | **Refused** (`Project::share_roots`) | **Refused** |
+| `typo_second_arm/` | `elim result [ Some (Some _) ↦ ⊥ \| Non ↦ Unit {0} ]` (`Option<Option<u8>>`) | `Some(None)` | Proved | **Refused** (`strict_capital_patterns`) | **Refused** |
+| `result_typo_eror/` | `elim result [ Ok (Ok _) ↦ ⊥ \| Eror ↦ Unit {0} ]` (`Result<Result<u8, u8>, u8>`) | `Ok(Err(7))` | Proved | **Refused** (`strict_capital_patterns`) | **Refused** |
+| `spec_rust_const/` | In `specs/Lib.antt`: `elim x [ Some LIMIT ↦ Unit {0} \| _ ↦ ⊥ ]` (`const LIMIT: u8 = 5`) | `Some(7)` | Proved | **Refused** (`check_file_pattern`) | **Refused** |
+| `spec_literal_u8/` | In `specs/Lib.antt`: `elim x [ Some 5u8 ↦ Unit {0} \| _ ↦ ⊥ ]` | `Some(7)` | Proved | **Refused** (`check_file_pattern`) | **Refused** |
+| `let_limit/` | `let (LIMIT, _) = result in LIMIT ≡ result.0` (`const LIMIT: u8 = 5`) | `(8, 9)` | Proved | **Refused** (`BoundBy::Let`) | **Refused** |
+| `let_literal_u8/` | `let (1u8, _) = result in 1u8 ≡ result.0` | `(8, 9)` | Proved | **Refused** (`BoundBy::Let`) | **Refused** |
+| `let_rust_path/` | `let (u8::MAX, _) = result in u8::MAX ≡ result.0` | `(8, 9)` | Proved | **Refused** (`BoundBy::Let`) | **Refused** |
+| `let_enum_path/` | `let (Color::Red, _) = result in Color::Red ≡ result.0` | `(Color::Blue, 9)` | Proved | **Refused** (`BoundBy::Let`) | **Refused** |
 
-### Why `let` destructuring patterns bypass `KD-007`
+### Why 2 of 10 remain open in the compiler (RFC-0008 §2.2)
 
-In [`rattle/compiler/antt-facade/src/replay/terms.rs:447-449`](../../../rattle/compiler/antt-facade/src/replay/terms.rs#L447-L449), `Replay` only pushes a contract snippet into `texts_with_cases` when `snippet.text.contains('↦')`, and [`rattle/compiler/antt-facade/src/replay/matching.rs:31`](../../../rattle/compiler/antt-facade/src/replay/matching.rs#L31) only inspects bindings with `it.by == BoundBy::Match`. By contrast, the macro `$name` check in [`rattle/compiler/antt-facade/src/positions.rs:64-85`](../../../rattle/compiler/antt-facade/src/positions.rs#L64-L85) explicitly covers both `patterns_in` (`↦`) and `taken_apart_in` (tuple/record destructuring in `let`, `λ`, and `do`). Because `check_matches` omits destructuring binders, constants, suffixed literals, and Rust/enum paths inside `let (...) = ... in ...` silently bind fresh variables even in `.rt` files.
+- **Unreferenced private scalar constants (`single_cap/`, `lower_const/`)**: `rattle/compiler/proving/prover/src/constants/scalars.rt` intentionally omits unreferenced private constants from `Rattle.<crate>.types` for incremental cache stability. Exporting them into `antt-facade` would require modifying proved `.rt` compiler code and adding a 142nd FFI axiom, so `RFC-0008` leaves these two cases (together with submodule constants, library second-step private functions/closures, hyphenated/comparison/primed pattern tokens such as `LIMIT-1`/`x=5`/`LIMIT'`, and standalone `claims/` files) enforced by Gate 1 / Gate 4's `scripts/check_contract_patterns.py`.
+- **Lowercase constructor typos (e.g., `eror` on `Result`)**: Syntactically indistinguishable from ordinary lowercase pattern variables; both the compiler and `check_contract_patterns.py` accept them, so human reviewers must still read contracts carefully.
 
-### Why misspelled constructors depend on type (not arm order alone)
+### Historical root cause in `bootstrap-af61b0992`
 
-Verified live against `2f959390…` and confirmed in [`antt/crates/antt-elab/src/directory.rs`](../../../antt/crates/antt-elab/src/directory.rs), [`antt/crates/antt-elab/src/nearest.rs`](../../../antt/crates/antt-elab/src/nearest.rs), and [`rattle/logic/generated/src/Prelude.antt`](../../../rattle/logic/generated/src/Prelude.antt):
-
-| Type | First `elim` arm | Later `elim` arm |
-| :--- | :--- | :--- |
-| Standard-library `Option` (`none`/`some` in `Prelude.antt`) | Refused (`Non`) | **Some pass** (`Non`, `Nothing`) because `none` is declared lowercase (breaking both the 2–3-char capitalized edit check and `all_capitals`); `Nonee` (5 chars, 1 case-folded edit from `none`) is refused |
-| Standard-library `Result` (`Ok`/`Err`, both take a field) | Refused (`Eror`) | **Pass** (`Eror`) because `Result` has no bare/unit constructor (`is_bare() == false`), so neither `bare_constructor_near` nor `all_capitals` triggers |
-| User enum with capitalized variants and ≥ 1 unit variant (e.g. `enum Color { Red, Green, Blue }`) | Refused (`Gren`) | **Refused** for any unused ≥ 2-char capitalized name (`Gren`, `Grass`), and for lowercase names near a variant (`gren`); unrelated lowercase names (`grass`) bind a variable |
-| Field-only user enum with no unit variant (e.g. `enum Wrap { A(u8), B(u8) }`) | Refused (`Baa`) | **Pass** (`Baa`), for the same reason as `Result` (`is_bare() == false`) |
-
-`verified_libs/slice_guard/` does not use any of these patterns. Reviewers of `.rt` contracts and `specs/` must continue checking for them until `v0.2` introduces `--weak-contracts` and further front-end checks.
+In `bootstrap-af61b0992`, `Replay` only recorded contract snippets containing `↦` and checked `BoundBy::Match` (missing `let`/`λ`/`do`), `antt-facade` did not check crate-owned `.antt` files (`specs/`, `lemmas/`, `proofs/`), and `antt-elab`'s `all_capitals` check skipped `Option` (whose `Prelude.antt` constructors are lowercase `none`/`some`) and field-only enums without unit variants (`Result`, `Wrap { A(u8), B(u8) }`). All three are now fixed in `bootstrap-682e71a06` (`RFC-0008`).

@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): update exhaustive CheckOptions test literal for KD-008 options.
 
 //! Each of these makers gives the default limits on the stack budget that it is handed:
 //! `Limits::on`, `Globals::on`, `CheckOptions::on` and `antt_text::Session::on_stack`. `CheckOptions::under` gives the
@@ -63,6 +64,8 @@ fn each_maker_gives_the_defaults_on_the_budget_that_it_is_handed() {
             progress: None,
             places: None,
             kernel: None,
+            strict_capital_patterns: false,
+            check_file_pattern: None,
         };
         assert!([true, false].map(|it| (options_written_out.keeps_records)("M", it)) == [true; 2]);
         assert_eq!(

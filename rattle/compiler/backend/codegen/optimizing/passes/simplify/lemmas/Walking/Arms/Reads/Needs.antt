@@ -1,5 +1,6 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
+-- Modified by RattleX Contributors (2026): rename variables that would read as constants (KD-008).
 
 -- What each kind of line needs of the registers that it reads.
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
@@ -502,7 +503,7 @@ pub bind_needs : (w w₁ w₂ : Walker) (x read : Inst) (d : Reg) (r : Operand)
     → w.f.now.nregs ≤ (out_of w).nregs
     → Valued w₁ w₂ (Dest.Reg d) (ReadScope read) (inst_word read) r
     → WalkOk w₂ × (d.id < (out_of w₂).nregs) × Live (out_of w₂) r
-bind_needs w w₁ w₂ x read d r ok O rn t out wr more CV =
+bind_needs w w₁ w₂ x read d r ok O rn t out wr more cv =
     let q = value_not_call read t in
     let eo =
       (reads_plain (name_of (values_of w).names) w.f.now (out_of w) (out_of w₁) x read rn q).1 in
@@ -511,4 +512,4 @@ bind_needs w w₁ w₂ x read d r ok O rn t out wr more CV =
         (read_dst w.f.now (out_of w) (out_of w₁) (name_of (values_of w).names) x read d.id
             w.f.now.nregs rn q out wr,
           more)) in
-    (CV.ok, omega (low, CV.stepped.regs), CV.indexes)
+    (cv.ok, omega (low, cv.stepped.regs), cv.indexes)

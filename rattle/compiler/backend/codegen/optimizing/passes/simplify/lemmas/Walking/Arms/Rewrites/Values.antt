@@ -1,5 +1,6 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
+-- Modified by RattleX Contributors (2026): rename variables that would read as constants (KD-008).
 
 -- The arms that give a value, drop the line or call.
 from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
@@ -88,7 +89,7 @@ value_at :
     → Binds w₁ w₃ dst r₂
     → (out_of w₃).full ≡ false
     → (g' : Point) × At S i (k + 1) w₃ g'
-value_at S ready i k w w₁ w₃ g small A x dst r₂ ok row c nm nn out_is CV B whole₃ =
+value_at S ready i k w w₁ w₃ g small A x dst r₂ ok row c nm nn out_is cv B whole₃ =
     let H = B.2 in
     let N = B.4 in
     let whole₂ = rw N.out at whole₃ in
@@ -101,7 +102,7 @@ value_at S ready i k w w₁ w₃ g small A x dst r₂ ok row c nm nn out_is CV B
     let free = join_free S ready i k x dst inside code in_writes nm in
     (_,
       at_computed S ready i k w w₁ B.0 w₃ ok H.valued.ok g small A x dst B.1 r₂ row
-        (no_start₁ S ready i k small x row nm nn) c out_is free CV H B.3 N whole₁ whole₂)
+        (no_start₁ S ready i k small x row nm nn) c out_is free cv H B.3 N whole₁ whole₂)
 
 -- a havoc of the source: the target's line is the same line
 havoc_at :
@@ -114,9 +115,9 @@ havoc_at :
     → Binds w₁ w₃ dst r₂
     → (out_of w₃).full ≡ false
     → (g' : Point) × At S i (k + 1) w₃ g'
-havoc_at S ready i k w w₁ w₃ g small A dst r₂ ok row HV CV B whole₃ =
+havoc_at S ready i k w w₁ w₃ g small A dst r₂ ok row hv cv B whole₃ =
     let x = Inst.Havoc dst in
-    let h = HV dst refl in
+    let h = hv dst refl in
     let e₂ : r₂ ≡ Operand.Reg dst = h.0 in
     let s = B.3 dst e₂ in
     let N₀ = B.4 in
@@ -147,9 +148,9 @@ havoc_at S ready i k w w₁ w₃ g small A dst r₂ ok row HV CV B whole₃ =
       (λ t. not_ever (O.stands.in_ever dst.id t), omega (small₀, O.tied.works.regs)) in
     let made = h.1 whole₁ (facts_of g) g.sc O.told op₀ in
     let G = made.0 in
-    let st = CV.stepped in
+    let st = cv.stepped in
     let z = ok.readable.sized in
-    let z₁ = CV.ok.readable.sized in
+    let z₁ = cv.ok.readable.sized in
     let more =
       open_lines_more (out_of w) (out_of w₁) (block_at S i) G.lines (st.grown whole₁) G.appended
         A.low (omega (z₁.insts, z₁.ninsts)) (omega (z.insts, z.ninsts)) in
@@ -190,156 +191,156 @@ pub value_as : (w w₁ w₃ : Walker) (read : Inst) (dst : Reg) (r₂ : Operand)
     → Computed w w₁ dst read r₂
     → Binds w₁ w₃ dst r₂
     → RewritesAs w w₃ read
-value_as w w₁ w₃ read dst r₂ ok na hv out_is CV B S i k g Inst.Nop o ready small A row rn whole =
+value_as w w₁ w₃ read dst r₂ ok na hv out_is cv B S i k g Inst.Nop o ready small A row rn whole =
     absurd (rw rn.0 at na)
-value_as w w₁ w₃ read dst r₂ ok na hv out_is CV B S i k g (Inst.Move a0 a1) o ready small A row rn
+value_as w w₁ w₃ read dst r₂ ok na hv out_is cv B S i k g (Inst.Move a0 a1) o ready small A row rn
       whole =
     absurd (rw rn.0 at na)
-value_as w w₁ w₃ read dst r₂ ok na hv out_is CV B S i k g (Inst.Bin a0 a1 a2 a3 a4) o ready small A
+value_as w w₁ w₃ read dst r₂ ok na hv out_is cv B S i k g (Inst.Bin a0 a1 a2 a3 a4) o ready small A
       row rn whole =
     value_at S ready i k w w₁ w₃ g small A (Inst.Bin a0 a1 a2 a3 a4) dst r₂ ok row tt
       (λ d s e. absurd (omega (ap the_tag e))) (λ e. absurd (omega (ap the_tag e)))
       (sym (output_on (name_of (values_of w).names) (Inst.Bin a0 a1 a2 a3 a4))
         ∙ ap output (sym rn.0)
         ∙ out_is)
-      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 CV) B whole
-value_as w w₁ w₃ read dst r₂ ok na hv out_is CV B S i k g (Inst.Div a0 a1 a2 a3 a4) o ready small A
+      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 cv) B whole
+value_as w w₁ w₃ read dst r₂ ok na hv out_is cv B S i k g (Inst.Div a0 a1 a2 a3 a4) o ready small A
       row rn whole =
     value_at S ready i k w w₁ w₃ g small A (Inst.Div a0 a1 a2 a3 a4) dst r₂ ok row tt
       (λ d s e. absurd (omega (ap the_tag e))) (λ e. absurd (omega (ap the_tag e)))
       (sym (output_on (name_of (values_of w).names) (Inst.Div a0 a1 a2 a3 a4))
         ∙ ap output (sym rn.0)
         ∙ out_is)
-      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 CV) B whole
-value_as w w₁ w₃ read dst r₂ ok na hv out_is CV B S i k g (Inst.Un a0 a1 a2 a3) o ready small A row
+      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 cv) B whole
+value_as w w₁ w₃ read dst r₂ ok na hv out_is cv B S i k g (Inst.Un a0 a1 a2 a3) o ready small A row
       rn whole =
     value_at S ready i k w w₁ w₃ g small A (Inst.Un a0 a1 a2 a3) dst r₂ ok row tt
       (λ d s e. absurd (omega (ap the_tag e))) (λ e. absurd (omega (ap the_tag e)))
       (sym (output_on (name_of (values_of w).names) (Inst.Un a0 a1 a2 a3))
         ∙ ap output (sym rn.0)
         ∙ out_is)
-      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 CV) B whole
-value_as w w₁ w₃ read dst r₂ ok na hv out_is CV B S i k g (Inst.Zext a0 a1 a2) o ready small A row
+      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 cv) B whole
+value_as w w₁ w₃ read dst r₂ ok na hv out_is cv B S i k g (Inst.Zext a0 a1 a2) o ready small A row
       rn whole =
     value_at S ready i k w w₁ w₃ g small A (Inst.Zext a0 a1 a2) dst r₂ ok row tt
       (λ d s e. absurd (omega (ap the_tag e))) (λ e. absurd (omega (ap the_tag e)))
       (sym (output_on (name_of (values_of w).names) (Inst.Zext a0 a1 a2))
         ∙ ap output (sym rn.0)
         ∙ out_is)
-      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 CV) B whole
-value_as w w₁ w₃ read dst r₂ ok na hv out_is CV B S i k g (Inst.Sext a0 a1 a2 a3) o ready small A
+      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 cv) B whole
+value_as w w₁ w₃ read dst r₂ ok na hv out_is cv B S i k g (Inst.Sext a0 a1 a2 a3) o ready small A
       row rn whole =
     value_at S ready i k w w₁ w₃ g small A (Inst.Sext a0 a1 a2 a3) dst r₂ ok row tt
       (λ d s e. absurd (omega (ap the_tag e))) (λ e. absurd (omega (ap the_tag e)))
       (sym (output_on (name_of (values_of w).names) (Inst.Sext a0 a1 a2 a3))
         ∙ ap output (sym rn.0)
         ∙ out_is)
-      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 CV) B whole
-value_as w w₁ w₃ read dst r₂ ok na hv out_is CV B S i k g (Inst.Set a0 a1) o ready small A row rn
+      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 cv) B whole
+value_as w w₁ w₃ read dst r₂ ok na hv out_is cv B S i k g (Inst.Set a0 a1) o ready small A row rn
       whole =
     value_at S ready i k w w₁ w₃ g small A (Inst.Set a0 a1) dst r₂ ok row tt
       (λ d s e. absurd (omega (ap the_tag e))) (λ e. absurd (omega (ap the_tag e)))
       (sym (output_on (name_of (values_of w).names) (Inst.Set a0 a1))
         ∙ ap output (sym rn.0)
         ∙ out_is)
-      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 CV) B whole
-value_as w w₁ w₃ read dst r₂ ok na hv out_is CV B S i k g (Inst.Select a0 a1 a2 a3) o ready small A
+      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 cv) B whole
+value_as w w₁ w₃ read dst r₂ ok na hv out_is cv B S i k g (Inst.Select a0 a1 a2 a3) o ready small A
       row rn whole =
     value_at S ready i k w w₁ w₃ g small A (Inst.Select a0 a1 a2 a3) dst r₂ ok row tt
       (λ d s e. absurd (omega (ap the_tag e))) (λ e. absurd (omega (ap the_tag e)))
       (sym (output_on (name_of (values_of w).names) (Inst.Select a0 a1 a2 a3))
         ∙ ap output (sym rn.0)
         ∙ out_is)
-      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 CV) B whole
-value_as w w₁ w₃ read dst r₂ ok na hv out_is CV B S i k g (Inst.Lea a0 a1) o ready small A row rn
+      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 cv) B whole
+value_as w w₁ w₃ read dst r₂ ok na hv out_is cv B S i k g (Inst.Lea a0 a1) o ready small A row rn
       whole =
     value_at S ready i k w w₁ w₃ g small A (Inst.Lea a0 a1) dst r₂ ok row tt
       (λ d s e. absurd (omega (ap the_tag e))) (λ e. absurd (omega (ap the_tag e)))
       (sym (output_on (name_of (values_of w).names) (Inst.Lea a0 a1))
         ∙ ap output (sym rn.0)
         ∙ out_is)
-      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 CV) B whole
-value_as w w₁ w₃ read dst r₂ ok na hv out_is CV B S i k g (Inst.Load a0 a1 a2) o ready small A row
+      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 cv) B whole
+value_as w w₁ w₃ read dst r₂ ok na hv out_is cv B S i k g (Inst.Load a0 a1 a2) o ready small A row
       rn whole =
     value_at S ready i k w w₁ w₃ g small A (Inst.Load a0 a1 a2) dst r₂ ok row tt
       (λ d s e. absurd (omega (ap the_tag e))) (λ e. absurd (omega (ap the_tag e)))
       (sym (output_on (name_of (values_of w).names) (Inst.Load a0 a1 a2))
         ∙ ap output (sym rn.0)
         ∙ out_is)
-      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 CV) B whole
-value_as w w₁ w₃ read dst r₂ ok na hv out_is CV B S i k g (Inst.FloatBin a0 a1 a2 a3 a4) o ready
+      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 cv) B whole
+value_as w w₁ w₃ read dst r₂ ok na hv out_is cv B S i k g (Inst.FloatBin a0 a1 a2 a3 a4) o ready
       small A row rn whole =
     value_at S ready i k w w₁ w₃ g small A (Inst.FloatBin a0 a1 a2 a3 a4) dst r₂ ok row tt
       (λ d s e. absurd (omega (ap the_tag e))) (λ e. absurd (omega (ap the_tag e)))
       (sym (output_on (name_of (values_of w).names) (Inst.FloatBin a0 a1 a2 a3 a4))
         ∙ ap output (sym rn.0)
         ∙ out_is)
-      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 CV) B whole
-value_as w w₁ w₃ read dst r₂ ok na hv out_is CV B S i k g (Inst.Three a0 a2 a3 a4 a1) o ready small
+      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 cv) B whole
+value_as w w₁ w₃ read dst r₂ ok na hv out_is cv B S i k g (Inst.Three a0 a2 a3 a4 a1) o ready small
       A row rn whole =
     value_at S ready i k w w₁ w₃ g small A (Inst.Three a0 a2 a3 a4 a1) dst r₂ ok row tt
       (λ d s e. absurd (omega (ap the_tag e))) (λ e. absurd (omega (ap the_tag e)))
       (sym (output_on (name_of ((values_of w).names)) (Inst.Three a0 a2 a3 a4 a1))
         ∙ ap output (sym rn.0)
         ∙ out_is)
-      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 CV) B whole
-value_as w w₁ w₃ read dst r₂ ok na hv out_is CV B S i k g (Inst.Block a0 hi a2 a3 a4 a1) o ready
+      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 cv) B whole
+value_as w w₁ w₃ read dst r₂ ok na hv out_is cv B S i k g (Inst.Block a0 hi a2 a3 a4 a1) o ready
       small A row rn whole =
     value_at S ready i k w w₁ w₃ g small A (Inst.Block a0 hi a2 a3 a4 a1) dst r₂ ok row tt
       (λ d s e. absurd (omega (ap the_tag e))) (λ e. absurd (omega (ap the_tag e)))
       (sym (output_on (name_of ((values_of w).names)) (Inst.Block a0 hi a2 a3 a4 a1))
         ∙ ap output (sym rn.0)
         ∙ out_is)
-      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 CV) B whole
-value_as w w₁ w₃ read dst r₂ ok na hv out_is CV B S i k g (Inst.Lanes a0 a1 a2 a3 a4) o ready small
+      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 cv) B whole
+value_as w w₁ w₃ read dst r₂ ok na hv out_is cv B S i k g (Inst.Lanes a0 a1 a2 a3 a4) o ready small
       A row rn whole =
     value_at S ready i k w w₁ w₃ g small A (Inst.Lanes a0 a1 a2 a3 a4) dst r₂ ok row tt
       (λ d s e. absurd (omega (ap the_tag e))) (λ e. absurd (omega (ap the_tag e)))
       (sym (output_on (name_of (values_of w).names) (Inst.Lanes a0 a1 a2 a3 a4))
         ∙ ap output (sym rn.0)
         ∙ out_is)
-      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 CV) B whole
-value_as w w₁ w₃ read dst r₂ ok na hv out_is CV B S i k g (Inst.Address a2 a1) o ready small A row
+      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 cv) B whole
+value_as w w₁ w₃ read dst r₂ ok na hv out_is cv B S i k g (Inst.Address a2 a1) o ready small A row
       rn whole =
     value_at S ready i k w w₁ w₃ g small A (Inst.Address a2 a1) dst r₂ ok row tt
       (λ d s e. absurd (omega (ap the_tag e))) (λ e. absurd (omega (ap the_tag e)))
       (sym (output_on (name_of (values_of w).names) (Inst.Address a2 a1))
         ∙ ap output (sym rn.0)
         ∙ out_is)
-      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 CV) B whole
-value_as w w₁ w₃ read dst r₂ ok na hv out_is CV B S i k g (Inst.FloatNeg a0 a1 a2) o ready small A
+      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 cv) B whole
+value_as w w₁ w₃ read dst r₂ ok na hv out_is cv B S i k g (Inst.FloatNeg a0 a1 a2) o ready small A
       row rn whole =
     value_at S ready i k w w₁ w₃ g small A (Inst.FloatNeg a0 a1 a2) dst r₂ ok row tt
       (λ d s e. absurd (omega (ap the_tag e))) (λ e. absurd (omega (ap the_tag e)))
       (sym (output_on (name_of (values_of w).names) (Inst.FloatNeg a0 a1 a2))
         ∙ ap output (sym rn.0)
         ∙ out_is)
-      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 CV) B whole
-value_as w w₁ w₃ read dst r₂ ok na hv out_is CV B S i k g (Inst.IntToFloat a0 a1 a2 a3) o ready
+      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 cv) B whole
+value_as w w₁ w₃ read dst r₂ ok na hv out_is cv B S i k g (Inst.IntToFloat a0 a1 a2 a3) o ready
       small A row rn whole =
     value_at S ready i k w w₁ w₃ g small A (Inst.IntToFloat a0 a1 a2 a3) dst r₂ ok row tt
       (λ d s e. absurd (omega (ap the_tag e))) (λ e. absurd (omega (ap the_tag e)))
       (sym (output_on (name_of (values_of w).names) (Inst.IntToFloat a0 a1 a2 a3))
         ∙ ap output (sym rn.0)
         ∙ out_is)
-      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 CV) B whole
-value_as w w₁ w₃ read dst r₂ ok na hv out_is CV B S i k g (Inst.FloatToInt a0 a1 a2 a3) o ready
+      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 cv) B whole
+value_as w w₁ w₃ read dst r₂ ok na hv out_is cv B S i k g (Inst.FloatToInt a0 a1 a2 a3) o ready
       small A row rn whole =
     value_at S ready i k w w₁ w₃ g small A (Inst.FloatToInt a0 a1 a2 a3) dst r₂ ok row tt
       (λ d s e. absurd (omega (ap the_tag e))) (λ e. absurd (omega (ap the_tag e)))
       (sym (output_on (name_of (values_of w).names) (Inst.FloatToInt a0 a1 a2 a3))
         ∙ ap output (sym rn.0)
         ∙ out_is)
-      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 CV) B whole
-value_as w w₁ w₃ read dst r₂ ok na hv out_is CV B S i k g (Inst.FloatToFloat a0 a1 a2) o ready small
+      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 cv) B whole
+value_as w w₁ w₃ read dst r₂ ok na hv out_is cv B S i k g (Inst.FloatToFloat a0 a1 a2) o ready small
       A row rn whole =
     value_at S ready i k w w₁ w₃ g small A (Inst.FloatToFloat a0 a1 a2) dst r₂ ok row tt
       (λ d s e. absurd (omega (ap the_tag e))) (λ e. absurd (omega (ap the_tag e)))
       (sym (output_on (name_of (values_of w).names) (Inst.FloatToFloat a0 a1 a2))
         ∙ ap output (sym rn.0)
         ∙ out_is)
-      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 CV) B whole
-value_as w w₁ w₃ read dst r₂ ok na hv out_is CV B S i k g (Inst.Havoc a0) o ready small A row rn
+      (subst (λ (q : Inst). Computed w w₁ dst q r₂) rn.0 cv) B whole
+value_as w w₁ w₃ read dst r₂ ok na hv out_is cv B S i k g (Inst.Havoc a0) o ready small A row rn
       whole =
     let same_d : a0 ≡ dst = Reg-is a0 dst (some-injective _ _ (ap output (sym rn.0) ∙ out_is)) in
     let e : read ≡ Inst.Havoc dst = rn.0 ∙ ap Inst.Havoc same_d in
@@ -349,23 +350,23 @@ value_as w w₁ w₃ read dst r₂ ok na hv out_is CV B S i k g (Inst.Havoc a0) 
           get_elem? (block_lines (source_of S) (block_at S i)) k ≡ some (plain (Inst.Havoc q)))
         same_d row)
       (subst (λ (q : Inst). Havocks w w₁ dst q r₂) e hv)
-      (subst (λ (q : Inst). Computed w w₁ dst q r₂) e CV) B whole
-value_as w w₁ w₃ read dst r₂ ok na hv out_is CV B S i k g (Inst.AssumeFits a0 a1 a2) o ready small A
+      (subst (λ (q : Inst). Computed w w₁ dst q r₂) e cv) B whole
+value_as w w₁ w₃ read dst r₂ ok na hv out_is cv B S i k g (Inst.AssumeFits a0 a1 a2) o ready small A
       row rn whole =
     absurd (rw rn.0 at na)
-value_as w w₁ w₃ read dst r₂ ok na hv out_is CV B S i k g (Inst.AssumeIs a1 a2 a0) o ready small A
+value_as w w₁ w₃ read dst r₂ ok na hv out_is cv B S i k g (Inst.AssumeIs a1 a2 a0) o ready small A
       row rn whole =
     absurd (rw rn.0 at na)
-value_as w w₁ w₃ read dst r₂ ok na hv out_is CV B S i k g (Inst.Store a0 a1 a2) o ready small A row
+value_as w w₁ w₃ read dst r₂ ok na hv out_is cv B S i k g (Inst.Store a0 a1 a2) o ready small A row
       rn whole =
     absurd (rw rn.0 at na)
-value_as w w₁ w₃ read dst r₂ ok na hv out_is CV B S i k g (Inst.Copy a0 a1 a2 a3) o ready small A
+value_as w w₁ w₃ read dst r₂ ok na hv out_is cv B S i k g (Inst.Copy a0 a1 a2 a3) o ready small A
       row rn whole =
     absurd (rw rn.0 at na)
-value_as w w₁ w₃ read dst r₂ ok na hv out_is CV B S i k g (Inst.Bulk a0 a1 a2 a3) o ready small A
+value_as w w₁ w₃ read dst r₂ ok na hv out_is cv B S i k g (Inst.Bulk a0 a1 a2 a3) o ready small A
       row rn whole =
     absurd (rw rn.0 at na)
-value_as w w₁ w₃ read dst r₂ ok na hv out_is CV B S i k g (Inst.Call a0 a1 a2) o ready small A row
+value_as w w₁ w₃ read dst r₂ ok na hv out_is cv B S i k g (Inst.Call a0 a1 a2) o ready small A row
       rn whole =
     absurd (rw rn.1 at na)
 
@@ -522,11 +523,11 @@ pub value_Rewrote : (w w₁ w₂ w₃ : Walker) (x read : Inst) (dst : Reg) (r :
     → WalkOk w₃
     → Binds w₂ w₃ dst r
     → Rewrote w w₃ x × Onward w w₃
-value_Rewrote w w₁ w₂ w₃ x read dst r ok O rn t out whole CV HV ok₃ B =
-    let vf = value_frame w₁ w₂ w₃ dst r CV.stepped B in
+value_Rewrote w w₁ w₂ w₃ x read dst r ok O rn t out whole cv hv ok₃ B =
+    let vf = value_frame w₁ w₂ w₃ dst r cv.stepped B in
     plain_Rewrote w w₁ w₃ x read ok O rn (value_not_call read t) whole ok₃ vf.0
       (Steady-Onward w₁ w₃ vf.1)
-      (value_as w₁ w₂ w₃ read dst r (ok_read w w₁ x read ok O rn) (value_read read t) HV out CV B)
+      (value_as w₁ w₂ w₃ read dst r (ok_read w w₁ x read ok O rn) (value_read read t) hv out cv B)
 
 -- a Nop, whole
 pub nop_Rewrote : (w w₁ : Walker) (x read : Inst)

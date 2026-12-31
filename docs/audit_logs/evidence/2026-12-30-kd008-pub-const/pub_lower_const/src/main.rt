@@ -1,0 +1,12 @@
+#![total]
+pub const limit: u8 = 5;
+
+fn pick() -> Option<u8>
+    ensures { elim result [ Some limit ↦ Unit {0} | _ ↦ ⊥ ] }
+{
+    Some(7)
+}
+
+fn main() -> u8 {
+    match pick() { Some(x) => x, None => 0 }
+}

@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): share crate scalar constant names from *-types roots into sibling libraries (KD-008).
 
 //! A project: the libraries of one check, each of which may import those added before it.
 
@@ -483,9 +484,49 @@ impl Project {
             below.extend(entries.filter_map(stem));
         }
 
+        let types_suffix = format!("{JOINER}types");
+        let mut constants_by_prefix: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for library in &self.libraries {
+            if let Some(stem) = library.name.strip_suffix(types_suffix.as_str()) {
+                let prefix = format!("{stem}{JOINER}");
+                let entry = constants_by_prefix.entry(prefix).or_default();
+                for module in library.generated().into_values() {
+                    for definition in &module.definitions {
+                        if definition.is_scalar_constant() {
+                            entry.insert(definition.name.clone());
+                        }
+                    }
+                }
+            }
+        }
+        let constants_by_prefix: BTreeMap<String, Arc<BTreeSet<String>>> = constants_by_prefix
+            .into_iter()
+            .filter(|(_, names)| !names.is_empty())
+            .map(|(prefix, names)| (prefix, Arc::new(names)))
+            .collect();
+
         let (sum, roots) = (Sum::of(&roots), Arc::new(roots));
         for library in &mut self.libraries {
-            (library.roots, library.sum_of_roots) = (roots.clone(), sum);
+            let constants = constants_by_prefix
+                .iter()
+                .find(|(prefix, _)| {
+                    library
+                        .name
+                        .strip_prefix(prefix.as_str())
+                        .is_some_and(is_crate_contract_library)
+                })
+                .map(|(_, names)| Arc::clone(names));
+            library.roots = roots.clone();
+            match constants {
+                Some(constants) => {
+                    library.sum_of_roots = Sum::of(&(&*roots, &*constants));
+                    library.constants = constants;
+                }
+                None => {
+                    library.sum_of_roots = sum;
+                    library.constants = Arc::default();
+                }
+            }
         }
     }
 
@@ -581,4 +622,12 @@ fn list_modules(
         }
     }
     Ok(())
+}
+
+/// Sibling generated libraries of the same crate (`statements/src/names.rt`: `Library::path`).
+fn is_crate_contract_library(suffix: &str) -> bool {
+    matches!(
+        suffix,
+        "contracts" | "crate-contracts" | "crate-closures" | "crate-impls" | "crate-impl_proofs"
+    )
 }

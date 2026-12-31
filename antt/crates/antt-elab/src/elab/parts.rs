@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): propagate strict_capital_patterns and check_file_pattern into Table (KD-008).
 
 //! The table in parts, for modules that are walked side by side. A walk writes into a part of its own. When it ends, the part is set aside,
 //! and every thread can read it.
@@ -839,6 +840,8 @@ impl Table {
             is_a_part: true,
             folds: self.folds,
             heads: self.heads,
+            strict_capital_patterns: self.strict_capital_patterns,
+            check_file_pattern: self.check_file_pattern,
             parts_of_the_goal: self.parts_of_the_goal.clone(),
             types_within: self.types_within,
             computed_types: self.computed_types,

@@ -38,6 +38,22 @@ from check_verdicts import (
 PROGRAM = ROOT / PROGRAMS / "slice_guard"
 EVIDENCE = ROOT / "docs" / "audit_logs" / "evidence" / "2026-12-25-compiler-readings"
 OPEN_DEFECT = ROOT / "docs" / "audit_logs" / "evidence" / "2026-12-26-kd008-contract-patterns"
+PUB_CONST_DEFECT = ROOT / "docs" / "audit_logs" / "evidence" / "2026-12-30-kd008-pub-const"
+KD008_COMPILER_REFUSED = (
+    ("let_enum_path", r"`Color::Red` would match anything in a pattern"),
+    ("let_limit", r"`LIMIT` would match anything in a pattern"),
+    ("let_literal_u8", r"`1u8` would match anything in a pattern"),
+    ("let_rust_path", r"`u8::MAX` would match anything in a pattern"),
+    ("result_typo_eror", r"this pattern binds a variable spelled like a constructor: `Eror`"),
+    ("spec_literal_u8", r"`5u8` would match anything in a pattern"),
+    ("spec_rust_const", r"`LIMIT` would match anything in a pattern"),
+    ("typo_second_arm", r"this pattern binds a variable spelled like a constructor: `Non`"),
+)
+PUB_CONST_COMPILER_REFUSED = (
+    ("pub_lower_const", r"`limit` would match anything in a pattern"),
+    ("pub_single_cap", r"`N` would match anything in a pattern"),
+)
+KD008_COMPILER_STILL_OPEN = ("lower_const", "single_cap")
 ERROR_TESTS = ROOT / "rattle" / "tests" / "errors"
 LOW_CRATE = ROOT / "rattle" / "tests" / "language" / "linked" / "low" / "src" / "lib.rt"
 MAIN, GUARD, SPEC = "src/main.rt", "src/guard.rt", "specs/Lib.antt"
@@ -181,7 +197,7 @@ class TestGate4EndToEnd(unittest.TestCase):
             check_compiler(Path(__file__).resolve())
 
     def test_compiler_readings_reproducers(self) -> None:
-        """All five KD-007 reproducers from the 2026-12-25 audit log pass with the RFC-0006 compiler."""
+        """All five KD-007 reproducers from the 2026-12-25 audit log pass with the bootstrapped compiler (RFC-0006/0008)."""
         env = {"PATH": os.environ["PATH"], "LC_ALL": "C", "GLIBC_TUNABLES": MALLOC_TUNING}
         with tempfile.TemporaryDirectory() as directory:
             out = Path(directory)
@@ -241,11 +257,33 @@ class TestGate4EndToEnd(unittest.TestCase):
             ran = subprocess.run([str(exe)], env={"LC_ALL": "C"}, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             self.assertEqual(ran.returncode, 2, f"tuple_default.rt exited {ran.returncode}, expected 2 (matching Rust)")
 
-    def test_kd_008_is_still_open(self) -> None:
-        """Each contract here says something else than it seems to, and the compiler proves it all the same."""
+    def test_kd_008_compiler_refuses_eight_and_pub_const(self) -> None:
+        """The RFC-0008 compiler directly refuses 8 of 10 KD-008 cases and both crate-root pub const cases."""
         cases = sorted(main.parents[1] for main in OPEN_DEFECT.glob("*/src/main.rt"))
         self.assertEqual(len(cases), 10)
-        for case in cases:
+        self.assertEqual(
+            {case.name for case in cases},
+            {name for name, _ in KD008_COMPILER_REFUSED} | set(KD008_COMPILER_STILL_OPEN),
+        )
+        for name, pattern in KD008_COMPILER_REFUSED:
+            with self.subTest(reproducer=name):
+                with self.assertRaisesRegex(Refused, pattern) as caught:
+                    self.prove_evidence(OPEN_DEFECT / name)
+                self.assertNotRegex(str(caught.exception), "failed with status")  # A crash is no refusal
+
+        pub_cases = sorted(main.parents[1] for main in PUB_CONST_DEFECT.glob("*/src/main.rt"))
+        self.assertEqual([case.name for case in pub_cases], [name for name, _ in PUB_CONST_COMPILER_REFUSED])
+        for name, pattern in PUB_CONST_COMPILER_REFUSED:
+            with self.subTest(reproducer=name):
+                with self.assertRaisesRegex(Refused, pattern) as caught:
+                    self.prove_evidence(PUB_CONST_DEFECT / name)
+                self.assertNotRegex(str(caught.exception), "failed with status")  # A crash is no refusal
+                self.assertNotRegex(str(caught.exception), "goals that proofs/ doesn't answer")
+
+    def test_kd_008_remaining_two_are_still_open(self) -> None:
+        """The two unreferenced private-constant KD-008 cases remain open in the compiler (guarded by Gate 1/4)."""
+        for name in KD008_COMPILER_STILL_OPEN:
+            case = OPEN_DEFECT / name
             with self.subTest(case.name):
                 try:
                     self.prove_evidence(case)
@@ -253,12 +291,14 @@ class TestGate4EndToEnd(unittest.TestCase):
                     self.fail(f"the compiler refuses this now, so KD-008 in TRUST_LEDGER.md is out of date: {refusal}")
 
     def test_kd_008_gate_refuses_all_ten_reproducers(self) -> None:
-        """Gate 4's contract-pattern check refuses all ten KD-008 reproducers and injected patterns in slice_guard."""
+        """Gate 4's contract-pattern check refuses all 10 KD-008 reproducers, both pub const cases, and injected patterns."""
         from check_contract_patterns import check_program as check_program_patterns
 
         cases = sorted(main.parents[1] for main in OPEN_DEFECT.glob("*/src/main.rt"))
         self.assertEqual(len(cases), 10)
-        for case in cases:
+        pub_cases = sorted(main.parents[1] for main in PUB_CONST_DEFECT.glob("*/src/main.rt"))
+        self.assertEqual(len(pub_cases), 2)
+        for case in (*cases, *pub_cases):
             with self.subTest(reproducer=case.name):
                 self.assertTrue(
                     check_program_patterns(case, ROOT),

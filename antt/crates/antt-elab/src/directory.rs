@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): extend all_capitals under opt-in strict_capital_patterns (KD-008).
 
 //! The directory of the admitted data declarations that the compiler of matches reads, and the borrowed form of it
 //! that answers its questions. They stand in a file of their own so that the compiler
@@ -362,13 +363,38 @@ impl<'t> TableData<'t> {
     }
 
     /// Whether `sort` has a constructor with no explicit field, each of its constructors begins with a Latin capital, and `name` has more than one character.
+    /// Under [`crate::session::CheckOptions::strict_capital_patterns`], data types whose constructors all begin with a Latin capital are covered even without a bare constructor (such as `Result` and field-only enums), as is `Option` with lowercase `none`/`some` constructors.
     pub(crate) fn all_capitals(&self, sort: GlobalId, name: &str) -> bool {
         self.rec.looked_at(sort);
         name.chars().nth(1).is_some()
             && self.each_looked_at(sort).is_some_and(|all| {
-                all.iter().any(|c| c.is_bare())
-                    && (all.iter()).all(|c| c.name.starts_with(|it: char| it.is_ascii_uppercase()))
+                if self.table.strict_capital_patterns {
+                    !all.is_empty()
+                        && ((all.iter())
+                            .all(|c| c.name.starts_with(|it: char| it.is_ascii_uppercase()))
+                            || self.is_std_option(sort, all))
+                } else {
+                    all.iter().any(|c| c.is_bare())
+                        && (all.iter())
+                            .all(|c| c.name.starts_with(|it: char| it.is_ascii_uppercase()))
+                }
             })
+    }
+
+    /// Whether `sort` is `Option` with lowercase `none`/`some` constructors (which hosts like Rattle re-export as `None`/`Some`).
+    fn is_std_option(&self, sort: GlobalId, all: &[ConInfo]) -> bool {
+        self.dir(sort)
+            .names
+            .get(&sort)
+            .is_some_and(|name| name == "Option")
+            && matches!(
+                all,
+                [first, second]
+                    if first.name == "none"
+                        && first.is_bare()
+                        && second.name == "some"
+                        && !second.is_bare()
+            )
     }
 
     /// The constructors of `sort`, each listed as read: for an answer that turns on which fields are implicit, which only a constructor's own row holds.

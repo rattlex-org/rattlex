@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): add opt-in strict_capital_patterns and check_file_pattern to CheckOptions (KD-008).
 
 //! The options of a check, its cache directory, its listeners and its places for threads.
 
@@ -190,6 +191,15 @@ pub struct CheckOptions {
     /// The kernel that decides. `None` (the default): the judge, whose word alone [`kernel::is_clean`] takes. The cache serves a check with what was made under the same name, but
     /// for parts and interfaces, which are taken whoever checked them.
     pub kernel: Option<kernel::Given>,
+    /// For a host whose surface language names enum variants with capitals (such as Rattle's `Option`, `Result`, and enums):
+    /// warn on an unused 2+-character ASCII-capitalized pattern variable in a match or clause even when the matched data type
+    /// has no bare constructor (e.g., `Result`, field-only enums) or is `Option` with lowercase `none`/`some` constructors.
+    /// Off by default.
+    pub strict_capital_patterns: bool,
+    /// For a host that warns on pattern variables reading like constants or literals (e.g. `LIMIT`, `5u8`, `u8::MAX`) in source
+    /// `.antt` files. Called for each pattern variable in a source file's declaration group; returning `Some(message)` records a
+    /// [`crate::report::NoteKind::VariableLikeAConstructor`] note at the variable's span. `None` by default.
+    pub check_file_pattern: Option<fn(&entry::PatternVariable) -> Option<String>>,
 }
 
 /// Which axioms a check accepts, by their whole names ([`RestedOn::whole_name`]).
@@ -422,6 +432,8 @@ impl CheckOptions {
             progress: None,
             places: None,
             kernel: None,
+            strict_capital_patterns: false,
+            check_file_pattern: None,
         }
     }
 

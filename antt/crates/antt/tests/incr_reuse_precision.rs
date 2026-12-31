@@ -1,5 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
+// Modified by RattleX Contributors (2026): update exhaustive CheckOptions test literal for KD-008 options.
 
 //! PRECISION of the per-declaration reuse rule (crate::incr::reuse): which
 //! declaration groups a second check elaborates again — the cached-versus-fresh oracle
@@ -67,6 +68,8 @@ impl Cache {
             progress: None,
             places: None,
             kernel: None,
+            strict_capital_patterns: false,
+            check_file_pattern: None,
         }
     }
 }
