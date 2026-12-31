@@ -15,9 +15,10 @@ no code with it.
      `Option`, `Result`, `&[u8]` slices, `checked_*`/`saturating_*`/`wrapping_*`, signed `i64` arithmetic/shifts,
      bit intrinsics (`rotate_left`, `rotate_right`, `count_ones`, `leading_zeros`), and tuples, comparing full stdout
      and exit status.
-  4. Controls, in which Rattle alone gets a changed text, as if it had misread it. The comparison must detect enough of
-     them: one `^` changed to `|` in some Category 2 functions, each of the four arms of a `match` in Category 3, and
-     one operator or literal in `safetensors_check`.
+  4. Controls, in which Rattle alone gets a changed text, as if it had misread it. One `^` is changed to `|` in some
+     Category 2 functions: rustc gets the changed text too, to tell where it makes a difference, and the comparison must
+     detect all of those. In each of the four arms of a `match` in Category 3, and in one operator or literal of
+     `safetensors_check`, it must detect at least a quarter.
 
 What counts as a finding is a different exit status or stdout at some input, a crash of the compiler, or a program
 that Rattle refuses and rustc takes. Programs that only rustc refuses are just counted, since Rattle allows a few
@@ -47,7 +48,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache, partial
 from pathlib import Path
-from typing import Callable, Dict, List, NamedTuple, Tuple
+from typing import Callable, Dict, List, NamedTuple, Set, Tuple
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -808,6 +809,26 @@ class Comparison:
                     raise Refused(f"the program of functions {list(functions)} didn't build:\n{built.output[-800:]}")
             return compare_runs(place, inputs_of_functions(random.Random(f"{self.seed} inputs {first}"), functions))
 
+    def changed_by_misreading(self, functions: Dict[int, str]) -> Set[int]:
+        """Which functions do something else once they are misread, going by rustc alone, at the inputs of `functions`."""
+        first, changed, endless = min(functions), set(), 0
+        with tempfile.TemporaryDirectory(dir=self.compilers.folder) as directory:
+            places = [Path(directory) / "right", Path(directory) / "misread"]
+            for place, texts in zip(places, (functions, {number: misread(it) for number, it in functions.items()})):
+                place.mkdir()
+                write_program(place, program_of(texts, self.reading))
+                if (built := self.compilers.run_rustc(place, "link", "by_rustc")).status != 0:
+                    raise Refused(f"rustc doesn't take functions {list(functions)}, {place.name}:\n{built.output[-800:]}")
+            for it in inputs_of_functions(random.Random(f"{self.seed} inputs {first}"), functions):
+                if endless == MOST_ENDLESS_RUNS:  # As in `compare_runs`
+                    break
+                right, wrong = (run([str(place / "by_rustc"), *it.arguments], 1).status for place in places)
+                endless += right is None
+                # Where only the misread text panics, Rattle has no check, so its status there needn't be another
+                if right != wrong and not {right, wrong} & {None, PANICKED}:
+                    changed.add(int(it.arguments[0]))
+            return changed
+
     def structured(self, number: int) -> Tuple[str, int]:
         src = structured_program(f"{self.seed} structured {number}", STRUCTURED_VECTORS_PER_PROG)
         with tempfile.TemporaryDirectory(dir=self.compilers.folder) as directory:
@@ -870,7 +891,8 @@ def main(argv: List[str] | None = None) -> int:
             controls = [it for it in controls if it]
             seen = pool.map(lambda it: both.functions(it, {n: misread(text) for n, text in it.items()}), controls)
             misreadings = sum(len(it) for it in controls)
-            found = len({it.split("'")[1] for compared in seen for it in compared.differences})
+            found = {int(it.split("'")[1]) for compared in seen for it in compared.differences}
+            matter = set().union(*pool.map(both.changed_by_misreading, controls))
             some = range(PROGRAMS_FOR_AN_ARM)
             arms = {it: sum(pool.map(partial(both.misread_arm, it), some)) for it in ARMS_OF_TEMPLATE}
             subject = SUBJECTS[1]
@@ -894,7 +916,7 @@ def main(argv: List[str] | None = None) -> int:
         "evals_of_structured": structured_evals,
         "runs_left_out": sum(it.left_out for it in [*compared_mutations, *functions]),
         "controls": {
-            "misread functions": f"{found} of {misreadings}",
+            "misread functions": f"{len(matter & found)} of the {len(matter)} that matter, of {misreadings}",
             **{f"misread arm {arm}": f"{seen} of {PROGRAMS_FOR_AN_ARM}" for arm, seen in arms.items()},
             f"misread {subject.name}": f"{sum(changed)} of {len(changed)}",
         },
@@ -910,9 +932,9 @@ def main(argv: List[str] | None = None) -> int:
         advice = "Reduce each, and follow GOVERNANCE.md, principle 3."
         print(f"[FAIL] {len(both.findings)} finding(s). {advice}", file=sys.stderr)
         return 1
-    # Some of them change nothing, as in code that no input reaches
-    planted = [(found, misreadings), (sum(changed), len(changed)), *((it, len(some)) for it in arms.values())]
-    if any(it * 4 < count or not it for it, count in planted):
+    # Some of the others change nothing, as in code that no input reaches
+    planted = [(sum(changed), len(changed)), *((it, len(some)) for it in arms.values())]
+    if not matter or matter - found or any(it * 4 < count or not it for it, count in planted):
         print("[FAIL] The comparison sees too few of the misreadings that were planted.", file=sys.stderr)
         return 1
     programs_compared = len(compared_mutations) + len(taken) + structured_counts.get("matched", 0)
