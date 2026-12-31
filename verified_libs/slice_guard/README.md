@@ -51,6 +51,6 @@ The recheck covers the first point above. Both kernels check the proof of `zero_
 python3 -I scripts/check_verdicts.py --work ~/.cache/rattlex-verdicts
 ```
 
-This is Gate 4. It needs Linux on x86-64, `gcc`, and 8 GiB of memory. The first run downloads RattleX's bootstrapped compiler and has it prove the standard library, which takes about 20 minutes on two cores. Later runs take less than half a minute.
+This is Gate 4. It needs Linux on x86-64, `gcc`, and 8 GiB of memory. The first run downloads RattleX's bootstrapped compiler and has it prove the standard library, which takes about 20 minutes on two cores. Later runs take less than a minute.
 
-[`docs/DEVELOPING.md`](../../docs/DEVELOPING.md#the-recheck-with-both-kernels) says how to run the recheck, which takes about 25 minutes more.
+[`docs/DEVELOPING.md`](../../docs/DEVELOPING.md#the-recheck-with-both-kernels) says how to run the recheck, which takes about 25 minutes more for each program.

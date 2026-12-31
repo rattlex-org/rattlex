@@ -1,0 +1,428 @@
+// Copyright 2026 The RattleX Contributors
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+//! Reads a file's header, one byte at a time. Each function is one of `rattlex_core`'s `SafeTensorsHeader`.
+
+#[derive(Clone, Copy)]
+pub enum Phase {
+    Open,
+    First,
+    Name,
+    AfterName,
+    Kind,
+    AfterType,
+    Shape,
+    Size,
+    AfterShape,
+    Begin,
+    End,
+    AfterEntry,
+    Next,
+    Quote,
+    Spaces,
+    AfterMeta,
+    MetaFirst,
+    MetaQuote,
+    Text,
+    Escape,
+    Hex,
+    Pair,
+    PairU,
+    Colon,
+    ValueQuote,
+    MetaNext,
+}
+
+/// Where in the header the reader is.
+#[derive(Clone, Copy)]
+pub struct State {
+    pub phase: Phase,
+    /// How many bytes of a fixed word, or digits after `\u`, have come.
+    pub at: u64,
+    pub so_far: u64,
+    /// 1 once a digit has come, and 2 once white space came after it.
+    pub digits: u64,
+    /// The bits that the tensor's shape and type need.
+    pub size: u64,
+    pub begin: u64,
+    /// How many bytes of a character are still to come, and what the next one may be.
+    pub more: u64,
+    pub low: u64,
+    pub high: u64,
+    /// 1 in a value of `__metadata__`, and 0 in a key.
+    pub value: u64,
+    /// 1 after the first half of a surrogate pair.
+    pub half: u64,
+    /// 1 once `__metadata__` has come.
+    pub meta: u64,
+}
+
+#[derive(Clone, Copy)]
+pub struct Reader {
+    /// How many of the first 8 bytes have come, and what the next one counts for.
+    pub came: u64,
+    pub weight: u64,
+    /// The header's length, and what is left of it.
+    pub header_len: u64,
+    pub left: u64,
+    pub state: State,
+}
+
+pub const MAX_HEADER_LEN: u64 = 100_000_000;
+
+pub const AFTER_NAME: [u8; 11] = *b":{\"dtype\":\"";
+pub const AFTER_TYPE: [u8; 10] = *b",\"shape\":[";
+pub const AFTER_SHAPE: [u8; 17] = *b",\"data_offsets\":[";
+pub const METADATA: [u8; 12] = *b"__metadata__";
+pub const AFTER_META: [u8; 2] = *b":{";
+
+/// How many bits an element has. A type's name is read as a number in base 48, from `0` on.
+fn bits_of(code: u64) -> Option<u64>
+    ensures { result ≡ specs.bits_of code }
+{
+    match code {
+        2063596 | 1784 | 1208 | 271363252850 | 271363250547 | 1440509033243489562 | 1440509021018207514 => Some(8),
+        1060 => Some(4),
+        270853638003 | 270853640306 => Some(6),
+        57654 | 85302 | 50742 | 2041398 => Some(16),
+        57746 | 85394 | 50834 => Some(32),
+        44068 | 50980 | 57892 | 85540 => Some(64),
+        _ => None,
+    }
+}
+
+fn digit(state: State, byte: u8) -> Option<State>
+    ensures { specs.a_state result ≡ specs.digit (specs.state_of state) byte }
+{
+    if byte < b'0' || byte > b'9' || state.digits > 1 || (state.digits > 0 && state.so_far == 0) {
+        return None;
+    }
+    let so_far = state.so_far.checked_mul(10)?.checked_add((byte - b'0') as u64)?;
+    Some(State { so_far, digits: 1, ..state })
+}
+
+fn word(state: State, word: &[u8], next: Phase, byte: u8) -> Option<State>
+    ensures { specs.a_state result ≡ specs.word (specs.state_of state) word.now (specs.phase_of next) byte }
+{
+    if state.at >= word.len() as u64 {
+        return None;
+    }
+    if word[state.at as usize] != byte {
+        return None;
+    }
+    if state.at + 1 == word.len() as u64 {
+        return Some(State { phase: next, at: 0, so_far: 0, digits: 0, ..state });
+    }
+    Some(State { at: state.at + 1, ..state })
+}
+
+fn turn(state: State, phase: Phase) -> Option<State>
+    ensures { specs.a_state result ≡ Some (specs.turn (specs.state_of state) (specs.phase_of phase)) }
+{
+    Some(State { phase, at: 0, so_far: 0, digits: 0, ..state })
+}
+
+fn begins(state: State) -> Option<State>
+    ensures { specs.a_state result ≡ specs.begins (specs.state_of state) }
+{
+    if state.digits == 0 {
+        return None;
+    }
+    turn(State { begin: state.so_far, ..state }, Phase::End)
+}
+
+fn ends(state: State) -> Option<State>
+    ensures { specs.a_state result ≡ specs.ends (specs.state_of state) }
+{
+    if state.digits == 0 || state.size % 8 != 0 {
+        return None;
+    }
+    turn(state, Phase::AfterEntry)
+}
+
+fn sized(state: State, phase: Phase) -> Option<State>
+    ensures { specs.a_state result ≡ specs.sized (specs.state_of state) (specs.phase_of phase) }
+{
+    if state.digits == 0 {
+        return None;
+    }
+    turn(State { size: state.size.checked_mul(state.so_far)?, ..state }, phase)
+}
+
+fn typed(state: State, byte: u8) -> Option<State>
+    ensures { specs.a_state result ≡ specs.typed (specs.state_of state) byte }
+{
+    if byte == b'"' {
+        return turn(State { size: bits_of(state.so_far)?, ..state }, Phase::AfterType);
+    }
+    if byte < 48 || byte > 95 || state.so_far >= 0x400_0000_0000_0000 {
+        return None;
+    }
+    if state.so_far == 0 && byte == 48 {
+        return None;
+    }
+    Some(State { so_far: state.so_far * 48 + (byte - 48) as u64, ..state })
+}
+
+/// A byte of a character, as UTF-8 has it. It isn't a quote, a backslash or a control character.
+fn character(state: State, byte: u8) -> Option<State>
+    ensures { specs.a_state result ≡ specs.character_step (specs.state_of state) byte }
+{
+    let it = byte as u64;
+    if state.more > 0 {
+        if it < state.low || it > state.high {
+            return None;
+        }
+        return Some(State { more: state.more - 1, low: 0x80, high: 0xbf, ..state });
+    }
+    if it < 0x20 {
+        return None;
+    }
+    if it < 0x80 {
+        return Some(state);
+    }
+    if it < 0xc2 || it > 0xf4 {
+        return None;
+    }
+    if it < 0xe0 {
+        return Some(State { more: 1, low: 0x80, high: 0xbf, ..state });
+    }
+    if it < 0xf0 {
+        return Some(State { more: 2, low: if it == 0xe0 { 0xa0 } else { 0x80 }, high: if it == 0xed { 0x9f } else { 0xbf }, ..state });
+    }
+    Some(State { more: 3, low: if it == 0xf0 { 0x90 } else { 0x80 }, high: if it == 0xf4 { 0x8f } else { 0xbf }, ..state })
+}
+
+/// `at` counts the bytes that `__metadata__` starts with too, or is 13 once one differs.
+fn name(state: State, byte: u8) -> Option<State>
+    ensures { specs.a_state result ≡ specs.name_step (specs.state_of state) byte }
+{
+    if state.more == 0 {
+        if byte == b'"' {
+            if state.at == 12 {
+                if state.meta != 0 {
+                    return None;
+                }
+                return turn(State { meta: 1, ..state }, Phase::AfterMeta);
+            }
+            return turn(state, Phase::AfterName);
+        }
+        if byte == b'\\' {
+            return None;
+        }
+    }
+    let same = state.at < 12 && METADATA[state.at as usize] == byte;
+    character(State { at: if same { state.at + 1 } else { 13 }, ..state }, byte)
+}
+
+/// A key or a value of `__metadata__`.
+fn text(state: State, byte: u8) -> Option<State>
+    ensures { specs.a_state result ≡ specs.text_step (specs.state_of state) byte }
+{
+    if state.more == 0 {
+        if byte == b'"' {
+            if state.value == 0 {
+                return turn(state, Phase::Colon);
+            }
+            return turn(State { value: 0, ..state }, Phase::MetaNext);
+        }
+        if byte == b'\\' {
+            return turn(state, Phase::Escape);
+        }
+    }
+    character(state, byte)
+}
+
+fn escape(state: State, byte: u8) -> Option<State>
+    ensures { specs.a_state result ≡ specs.escape_step (specs.state_of state) byte }
+{
+    match byte {
+        b'"' | b'\\' | b'/' | b'b' | b'f' | b'n' | b'r' | b't' => turn(state, Phase::Text),
+        b'u' => turn(state, Phase::Hex),
+        _ => None,
+    }
+}
+
+fn hex_digit(byte: u8) -> Option<u64>
+    ensures { result ≡ specs.hex_digit byte }
+{
+    if byte >= b'0' && byte <= b'9' {
+        return Some((byte - b'0') as u64);
+    }
+    if byte >= b'a' && byte <= b'f' {
+        return Some((byte - b'a') as u64 + 10);
+    }
+    if byte >= b'A' && byte <= b'F' {
+        return Some((byte - b'A') as u64 + 10);
+    }
+    None
+}
+
+/// Four digits. The two halves of a surrogate pair have to follow each other.
+fn hex(state: State, byte: u8) -> Option<State>
+    ensures { specs.a_state result ≡ specs.hex_step (specs.state_of state) byte }
+{
+    let digit = hex_digit(byte)?;
+    if state.so_far >= 0x1000 {
+        return None;
+    }
+    let code = state.so_far * 16 + digit;
+    if state.at < 3 {
+        return Some(State { at: state.at + 1, so_far: code, ..state });
+    }
+    if state.half != 0 {
+        if code < 0xdc00 || code > 0xdfff {
+            return None;
+        }
+        return turn(State { half: 0, ..state }, Phase::Text);
+    }
+    if code < 0xd800 || code > 0xdfff {
+        return turn(state, Phase::Text);
+    }
+    if code > 0xdbff {
+        return None;
+    }
+    turn(State { half: 1, ..state }, Phase::Pair)
+}
+
+fn only(is: bool, state: State, phase: Phase) -> Option<State>
+    ensures { specs.a_state result ≡ specs.only is (specs.turn (specs.state_of state) (specs.phase_of phase)) }
+{
+    if is { turn(state, phase) } else { None }
+}
+
+/// Whether the next byte may begin a token, so that white space may stand before it.
+fn between(state: State) -> bool
+    ensures { result ≡ specs.between (specs.state_of state) }
+{
+    match state.phase {
+        Phase::AfterName => state.at < 3 || state.at > 8,
+        Phase::AfterType => state.at < 2 || state.at > 7,
+        Phase::AfterShape => state.at < 2 || state.at > 14,
+        Phase::Open | Phase::Name | Phase::Kind | Phase::Spaces => false,
+        Phase::Text | Phase::Escape | Phase::Hex | Phase::Pair | Phase::PairU => false,
+        _ => true,
+    }
+}
+
+fn header(state: State, byte: u8) -> Option<State>
+    ensures { specs.a_state result ≡ specs.header_step (specs.state_of state) byte }
+{
+    if (byte == b' ' || byte == b'\t' || byte == b'\n' || byte == b'\r') && between(state) {
+        return Some(State { digits: if state.digits == 0 { 0 } else { 2 }, ..state });
+    }
+    token(state, byte)
+}
+
+fn token(state: State, byte: u8) -> Option<State>
+    ensures { specs.a_state result ≡ specs.token_step (specs.state_of state) byte }
+{
+    match state.phase {
+        Phase::Open => only(byte == b'{', state, Phase::First),
+        Phase::First => if byte == b'"' { turn(state, Phase::Name) } else { only(byte == b'}', state, Phase::Spaces) },
+        Phase::Name => name(state, byte),
+        Phase::AfterName => word(state, &AFTER_NAME, Phase::Kind, byte),
+        Phase::Kind => typed(state, byte),
+        Phase::AfterType => word(state, &AFTER_TYPE, Phase::Shape, byte),
+        Phase::Shape => if byte == b']' { turn(state, Phase::AfterShape) } else { digit(State { phase: Phase::Size, ..state }, byte) },
+        Phase::Size => match byte {
+            b',' => sized(state, Phase::Size),
+            b']' => sized(state, Phase::AfterShape),
+            _ => digit(state, byte),
+        },
+        Phase::AfterShape => word(state, &AFTER_SHAPE, Phase::Begin, byte),
+        Phase::Begin => if byte == b',' { begins(state) } else { digit(state, byte) },
+        Phase::End => if byte == b']' { ends(state) } else { digit(state, byte) },
+        Phase::AfterEntry => only(byte == b'}', state, Phase::Next),
+        Phase::Next => if byte == b',' { turn(state, Phase::Quote) } else { only(byte == b'}', state, Phase::Spaces) },
+        Phase::Quote => only(byte == b'"', state, Phase::Name),
+        Phase::Spaces => if byte == b' ' { Some(state) } else { None },
+        Phase::AfterMeta => word(state, &AFTER_META, Phase::MetaFirst, byte),
+        Phase::MetaFirst => if byte == b'"' { turn(state, Phase::Text) } else { only(byte == b'}', state, Phase::Next) },
+        Phase::MetaQuote => only(byte == b'"', state, Phase::Text),
+        Phase::Text => text(state, byte),
+        Phase::Escape => escape(state, byte),
+        Phase::Hex => hex(state, byte),
+        Phase::Pair => only(byte == b'\\', state, Phase::PairU),
+        Phase::PairU => only(byte == b'u', state, Phase::Hex),
+        Phase::Colon => only(byte == b':', state, Phase::ValueQuote),
+        Phase::ValueQuote => only(byte == b'"', State { value: 1, ..state }, Phase::Text),
+        Phase::MetaNext => if byte == b',' { turn(state, Phase::MetaQuote) } else { only(byte == b'}', state, Phase::Next) },
+    }
+}
+
+/// The header's length is the first 8 bytes, the lowest first. Its last 4 have to be 0.
+fn length(reader: Reader, byte: u8) -> Option<Reader>
+    requires { reader.came < 8 }
+    ensures { specs.a_reader result ≡ specs.length_step (specs.reader_of reader) byte }
+{
+    if reader.came < 4 {
+        let more = (byte as u64).checked_mul(reader.weight)?;
+        let header_len = reader.header_len.checked_add(more)?;
+        let weight = reader.weight.checked_mul(256)?;
+        return Some(Reader { came: reader.came + 1, weight, header_len, ..reader });
+    }
+    if byte != 0 {
+        return None;
+    }
+    if reader.came < 7 {
+        return Some(Reader { came: reader.came + 1, ..reader });
+    }
+    if reader.header_len == 0 || reader.header_len > MAX_HEADER_LEN {
+        return None;
+    }
+    Some(Reader { came: reader.came + 1, left: reader.header_len, ..reader })
+}
+
+fn is_last(state: State) -> bool
+    ensures { result ≡ specs.is_last (specs.state_of state) }
+{
+    match state.phase {
+        Phase::Spaces => true,
+        _ => false,
+    }
+}
+
+/// The header has to be whole when its last byte has come. Bytes after it change nothing.
+pub fn step(reader: Reader, byte: u8) -> Option<Reader>
+    ensures { specs.a_reader result ≡ specs.step (specs.reader_of reader) byte }
+{
+    if reader.came < 8 {
+        return length(reader, byte);
+    }
+    if reader.left == 0 {
+        return Some(reader);
+    }
+    let state = header(reader.state, byte)?;
+    if reader.left == 1 && !is_last(state) {
+        return None;
+    }
+    Some(Reader { left: reader.left - 1, state, ..reader })
+}
+
+pub fn start() -> Reader
+    ensures { specs.reader_of result ≡ specs.start }
+{
+    let state = State {
+        phase: Phase::Open,
+        at: 0,
+        so_far: 0,
+        digits: 0,
+        size: 0,
+        begin: 0,
+        more: 0,
+        low: 0x80,
+        high: 0xbf,
+        value: 0,
+        half: 0,
+        meta: 0,
+    };
+    Reader { came: 0, weight: 1, header_len: 0, left: 0, state }
+}
+
+/// Whether the whole header has come.
+pub fn is_done(reader: Reader) -> bool
+    ensures { result ≡ specs.is_done (specs.reader_of reader) }
+{
+    reader.came >= 8 && reader.left == 0
+}

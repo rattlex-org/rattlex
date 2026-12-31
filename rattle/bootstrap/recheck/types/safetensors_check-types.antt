@@ -1,0 +1,60 @@
+-- Copyright 2026 The RattleX Contributors
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+-- The types of `verified_libs/safetensors_check/src/`: `Phase`, `State` and `Reader` in `header.rt`, and `Span` in `table.rt`.
+
+from Prim.Native.Nat use ℕ
+
+pub data header-Phase : Type 0 where
+  Open : header-Phase
+  First : header-Phase
+  Name : header-Phase
+  AfterName : header-Phase
+  Kind : header-Phase
+  AfterType : header-Phase
+  Shape : header-Phase
+  Size : header-Phase
+  AfterShape : header-Phase
+  Begin : header-Phase
+  End : header-Phase
+  AfterEntry : header-Phase
+  Next : header-Phase
+  Quote : header-Phase
+  Spaces : header-Phase
+  AfterMeta : header-Phase
+  MetaFirst : header-Phase
+  MetaQuote : header-Phase
+  Text : header-Phase
+  Escape : header-Phase
+  Hex : header-Phase
+  Pair : header-Phase
+  PairU : header-Phase
+  Colon : header-Phase
+  ValueQuote : header-Phase
+  MetaNext : header-Phase
+
+pub record header-State : Type 0 where
+  pub phase : header-Phase
+  pub at : ℕ
+  pub so_far : ℕ
+  pub digits : ℕ
+  pub size : ℕ
+  pub begin : ℕ
+  pub more : ℕ
+  pub low : ℕ
+  pub high : ℕ
+  pub value : ℕ
+  pub half : ℕ
+  pub meta : ℕ
+
+pub record header-Reader : Type 0 where
+  pub came : ℕ
+  pub weight : ℕ
+  pub header_len : ℕ
+  pub left : ℕ
+  pub state : header-State
+
+pub record table-Span : Type 0 where
+  pub first : ℕ
+  pub after : ℕ
+  pub size : ℕ

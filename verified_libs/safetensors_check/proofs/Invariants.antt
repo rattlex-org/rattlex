@@ -1,0 +1,51 @@
+-- Copyright 2026 The RattleX Contributors
+-- SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+from RattleGenerated.Prelude use Some, ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌-◌, ◌≤◌
+from Rattle.safetensors_check.crate.given use check-given, table-covered-given, table-differ-given, table-less-given, table-read-given
+from Rattle.safetensors_check.crate.proofs.Order use Chained, Rising
+use Rattle.safetensors_check.specs as specs
+from native.List use drop, length
+from std.Bool use false
+from std.List use []
+from std.Path use ◌≡◌
+
+-- What is left to read gives what the whole gives.
+abbrev pub table-read {𝓁} : table-read-given {𝓁, _}
+table-read = record {
+  loop-index = λ now.
+      (now.index ≤ length now.bytes.now)
+      × (specs.read (specs.reader_of now.reader, specs.lists_of now.spans.old now.names.old now.current.old) (drop now.index now.bytes.now)
+          ≡ specs.read (specs.reader_of now.args.from, specs.lists_of now.args.spans.old now.args.names.old now.args.current.old) now.args.bytes.now);
+}
+
+-- What is left to check says enough of the whole.
+abbrev pub table-covered {𝓁} : table-covered-given {𝓁, _}
+table-covered = record {
+  loop-index = λ now.
+      (now.index ≤ length now.spans.old)
+      × ((after : ℕ) → Chained now.end (drop now.index now.spans.old) after → Chained 0 now.spans.old after)
+      × ((after : ℕ) → Chained 0 now.spans.old after → Chained now.end (drop now.index now.spans.old) after);
+}
+
+abbrev pub table-less {𝓁} : table-less-given {𝓁, _}
+table-less = record {
+  loop-index = λ now.
+      (now.index ≤ length now.left.now) × (now.index ≤ length now.right.now)
+      × (specs.less (drop now.index now.left.now) (drop now.index now.right.now) ≡ specs.less now.left.now now.right.now);
+}
+
+abbrev pub table-differ {𝓁} : table-differ-given {𝓁, _}
+table-differ = record {
+  loop-index = λ now. (1 ≤ now.index) × (Rising (drop (now.index - 1) now.names.old) → Rising now.names.old);
+}
+
+abbrev pub check {𝓁} : check-given {𝓁, _}
+check = record {
+  loop-count = λ now.
+      specs.HasRead now.args.size now.io.now (specs.reader_of now.reader) (specs.lists_of now.spans now.names now.current)
+      × (length now.buffer ≡ 65536)
+      × (specs.is_done (specs.reader_of now.reader) ≡ false);
+}

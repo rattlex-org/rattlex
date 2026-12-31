@@ -6,7 +6,8 @@ Compare Rattle's front end with rustc: the same text to both compilers, and the 
 that misreads a program, which no proof can catch: a theorem is about the MIR that the front end made. rustc shares
 no code with it.
 
-  1. Mutations of `verified_libs/slice_guard/`, without its contracts, since rustc has none (accept/refuse + runtime).
+  1. Mutations of `slice_guard` and of `safetensors_check` in `verified_libs/`, without their contracts, since rustc
+     has none (accept/refuse + runtime). The first gets its arguments, and the second a file as its input.
   2. Random functions in expression/control-flow constructs: unparenthesized operator precedence, casts, shadowing,
      labeled loops with `break`/`continue`, `match` with ranges, guards and `@`-bindings, `matches!`, nested functions,
      and 5 kinds of `macro_rules!` (hygiene, token-trees, variadic recursion).
@@ -14,8 +15,9 @@ no code with it.
      `Option`, `Result`, `&[u8]` slices, `checked_*`/`saturating_*`/`wrapping_*`, signed `i64` arithmetic/shifts,
      bit intrinsics (`rotate_left`, `rotate_right`, `count_ones`, `leading_zeros`), and tuples, comparing full stdout
      and exit status.
-  4. A control: some of the Category 2 functions again, with one `^` changed to `|` for Rattle alone. The comparison
-     must detect the planted misreadings.
+  4. Controls, in which Rattle alone gets a changed text, as if it had misread it. The comparison must detect enough of
+     them: one `^` changed to `|` in some Category 2 functions, each of the four arms of a `match` in Category 3, and
+     one operator or literal in `safetensors_check`.
 
 What counts as a finding is a different exit status or stdout at some input, a crash of the compiler, or a program
 that Rattle refuses and rustc takes. Programs that only rustc refuses are just counted, since Rattle allows a few
@@ -33,6 +35,7 @@ CI doesn't run this. It is run by hand before a release, and needs `rustc` 1.85 
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import random
@@ -42,15 +45,16 @@ import sys
 import tempfile
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache, partial
 from pathlib import Path
-from typing import Dict, List, NamedTuple, Tuple
+from typing import Callable, Dict, List, NamedTuple, Tuple
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from check_verdicts import Refused, check_compiler, download_compiler, sha256_of  # noqa: E402
 
-PROGRAM = ROOT / "verified_libs" / "slice_guard" / "src"
+PROGRAMS = ROOT / "verified_libs"
 # Each crate of the library, after those that it needs
 LIBRARY: Dict[str, List[str]] = {
     "core": [],
@@ -64,10 +68,17 @@ LIBRARY: Dict[str, List[str]] = {
 WORD = 1 << 64
 FUNCTIONS_IN_A_PROGRAM = 15
 STRUCTURED_VECTORS_PER_PROG = 30
+PROGRAMS_FOR_AN_ARM = 20  # Of the structured template, with a misreading of one arm
 MOST_ENDLESS_RUNS = 2  # Of one program. Then its other inputs are left out too
 PANICKED = -6  # SIGABRT, from the hook below, so that no exit status of a program can be taken for it
+ARMS_OF_TEMPLATE = {  # What a misreading of each arm of `structured_program`'s last `match` would change
+    "Ok(Tag::Zero)": ("=> 11u64", "=> 12u64"),
+    "Ok(Tag::One(_))": ("v.wrapping_add(23u64)", "v.wrapping_add(24u64)"),
+    "Ok(Tag::Pair(_, _))": ("(m as u64) << 16", "(m as u64) << 17"),
+    "Err(_)": ("wrapping_mul(257u64)", "wrapping_mul(256u64)"),
+}
 SHIM = """\
-//! What the programs use of Rattle's `std::env`, for rustc.
+//! What the programs use of Rattle's `std`, for rustc.
 pub struct Args(Vec<Vec<u8>>, usize);
 pub fn args() -> Args {
     use std::os::unix::ffi::OsStringExt;
@@ -77,6 +88,28 @@ impl Args {
     pub fn next_bytes(&mut self) -> Option<&[u8]> {
         self.1 += 1;
         self.0.get(self.1 - 1).map(|it| &it[..])
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Errno(pub u16);
+fn error() -> u16 {
+    std::io::Error::last_os_error().raw_os_error().unwrap() as u16
+}
+mod c {
+    unsafe extern "C" {
+        pub fn lseek(file: i32, to: i64, whence: i32) -> i64;
+        pub fn read(file: i32, buffer: *mut u8, size: usize) -> isize;
+    }
+}
+pub fn read(file: u32, buffer: &mut [u8]) -> Result<usize, Errno> {
+    let count = unsafe { c::read(file as i32, buffer.as_mut_ptr(), buffer.len()) };
+    if count < 0 { Err(Errno(error())) } else { Ok(count as usize) }
+}
+pub mod linux {
+    pub fn lseek(file: u32, to: usize, whence: u32) -> isize {
+        let at = unsafe { super::c::lseek(file as i32, to as i64, whence as i32) };
+        if at < 0 { -(super::error() as isize) } else { at as isize }
     }
 }
 """
@@ -93,15 +126,27 @@ class Ran(NamedTuple):
     output: str
 
 
-def run(command: List[str], seconds: int, folder: Path = ROOT) -> Ran:
+class Input(NamedTuple):
+    arguments: List[str]
+    content: bytes | None = None  # Of the file that is its standard input, if it reads one
+
+    def __str__(self) -> str:
+        return str(self.arguments if self.content is None else self.content)
+
+
+def run(command: List[str], seconds: int, folder: Path = ROOT, content: bytes | None = None) -> Ran:
     env = {name: os.environ[name] for name in ("PATH", "HOME", "RUSTUP_HOME", "CARGO_HOME") if name in os.environ}
-    try:
-        done = subprocess.run(
-            command, cwd=folder, env=env | {"LC_ALL": "C"}, timeout=seconds,
-            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-        )  # fmt: skip
-    except subprocess.TimeoutExpired:
-        return Ran(None, "it didn't end in time")
+    with tempfile.TemporaryFile() if content is not None else open(os.devnull, "rb") as stdin:
+        if content is not None:
+            stdin.write(content)
+            stdin.seek(0)
+        try:
+            done = subprocess.run(
+                command, cwd=folder, env=env | {"LC_ALL": "C"}, timeout=seconds,
+                stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            )  # fmt: skip
+        except subprocess.TimeoutExpired:
+            return Ran(None, "it didn't end in time")
     return Ran(done.returncode, done.stdout.decode("utf-8", errors="replace"))
 
 
@@ -118,10 +163,13 @@ def run_split_io(command: List[str], seconds: int) -> Tuple[int | None, bytes]:
 
 
 def for_rustc(text: str) -> str:
-    """The root module's text, with a `main` and `Args` as rustc has them. The rest stays as it is."""
+    """The root module's text, with a `main`, `Args` and system calls for rustc. The rest stays as it is."""
     for old, new in (
         ("#![total]\n", ""),
+        ("#![never_panics]\n", ""),
+        ("#[never_panics]\n", ""),
         ("use std::env::{self, Args};", "mod shim;\nuse shim::{self as env, Args};"),
+        ("use std::io::{self, Errno};\nuse std::os::linux;", "mod shim;\nuse shim::{self as io, Errno, linux};"),
         ("fn main() -> u8", "fn rattle_main() -> u8"),
     ):
         text = text.replace(old, new)
@@ -183,7 +231,9 @@ class Compilers:
         return self.build_rattle_exe(place), self.run_rustc(place, "link", "by_rustc")
 
 
-def write_program(place: Path, modules: Dict[str, str], for_rattle: Dict[str, str] | None = None, wrap_main: bool = True) -> None:
+def write_program(
+    place: Path, modules: Dict[str, str], for_rattle: Dict[str, str] | None = None, wrap_main: bool = True
+) -> None:
     """Write a program for both compilers. `for_rattle` is a control's text, which only Rattle gets."""
     for folder in ("rattle", "rust"):
         (place / folder).mkdir()
@@ -201,48 +251,57 @@ class Compared(NamedTuple):
     differences: List[str]
 
 
-def compare_runs(place: Path, inputs: List[List[str]]) -> Compared:
+def compare_runs(place: Path, inputs: List[Input], most: int = 1 << 30) -> Compared:
     runs, endless, differences = 0, 0, []
-    for arguments in inputs:
-        if endless == MOST_ENDLESS_RUNS:
+    for it in inputs:
+        if endless == MOST_ENDLESS_RUNS or len(differences) == most:
             break
-        rust = run([str(place / "by_rustc"), *arguments], 1).status
+        rust = run([str(place / "by_rustc"), *it.arguments], 1, content=it.content).status
         endless += rust is None
         if rust in (None, PANICKED):
             continue
-        rattle = run([str(place / "by_rattle"), *arguments], 10).status
+        rattle = run([str(place / "by_rattle"), *it.arguments], 10, content=it.content).status
         runs += 1
         if rattle != rust:
-            differences.append(f"{arguments}: {rust} by rustc, and {rattle} by Rattle")
+            differences.append(f"{it}: {rust} by rustc, and {rattle} by Rattle")
     return Compared(runs, len(inputs) - runs, differences)
 
 
-# ---- 1. Mutations of slice_guard ----
+# ---- 1. Mutations of RattleX's programs ----
 
 OPERATORS = "== != <= < >= > + - * / % && || & | ^ << >>".split()
 LITERALS = [
     "0", "1", "2", "7", "10", "64", "255", "0x1F", "0b101", "1_0", "u64::MAX", "b'0'", "b'9'", "(1 << 3)", "!0",
     "0u64", "3 ^ 1 | 4 & 6",
 ]  # fmt: skip
-VALUES = {
-    "guard": [
-        "slice.ptr", "slice.elem_count", "slice.elem_size", "slice.align", "source.ptr", "target.ptr", "source_len",
-        "target_len", "byte_len", "source", "target",
-    ],
-    "main": [
-        "value", "index", "byte", "ptr", "elem_count", "elem_size", "align", "source", "target", "text.len()",
-    ],
-}  # fmt: skip
+OPERATOR = r"(?<= )(==|!=|<=|>=|<|>|\+|-|\*|%|&&|\|\|)(?= )"
+LITERAL = r"\b[0-9]+(u64)?\b|b'.'"
+CLAUSE = re.compile(r"^ *(?:requires|ensures|always)\b[^\n{]*\{", re.MULTILINE)
 
 
-def without_contracts() -> Dict[str, str]:
-    modules = {}
-    for name in ("main", "guard"):
-        text = (PROGRAM / f"{name}.rt").read_text(encoding="utf-8")
-        modules[name] = re.sub(r"\n    ensures \{[^\n]*\}\n", "\n", text)
-        if "ensures" in modules[name] or modules[name] == text:
-            raise Refused(f"{name}.rt no longer has each contract on a line of its own, as this expects")
-    return modules
+class Subject(NamedTuple):
+    """A program of `verified_libs/`. Its modules' names come as often as they should be mutated."""
+
+    name: str
+    modules: List[str]
+    values: Dict[str, List[str]]
+    inputs: Callable[[random.Random], List[Input]]
+
+
+def without_contracts(program: str, modules: List[str]) -> Dict[str, str]:
+    found = {}
+    for name in sorted(set(modules)):
+        text = original = (PROGRAMS / program / "src" / f"{name}.rt").read_text(encoding="utf-8")
+        while it := CLAUSE.search(text):
+            depth, end = 1, it.end()
+            while depth:
+                depth += {"{": 1, "}": -1}.get(text[end], 0)
+                end += 1
+            text = text[: it.start()] + text[end:].removeprefix("\n")
+        if text == original:
+            raise Refused(f"{program}'s {name}.rt has no contract that this can find")
+        found[name] = text
+    return found
 
 
 def replace_one(rng: random.Random, text: str, pattern: str, new) -> str:
@@ -254,29 +313,28 @@ def replace_one(rng: random.Random, text: str, pattern: str, new) -> str:
     return text[: it.start()] + new(it[0]) + text[it.end() :]
 
 
-def other_value(rng: random.Random, name: str, old: str) -> str:
+def other_value(rng: random.Random, values: List[str], old: str) -> str:
     last = old.split(".")[0]
     return rng.choice([
-        rng.choice(VALUES[name]), f"!{old}", f"{old} ^ 1", f"{old} & 7 | 8", f"{old}.wrapping_add(1)", f"({old} >> 1)",
-        f"{old} | {rng.choice(VALUES[name])}", f"{{ let {last} = {old}; {last} }}",
+        rng.choice(values), f"!{old}", f"{old} ^ 1", f"{old} & 7 | 8", f"{old}.wrapping_add(1)", f"({old} >> 1)",
+        f"{old} | {rng.choice(values)}", f"{{ let {last} = {old}; {last} }}",
     ])  # fmt: skip
 
 
-def mutate(rng: random.Random, modules: Dict[str, str]) -> Dict[str, str]:
+def mutate(rng: random.Random, subject: Subject, modules: Dict[str, str]) -> Dict[str, str]:
     modules = dict(modules)
     for _ in range(rng.choice([1, 1, 2, 2, 3])):
-        name = rng.choice(["main", "guard", "guard"])
+        name = rng.choice(subject.modules)
         text = modules[name]
         kind = rng.choice("operator operator literal value value parenthesis drop repeat swap".split())
         if kind == "operator":
-            pattern = r"(?<= )(==|!=|<=|>=|<|>|\+|-|\*|%|&&|\|\|)(?= )"
-            text = replace_one(rng, text, pattern, lambda _: rng.choice(OPERATORS))
+            text = replace_one(rng, text, OPERATOR, lambda _: rng.choice(OPERATORS))
         elif kind == "literal":
-            text = replace_one(rng, text, r"\b[0-9]+(u64)?\b|b'.'", lambda _: rng.choice(LITERALS))
+            text = replace_one(rng, text, LITERAL, lambda _: rng.choice(LITERALS))
         elif kind == "value":
-            longest_first = sorted(VALUES[name], key=len, reverse=True)
+            longest_first = sorted(subject.values[name], key=len, reverse=True)
             pattern = "|".join(rf"(?<![\w.]){re.escape(it)}(?![\w(.])" for it in longest_first)
-            text = replace_one(rng, text, pattern, lambda old: other_value(rng, name, old))
+            text = replace_one(rng, text, pattern, lambda old: other_value(rng, subject.values[name], old))
         elif kind == "parenthesis":
             text = replace_one(rng, text, r"[()]", lambda _: rng.choice(["", "((", "))"]))
         else:
@@ -294,7 +352,7 @@ def mutate(rng: random.Random, modules: Dict[str, str]) -> Dict[str, str]:
     return modules
 
 
-def inputs_of_slice_guard(rng: random.Random) -> List[List[str]]:
+def inputs_of_slice_guard(rng: random.Random) -> List[Input]:
     fixed = [
         "4096 16 8 8 8192 16 8 8", "4096 16 8 8 4200 16 8 8", "1 2", "x x x x x x x x", "0 0 1 1 0 0 1 1",
         "09 9 9 1 90 9 1 2", "8 8 8 8 8 8 8 8 8", "8 1 8 8 16 1 8 8", "16 1 8 8 8 1 8 8", "9 1 1 8 16 1 8 8",
@@ -303,7 +361,56 @@ def inputs_of_slice_guard(rng: random.Random) -> List[List[str]]:
     ]  # fmt: skip
     edges = [0, 1, 2, 3, 4, 7, 8, 9, 16, 32, 64, 100, 4096, WORD - 1, WORD - 16]
     number = lambda: str(rng.choice([*edges, rng.randrange(WORD), rng.randrange(300)]))  # noqa: E731
-    return [it.split(" ") for it in fixed] + [[number() for _ in range(8)] for _ in range(14)]
+    return [Input(it.split(" ")) for it in fixed] + [Input([number() for _ in range(8)]) for _ in range(14)]
+
+
+@lru_cache(maxsize=None)
+def test_of(program: str):
+    """The program's own test, which has good and bad inputs for it."""
+    spec = importlib.util.spec_from_file_location(f"test_of_{program}", PROGRAMS / program / "test_program.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def inputs_of_safetensors_check(rng: random.Random) -> List[Input]:
+    test = test_of("safetensors_check")
+    return [Input([], content) for _, _, content in test.EXAMPLES] + [Input([], test.random_file(rng)) for _ in range(20)]
+
+
+SUBJECTS = [
+    Subject(
+        "slice_guard",
+        ["main", "guard", "guard"],
+        {
+            "guard": [
+                "slice.ptr", "slice.elem_count", "slice.elem_size", "slice.align", "source.ptr", "target.ptr",
+                "source_len", "target_len", "byte_len", "source", "target",
+            ],
+            "main": [
+                "value", "index", "byte", "ptr", "elem_count", "elem_size", "align", "source", "target", "text.len()",
+            ],
+        },
+        inputs_of_slice_guard,
+    ),
+    Subject(
+        "safetensors_check",
+        ["header", "header", "header", "table", "table", "main"],
+        {
+            "header": [
+                "state.at", "state.so_far", "state.digits", "state.size", "state.more", "state.low", "state.high",
+                "state.value", "state.half", "state.meta", "reader.came", "reader.weight", "reader.header_len",
+                "reader.left", "byte", "code", "digit", "it",
+            ],
+            "table": [
+                "before.begin", "before.so_far", "before.size", "it.first", "it.after", "it.size", "end", "index", "here",
+                "there", "header_len", "after", "before", "size", "names.len()", "spans.len()", "bytes.len()",
+            ],
+            "main": ["size", "back", "count", "after", "reader.header_len"],
+        },
+        inputs_of_safetensors_check,
+    ),
+]  # fmt: skip
 
 
 # ---- 2. Random functions (precedence, shadowing, labeled loops, match, macros) ----
@@ -486,11 +593,11 @@ fn main() -> u8 {{
     }
 
 
-def inputs_of_functions(rng: random.Random, functions: Dict[int, str]) -> List[List[str]]:
+def inputs_of_functions(rng: random.Random, functions: Dict[int, str]) -> List[Input]:
     pairs = [(0, 0), (1, 2), (5, 3), (WORD - 1, 1), (7, WORD - 1), (255, 256)]
     pairs += [(rng.randrange(WORD), rng.randrange(WORD)) for _ in range(5)]
     pairs += [(rng.randrange(40), rng.randrange(40)) for _ in range(9)]
-    return [[str(number), str(a), str(b)] for number in functions for a, b in pairs]
+    return [Input([str(number), str(a), str(b)]) for number in functions for a, b in pairs]
 
 
 # ---- 3. Variants of a structured-type template (struct, enum, Option/Result, &[u8], i64, bit intrinsics) ----
@@ -588,7 +695,9 @@ fn run_case(a: u64, b: u64, c: u32, d: u8) -> u64 {{
         n -= 1;
     }}
     {signed_snippet}
-    let tag_val = match classify(acc, d) {{
+    // `acc` alone is hardly ever a power of 2, so that nothing would reach `Tag::Zero`
+    let seen = if (d & 3) == 1 {{ 1u64 << (acc & 63) }} else {{ acc }};
+    let tag_val = match classify(seen, d) {{
         Ok(Tag::Zero) => 11u64,
         Ok(Tag::One(v)) => v.wrapping_add(23u64),
         Ok(Tag::Pair(v, m)) => v ^ ((m as u64) << 16),
@@ -614,7 +723,9 @@ fn main() {{
 
 class Comparison:
     def __init__(self, compilers: Compilers, seed: int) -> None:
-        self.compilers, self.seed, self.base = compilers, seed, without_contracts()
+        self.compilers, self.seed = compilers, seed
+        self.base = {it.name: without_contracts(it.name, it.modules) for it in SUBJECTS}
+        self.reading = self.base["slice_guard"]["main"]  # Which reads numbers
         self.findings: List[str] = []
 
     def outcome(self, name: str, modules: Dict[str, str], rattle: Ran, rust: Ran) -> str:
@@ -628,28 +739,59 @@ class Comparison:
             return "only rustc refuses"
         return "both take" if rattle.status == 0 else "both refuse"
 
-    def mutation(self, number: int) -> Tuple[str, Compared]:
-        rng, nothing = random.Random(f"{self.seed} mutation {number}"), Compared(0, 0, [])
-        modules = mutate(rng, self.base)
-        if modules == self.base:
+    def mutation(self, subject: Subject, number: int) -> Tuple[str, Compared]:
+        what, nothing = f"{subject.name}, mutation {number}", Compared(0, 0, [])
+        rng, base = random.Random(f"{self.seed} {what}"), self.base[subject.name]
+        modules = mutate(rng, subject, base)
+        if modules == base:
             return "unchanged", nothing
         with tempfile.TemporaryDirectory(dir=self.compilers.folder) as directory:
             place = Path(directory)
             write_program(place, modules)
-            taken = self.outcome(f"mutation {number}", modules, *self.compilers.check(place))
+            taken = self.outcome(what, modules, *self.compilers.check(place))
             if taken != "both take":
                 return taken, nothing
             for built in self.compilers.build(place):
                 if built.status != 0:
-                    self.findings.append(f"mutation {number} didn't build:\n{built.output[-800:]}\n{modules}")
+                    self.findings.append(f"{what} didn't build:\n{built.output[-800:]}\n{modules}")
                     return "failed to build", nothing
-            compared = compare_runs(place, inputs_of_slice_guard(rng))
-            self.findings += [f"mutation {number} at {it}\n{modules}" for it in compared.differences[:3]]
+            compared = compare_runs(place, subject.inputs(rng))
+            self.findings += [f"{what} at {it}\n{modules}" for it in compared.differences[:3]]
             return taken, compared
+
+    def misread_program(self, subject: Subject, number: int) -> bool | None:
+        """Whether the inputs show that Rattle alone got a mutation. None if it changes nothing or isn't a program."""
+        rng, base = random.Random(f"{self.seed} {subject.name}, misreading {number}"), self.base[subject.name]
+        name = rng.choice(subject.modules)
+        pattern, others = rng.choice([(OPERATOR, OPERATORS), (LITERAL, LITERALS)])
+        changed = base | {name: replace_one(rng, base[name], pattern, lambda _: rng.choice(others))}
+        if changed == base:
+            return None
+        with tempfile.TemporaryDirectory(dir=self.compilers.folder) as directory:
+            place = Path(directory)
+            write_program(place, base, changed)
+            by_rattle, by_rustc = self.compilers.build(place)
+            if by_rustc.status != 0:
+                raise Refused(f"rustc doesn't take {subject.name}:\n{by_rustc.output[-800:]}")
+            return None if by_rattle.status != 0 else bool(compare_runs(place, subject.inputs(rng), 1).differences)
+
+    def misread_arm(self, arm: str, number: int) -> bool:
+        """Whether the inputs show that Rattle alone got another text of this arm of the template."""
+        text = structured_program(f"{self.seed} structured {number}", STRUCTURED_VECTORS_PER_PROG)
+        old, new = ARMS_OF_TEMPLATE[arm]
+        if text.count(old) != 1:
+            raise Refused(f"the template no longer has {old!r} just once")
+        with tempfile.TemporaryDirectory(dir=self.compilers.folder) as directory:
+            place = Path(directory)
+            write_program(place, {"main": text}, {"main": text.replace(old, new)}, wrap_main=False)
+            for built in self.compilers.build(place):
+                if built.status != 0:
+                    raise Refused(f"structured {number} didn't build:\n{built.output[-800:]}")
+            return run_split_io([str(place / "by_rustc")], 10) != run_split_io([str(place / "by_rattle")], 10)
 
     def function(self, number: int) -> Tuple[int, str, str]:
         text = Function(f"{self.seed} function {number}", f"f{number}").text
-        modules = program_of({number: text}, self.base["main"])
+        modules = program_of({number: text}, self.reading)
         with tempfile.TemporaryDirectory(dir=self.compilers.folder) as directory:
             write_program(Path(directory), modules)
             return number, text, self.outcome(f"function {number}", {"f": text}, *self.compilers.check(Path(directory)))
@@ -659,8 +801,8 @@ class Comparison:
         first = min(functions)
         with tempfile.TemporaryDirectory(dir=self.compilers.folder) as directory:
             place = Path(directory)
-            for_rattle = program_of(changed, self.base["main"]) if changed else None
-            write_program(place, program_of(functions, self.base["main"]), for_rattle)
+            for_rattle = program_of(changed, self.reading) if changed else None
+            write_program(place, program_of(functions, self.reading), for_rattle)
             for built in self.compilers.build(place):
                 if built.status != 0:
                     raise Refused(f"the program of functions {list(functions)} didn't build:\n{built.output[-800:]}")
@@ -700,7 +842,7 @@ def main(argv: List[str] | None = None) -> int:
     parser.add_argument("--work", type=Path, required=True, help="the folder of check_verdicts.py, for the compiler")
     parser.add_argument("--compiler", type=Path, help="the bootstrapped compiler, if you have it already")
     parser.add_argument("--seed", type=int, default=20261226)
-    parser.add_argument("--mutations", type=int, default=1500, help="how many of slice_guard (default 1500)")
+    parser.add_argument("--mutations", type=int, default=1500, help="how many of each program (default 1500)")
     parser.add_argument("--functions", type=int, default=3000, help="how many random functions (default 3000)")
     parser.add_argument("--structured", type=int, default=300, help="how many variants of the structured-type template (default 300)")
     parser.add_argument("--report", type=Path, help="write the results to this file, as JSON")
@@ -713,7 +855,7 @@ def main(argv: List[str] | None = None) -> int:
             raise Refused("this needs rustc")
         with tempfile.TemporaryDirectory() as directory, ThreadPoolExecutor(os.cpu_count()) as pool:
             both = Comparison(Compilers(rattle, Path(directory)), args.seed)
-            mutations = list(pool.map(both.mutation, range(args.mutations)))
+            mutations = {it.name: list(pool.map(partial(both.mutation, it), range(args.mutations))) for it in SUBJECTS}
             checked = list(pool.map(both.function, range(args.functions)))
             taken = [(number, text) for number, text, outcome in checked if outcome == "both take"]
             starts = range(0, len(taken), FUNCTIONS_IN_A_PROGRAM)
@@ -729,25 +871,33 @@ def main(argv: List[str] | None = None) -> int:
             seen = pool.map(lambda it: both.functions(it, {n: misread(text) for n, text in it.items()}), controls)
             misreadings = sum(len(it) for it in controls)
             found = len({it.split("'")[1] for compared in seen for it in compared.differences})
+            some = range(PROGRAMS_FOR_AN_ARM)
+            arms = {it: sum(pool.map(partial(both.misread_arm, it), some)) for it in ARMS_OF_TEMPLATE}
+            subject = SUBJECTS[1]
+            changed = [it for it in pool.map(partial(both.misread_program, subject), range(200)) if it is not None]
     except (Refused, OSError, ValueError, LookupError, subprocess.SubprocessError) as error:
         print(f"[FAIL] {error}", file=sys.stderr)
         return 1
 
-    compared_mutations = [compared for outcome, compared in mutations if outcome == "both take"]
+    compared_mutations = [compared for it in mutations.values() for outcome, compared in it if outcome == "both take"]
     structured_counts = dict(Counter(outcome for outcome, _ in structured_res))
     structured_evals = sum(evals for outcome, evals in structured_res if outcome == "matched")
     result = {
         "seed": args.seed,
         "compiler_sha256": sha256_of(rattle),
         "rustc": version.output.strip(),
-        "mutations": dict(Counter(outcome for outcome, _ in mutations)),
-        "runs_of_mutations": sum(it.runs for it in compared_mutations),
+        "mutations": {name: dict(Counter(outcome for outcome, _ in it)) for name, it in mutations.items()},
+        "runs_of_mutations": {name: sum(compared.runs for _, compared in it) for name, it in mutations.items()},
         "functions": dict(Counter(outcome for _, _, outcome in checked)),
         "runs_of_functions": sum(it.runs for it in functions),
         "structured_programs": structured_counts,
         "evals_of_structured": structured_evals,
         "runs_left_out": sum(it.left_out for it in [*compared_mutations, *functions]),
-        "control": f"{found} of {misreadings} planted misreadings found",
+        "controls": {
+            "misread functions": f"{found} of {misreadings}",
+            **{f"misread arm {arm}": f"{seen} of {PROGRAMS_FOR_AN_ARM}" for arm, seen in arms.items()},
+            f"misread {subject.name}": f"{sum(changed)} of {len(changed)}",
+        },
         "findings": both.findings,
     }
     if args.report:
@@ -760,11 +910,13 @@ def main(argv: List[str] | None = None) -> int:
         advice = "Reduce each, and follow GOVERNANCE.md, principle 3."
         print(f"[FAIL] {len(both.findings)} finding(s). {advice}", file=sys.stderr)
         return 1
-    if found * 4 < misreadings or not found:  # Some of them change nothing, as in code that no input reaches
+    # Some of them change nothing, as in code that no input reaches
+    planted = [(found, misreadings), (sum(changed), len(changed)), *((it, len(some)) for it in arms.values())]
+    if any(it * 4 < count or not it for it, count in planted):
         print("[FAIL] The comparison sees too few of the misreadings that were planted.", file=sys.stderr)
         return 1
     programs_compared = len(compared_mutations) + len(taken) + structured_counts.get("matched", 0)
-    total_checks = result["runs_of_mutations"] + result["runs_of_functions"] + structured_evals
+    total_checks = sum(it.runs for it in compared_mutations) + result["runs_of_functions"] + structured_evals
     print(f"[PASS] Rattle and rustc agree on {programs_compared} programs, across {total_checks} runs/evaluations.")
     return 0
 
