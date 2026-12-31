@@ -54,23 +54,28 @@ Archive SHA-256 checksums verified locally after download:
 | `05_proved_and_errors` | `//compiler:proved`, `//compiler:verdicts`, `//tests/errors/...` | PASS (307/307; 289/289) | `51m 58s` | `19.61 GiB` | `//compiler:proved` `2906.0s` (307/307), `//compiler:verdicts` `208.8s`, `//tests/errors/...` `3.6s` (289/289) |
 | `06_all_tests` | `bazel test --define checked=off //...` | **4,092 / 4,095 PASS** | `149m 06s` | `17.66 GiB` | Only 3 failures, all under `//tests/language/long_tuples` (`long_tuples.baseline_test`, `long_tuples_interpreter_test`, `long_tuples_test`), caused by pre-existing PR `#31` (`de832370d`) removing `Default` on >12-tuples (`main.rt:189`). Zero `KD-008` regressions |
 | `07_cold_bootstrap` | Zero-cache `./bootstrap.sh` (no seed) | **PASS** | `255m 02s` | `20.28 GiB` | All 6 binaries bit-for-bit identical to `01_inc_bootstrap` (`7793d22c…`) |
-| `08_long_tuples_retest` | Separate copy + `long_tuples_test.patch` + `bazel test --define checked=off //tests/language/long_tuples/...` using cold-bootstrapped `build/rattle` | **PASS (6/6)** | `7m 07s` | `17.27 GiB` | All 3 `long_tuples` targets and all 3 `long_tuples/proved` targets pass (`exit 33` / exact `stdout` match); fix tracked in a separate PR |
+| `08_long_tuples_retest` | Separate copy + `long_tuples_test.patch` + `bazel test --define checked=off //tests/language/long_tuples/...` using cold-bootstrapped `build/rattle` | **PASS (6/6)** | `7m 07s` | `17.27 GiB` | All 3 `long_tuples` targets and all 3 `long_tuples/proved` targets pass (`exit 33` / exact `stdout` match); fix merged in PR `#47` (`53dd78527`) |
 
 ---
 
 ## 4. Local End-to-End Verification with New Compiler (`7793d22c…`)
 
-After harvesting `rattle-682e71a06` (`7793d22c…`) and deleting the cloud VM, full local verification was run on a 12-core Linux `7.0.0-48-generic` workstation on a merged test tree combining `682e71a06` + `origin/main` (`eaca16874`, including `safetensors_check`) + the RFC-0008 switch changes:
+After harvesting `rattle-682e71a06` (`7793d22c…`) and deleting the cloud VM, full local verification was run on a 12-core Linux `7.0.0-48-generic` workstation on the merged `fix/kd008-compiler-t3` branch combining `682e71a06` + `origin/main` (`53dd78527`, including `safetensors_check` and PR `#47`) + the RFC-0008 switch changes:
 
-1. **Gate 2 (T3 `antt` + `antt-core`)**:
+0. **Archive Extraction Check (`check_verdicts.download_compiler`)**:
+   - Verified both `rattlex-bootstrap-cold-682e71a06.tar.gz` and `rattlex-bootstrap-inc-682e71a06.tar.gz` contain exact member path `build/rattle` (no leading `./`), and `check_verdicts.download_compiler` extracts `build/rattle` with SHA-256 `7793d22cee80a39d3ca39f517c5d00fb583d508ac5b482bb992b70db9dad7625` on both archives.
+1. **Gate 1 & Gate 3**:
+   - Gate 1 (`check_assumptions.py --strict-tier2` with PR-diff check against `53dd78527`): **PASS** (`0` violations, `147` locked files in `SPEC_LOCK.sha256`, `94/94` script unit tests, `0` contract-pattern hits).
+   - Gate 3 (`run_c_suites.py --sanitize`, FFI guard, `safetensors`, `gate3_end_to_end.py`): **PASS** (`11/11` C suites, `13/13` FFI, `5/5` safetensors, `14/14` Gate 3 E2E).
+2. **Gate 2 (T3 `antt` + `antt-core`)**:
    - `check_proofs.py`: **PASS** (47 substantive theorems + 2 boundary stubs, 333 public names, both kernels, 0 axioms)
-   - `gate2_end_to_end.py`: **16/16 PASS** (`351.5s`, including all second-batch AnTT fixes)
-2. **Gate 4 (`check_verdicts.py --compiler rattle-682e71a06 --caches ...`)**:
+   - `gate2_end_to_end.py`: **16/16 PASS** (including all second-batch AnTT fixes)
+3. **Gate 4 (`check_verdicts.py --compiler rattle-682e71a06 --caches ...`)**:
    - `safetensors_check`: **PASS**, verdict SHA-256 `36861dfba27bdc0f009c763c302e26dcb01273699f8e3ce6f841a68e4d3a383c` (60 examples + 6,000 files `[(0, 1614), (1, 4386)]`) — bit-identical to `bootstrap-af61b0992`
    - `slice_guard`: **PASS**, verdict SHA-256 `5d2d857b99a7a7901058d52f4dfe64d03dc4b3749b3f46cb33bd75a3b981c03c` (16 examples + 6,000 cases) — bit-identical to `bootstrap-af61b0992`
-3. **Gate 4 End-to-End (`gate4_end_to_end.py`, `--min-tests 13`)**:
-   - **13/13 PASS** (`72.2s`): all attacks on `slice_guard`, all 5 `KD-007` reproducers + `tuple_default`, **8/10 `KD-008` + 2/2 root `pub const` directly refused by `7793d22c…`** (non-crash), **2/10 private-constant cases** confirmed still open in compiler, **12/12 + 3 injected patterns** refused by `check_contract_patterns.py`, and **289/289 `rattle/tests/errors/`** exact stderr match.
-4. **Independent Dual-Kernel Recheck (`recheck_verdicts.py`, `judge` + `proved` + AnTT-proved backend, zero trust in compiler)**:
+4. **Gate 4 End-to-End (`gate4_end_to_end.py`, `--min-tests 13`)**:
+   - **13/13 PASS**: all attacks on `slice_guard`, all 5 `KD-007` reproducers + `tuple_default`, **8/10 `KD-008` + 2/2 root `pub const` directly refused by `7793d22c…`** with per-case diagnostic regex assertions (`would match anything in a pattern` / `this pattern binds a variable spelled like a constructor`, non-crash, and no missing-proof errors), **2/10 private-constant cases** confirmed still open in compiler, **12/12 + 3 injected patterns** refused by `check_contract_patterns.py`, and **289/289 `rattle/tests/errors/`** exact stderr match.
+5. **Independent Dual-Kernel Recheck (`recheck_verdicts.py`, `judge` + `proved` + AnTT-proved backend, zero trust in compiler)**:
    - `safetensors_check`: **PASS**, rechecked executable SHA-256 `cef3564965d343d2565e8136872870abe2ce230dd5f3cc6fc2065e71dbdaf6ab` (`0` uncompiled functions; 60 examples + 6,000 files)
    - `slice_guard`: **PASS**, rechecked executable SHA-256 `5b111f861d81899d6fe19d556c5a48b64e4395a50ec9c28f246dc80c2afaef63` (`0` uncompiled functions; 16 examples + 6,000 cases)
 

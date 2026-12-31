@@ -40,14 +40,18 @@ EVIDENCE = ROOT / "docs" / "audit_logs" / "evidence" / "2026-12-25-compiler-read
 OPEN_DEFECT = ROOT / "docs" / "audit_logs" / "evidence" / "2026-12-26-kd008-contract-patterns"
 PUB_CONST_DEFECT = ROOT / "docs" / "audit_logs" / "evidence" / "2026-12-30-kd008-pub-const"
 KD008_COMPILER_REFUSED = (
-    "let_enum_path",
-    "let_limit",
-    "let_literal_u8",
-    "let_rust_path",
-    "result_typo_eror",
-    "spec_literal_u8",
-    "spec_rust_const",
-    "typo_second_arm",
+    ("let_enum_path", r"`Color::Red` would match anything in a pattern"),
+    ("let_limit", r"`LIMIT` would match anything in a pattern"),
+    ("let_literal_u8", r"`1u8` would match anything in a pattern"),
+    ("let_rust_path", r"`u8::MAX` would match anything in a pattern"),
+    ("result_typo_eror", r"this pattern binds a variable spelled like a constructor: `Eror`"),
+    ("spec_literal_u8", r"`5u8` would match anything in a pattern"),
+    ("spec_rust_const", r"`LIMIT` would match anything in a pattern"),
+    ("typo_second_arm", r"this pattern binds a variable spelled like a constructor: `Non`"),
+)
+PUB_CONST_COMPILER_REFUSED = (
+    ("pub_lower_const", r"`limit` would match anything in a pattern"),
+    ("pub_single_cap", r"`N` would match anything in a pattern"),
 )
 KD008_COMPILER_STILL_OPEN = ("lower_const", "single_cap")
 ERROR_TESTS = ROOT / "rattle" / "tests" / "errors"
@@ -259,21 +263,22 @@ class TestGate4EndToEnd(unittest.TestCase):
         self.assertEqual(len(cases), 10)
         self.assertEqual(
             {case.name for case in cases},
-            set(KD008_COMPILER_REFUSED) | set(KD008_COMPILER_STILL_OPEN),
+            {name for name, _ in KD008_COMPILER_REFUSED} | set(KD008_COMPILER_STILL_OPEN),
         )
-        for name in KD008_COMPILER_REFUSED:
+        for name, pattern in KD008_COMPILER_REFUSED:
             with self.subTest(reproducer=name):
-                with self.assertRaises(Refused) as caught:
+                with self.assertRaisesRegex(Refused, pattern) as caught:
                     self.prove_evidence(OPEN_DEFECT / name)
                 self.assertNotRegex(str(caught.exception), "failed with status")  # A crash is no refusal
 
         pub_cases = sorted(main.parents[1] for main in PUB_CONST_DEFECT.glob("*/src/main.rt"))
-        self.assertEqual([case.name for case in pub_cases], ["pub_lower_const", "pub_single_cap"])
-        for case in pub_cases:
-            with self.subTest(reproducer=case.name):
-                with self.assertRaises(Refused) as caught:
-                    self.prove_evidence(case)
+        self.assertEqual([case.name for case in pub_cases], [name for name, _ in PUB_CONST_COMPILER_REFUSED])
+        for name, pattern in PUB_CONST_COMPILER_REFUSED:
+            with self.subTest(reproducer=name):
+                with self.assertRaisesRegex(Refused, pattern) as caught:
+                    self.prove_evidence(PUB_CONST_DEFECT / name)
                 self.assertNotRegex(str(caught.exception), "failed with status")  # A crash is no refusal
+                self.assertNotRegex(str(caught.exception), "goals that proofs/ doesn't answer")
 
     def test_kd_008_remaining_two_are_still_open(self) -> None:
         """The two unreferenced private-constant KD-008 cases remain open in the compiler (guarded by Gate 1/4)."""

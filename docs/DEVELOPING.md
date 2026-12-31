@@ -125,7 +125,7 @@ Give each a new `--seed` for a release, or it finds nothing that it didn't find 
 
 The last one also lists the branches of `safetensors_check` that its test never takes. If you change the program and it names a new one, add an example to `test_program.py`. If nothing can take the branch, say why in `NEVER_TAKEN`.
 
-**If anything in `rattle/library/` or `rattle/compiler/` has changed since the last release**, also run all of upstream's tests once, with the compiler of the new release. CI runs only those in `rattle/tests/errors/`. Upstream says that this takes about 90 minutes on 12 cores, 32 GiB of memory and 100 GB of disk, so it fits in with a bootstrap. In `rattle/`:
+**If anything in `rattle/library/` or `rattle/compiler/` has changed since the last release**, also run all of upstream's tests once, with the compiler of the new release. CI runs only those in `rattle/tests/errors/`. Upstream says that this takes about 90 minutes on 12 cores, 32 GiB of memory and 100 GB of disk (on `682e71a06`, 12 cores took 149 minutes and peaked at 17.66 GiB), so it fits in with a bootstrap. In `rattle/`:
 
 ```bash
 bazel test --define checked=off //...
