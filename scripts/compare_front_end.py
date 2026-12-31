@@ -168,9 +168,10 @@ def for_rustc(text: str) -> str:
     for old, new in (
         ("#![total]\n", ""),
         ("#![never_panics]\n", ""),
-        ("#[never_panics]\n", ""),
         ("use std::env::{self, Args};", "mod shim;\nuse shim::{self as env, Args};"),
         ("use std::io::{self, Errno};\nuse std::os::linux;", "mod shim;\nuse shim::{self as io, Errno, linux};"),
+        # Only here. rustc has to refuse one that a mutation has put where no attribute may stand
+        ("#[never_panics]\nfn main() -> u8", "fn main() -> u8"),
         ("fn main() -> u8", "fn rattle_main() -> u8"),
     ):
         text = text.replace(old, new)
