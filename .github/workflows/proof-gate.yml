@@ -236,7 +236,8 @@ jobs:
           if [ "${{ github.event_name }}" = "pull_request" ] && \
             git diff --quiet "origin/${{ github.base_ref }}...HEAD" -- \
               .github antt docs/audit_logs/evidence/2026-12-25-compiler-readings \
-              docs/audit_logs/evidence/2026-12-26-kd008-contract-patterns rattle runtime/ffi_guard scripts verified_libs \
+              docs/audit_logs/evidence/2026-12-26-kd008-contract-patterns \
+              docs/audit_logs/evidence/2026-12-30-kd008-pub-const rattle runtime/ffi_guard scripts verified_libs \
               x86-model; then
             CHANGED="false"
             echo "[SKIP] Nothing that Gate 4 reads differs from ${{ github.base_ref }}, where it runs on every push."
@@ -252,7 +253,7 @@ jobs:
         run: |
           RATTLEX_VERDICTS="${RUNNER_TEMP}/verdicts" python3 -I scripts/run_unittest_guarded.py \
             --root-dir scripts \
-            --min-tests 12 \
+            --min-tests 13 \
             gate4_end_to_end.py
 
       - name: Hand the proofs to the recheck

@@ -137,7 +137,7 @@ flowchart LR
 | `P0-01` | Fork `anthropics/rattle` (`3237c149`)、治理建账、基线冷/增量自举与编译器 307/307 证明测试验收 | 无 | `Done (af61b0992 Cold === Inc 2f959390... + 307/307 Compiler Proofs + 289/289 Errors + 13/13 antt-facade PASS)`（编译器本体判定只到 MIR，且以 141 条 AnTT 接口公理为条件） | 基线 | [NOTICE](./NOTICE) · [RFC-0006](./rfcs/0006-new-compiler-for-gate-4.md) · [审计记录](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md) · [Issue #2](https://github.com/rattlex-org/rattlex/issues/2) |
 | `P0-02` | 上线 Proof-Gated CI 门禁（默认全审 `CODEOWNERS`、`SPEC_LOCK`、双核签名锁+禁未登记定理、隔离 Python + 禁 `.cargo/config*`、全套 Gate 3、检查机器码 `verdict` 的 Gate 4 及其双核复查） | `P0-01` | `Done`（CI 中 Gate 4 约 10 分钟，双核复查另约 15 分钟） | 基础设施 | [proof-gate.yml](./.github/workflows/proof-gate.yml) · [PR #1](https://github.com/rattlex-org/rattlex/pull/1) |
 | `P0-03` | 落地目标机器抽象接口（Target Machine Interface）架构边界 | `P0-01` | `RFC Draft`（`v0.2` 没有任务用到它，暂不定稿） | 架构 | [rfcs/0001-target-machine-interface.md](./rfcs/0001-target-machine-interface.md) |
-| **`P0-04`** | **上游漏洞追踪与前端/AnTT 负向回归库（贯穿 `v0.1`–`v1.0`）** | `P0-02` | `Active (Pinned #11; #1446/#1451/#1452 已修; PR #28 引入 12 项 AnTT 修复; PR #31 + RFC-0006 更换 Gate 4 编译器并闭环 KD-007)` | 基础设施 | [Issue #11](https://github.com/rattlex-org/rattlex/issues/11) · [tests/soundness_regressions/](./tests/soundness_regressions/) |
+| **`P0-04`** | **上游漏洞追踪与前端/AnTT 负向回归库（贯穿 `v0.1`–`v1.0`）** | `P0-02` | `Active (Pinned #11; #1446/#1451/#1452 已修; PR #28 引入 12 项 AnTT 修复; PR #31 + RFC-0006 闭环 KD-007; PR #43 引入 7 项 AnTT 修复; RFC-0008 更换 v0.2 编译器并关闭 KD-008 的 8/10 + 根级 pub const)` | 基础设施 | [Issue #11](https://github.com/rattlex-org/rattlex/issues/11) · [tests/soundness_regressions/](./tests/soundness_regressions/) |
 
 ### Track U：原版 Rattle 语言核心验证与修复轨（贯穿 `v0.1` → `v1.0`）
 
@@ -158,7 +158,7 @@ flowchart LR
 > **`v0.2` 的范围（2026-12-28）**：`v0.2` 只做两件事。
 >
 > 1. **第二个 `Tier 2` 程序 `safetensors_check`**（`P2-03a`，[RFC-0007](./rfcs/0007-safetensors-header-check.md)）：检查 `safetensors` 文件的文件头。
-> 2. **清掉第二批高危缺陷**：引入 AnTT 的 7 项修复，修好 `KD-008`，自举一次并更换 Gate 4 的编译器（另有 RFC）。
+> 2. **清掉第二批高危缺陷**：引入 AnTT 的 7 项修复，修好 `KD-008`，自举一次并更换 Gate 4 的编译器（[RFC-0008](./rfcs/0008-v0-2-compiler-for-gate-4.md)）。
 >
 > 另有两件小事：发版检查扩到 `safetensors_check`，并检查有没有分支从未跑到；用一天摸清放开文件映射（`P2-01`）要改多少证明，结果不影响发版。
 >

@@ -1,10 +1,10 @@
-# RFC-0008：更换 Gate 4 的编译器（`v0.2` 健全性自举）
+# RFC-0008：更换 Gate 4 的编译器（`bootstrap-682e71a06`，`v0.2` 健全性自举）
 
-- **状态**：`Draft`（待云端冷/增量自举完成并填入实测哈希、307/307 编译器证明与 289 项错误测试结果后转 `Accepted`）
+- **状态**：`Accepted`（自合入 `main` 起）
 - **关联蓝图节点**：`U1-02`、`P0-02`、`P0-04`
-- **作者**：`@jlogos-dev`（由 Gemini 起草草案，Claude 交叉主审）
+- **作者**：`@jlogos-dev`（由 Gemini 起草并完成云端自举与本机复验，Claude 交叉主审）
 - **审阅签字**：`v0.x` 启动期由核心维护者单签，合入本 RFC 的合并请求即为签字
-- **创建日期**：`2026-12-29`
+- **创建日期**：`2026-12-29`（2026-12-30 完成云端增量/冷自举与本机双核复查验收）
 
 ---
 
@@ -58,17 +58,17 @@ Gate 4 当前使用 `v0.1.0` 自举得到的编译器 `2f959390…`（发布页 
 
 | | 旧 | 新 |
 | :--- | :--- | :--- |
-| 来源提交 | `af61b09924b7a77c38bb23767472e7bc1b07fbe5` | `[待云端自举后填入完整提交哈希]`（须以合并提交保留在 `main` 历史中） |
-| 发布页 | [`bootstrap-af61b0992`](https://github.com/rattlex-org/rattlex/releases/tag/bootstrap-af61b0992) | `[待云端自举后填入 bootstrap-<short> 链接]` |
-| `build/rattle` 的 SHA-256 | `2f9593909acfbb3d97d6bf6ff5d1d55f74d72ba9f1b2b7b7b331bc5c32206944` | `[待云端自举后填入]` |
-| 增量自举种子 | 旧编译器 `b60672d0…` | 旧编译器 `2f959390…` |
-| 不用种子的冷自举 | 已执行并与增量版逐字节一致 | `[待云端自举后填入：须确认 stage2..5 与 build/rattle 逐字节一致]` |
+| 来源提交 | `af61b09924b7a77c38bb23767472e7bc1b07fbe5` | `682e71a06fbcc443c6fa96ba49cb56e3ea04edc4`（以合并提交保留在 `main` 历史中，自举后未经改写） |
+| 发布页 | [`bootstrap-af61b0992`](https://github.com/rattlex-org/rattlex/releases/tag/bootstrap-af61b0992) | [`bootstrap-682e71a06`](https://github.com/rattlex-org/rattlex/releases/tag/bootstrap-682e71a06) |
+| `build/rattle` 的 SHA-256 | `2f9593909acfbb3d97d6bf6ff5d1d55f74d72ba9f1b2b7b7b331bc5c32206944` | `7793d22cee80a39d3ca39f517c5d00fb583d508ac5b482bb992b70db9dad7625` |
+| 增量自举种子 | 旧编译器 `b60672d0…` | 旧编译器 `2f959390…`（`bootstrap-af61b0992`） |
+| 不用种子的冷自举 | 已执行并与增量版逐字节一致 | **已执行（清零 `~/.cache/bazel`、`rattle/build`、`antt/target` 与旧种子），`image`、`stage2..5/rattle` 与最终 `build/rattle` 全部 6 个产物与增量版逐字节完全一致** |
 
 切换本身在同一个 PR 中完成以下更新：
-- 更新 `scripts/check_verdicts.py` 中的 `COMPILER_URL` 与 `COMPILER_SHA256`；
-- 更新 `scripts/gate4_end_to_end.py` 中现有的 `test_kd_008_is_still_open`（现断言旧编译器接受全部 10 组样例，换编译器后须改为断言新编译器直接拒绝其中 8 组、仅仍接受 `single_cap/` 与 `lower_const/` 这 2 组），并接入 [`docs/audit_logs/evidence/2026-12-30-kd008-pub-const/`](../docs/audit_logs/evidence/2026-12-30-kd008-pub-const/) 中的 2 组程序级根 `pub const` 回归测试，同时保留 `test_kd_008_gate_refuses_all_ten_reproducers` 对全部 10 组样例的门禁检查；
-- 同步更新 `TRUST_LEDGER.md`（注明 8/10 由编译器本体关闭、2/10 及第 2.2 节边界由门禁兜底）、`CHANGELOG.md`（填入发布标签与哈希）与 `SPEC_LOCK.sha256`；
-- **提交历史保留规则**：云端自举完成之后，本分支**不得再执行 `rebase` 或改写任何提交**，以确保上表登记的来源提交完整保留在历史中；若其他 PR（例如 T5）先行合入 `main` 导致冲突，须通过将 `main` 合并进本分支的方式解决，且最终 PR 须采用合并提交（merge commit）合入，禁止 squash。
+- 更新 `scripts/check_verdicts.py` 中的 `COMPILER_URL`（指向 `bootstrap-682e71a06/rattlex-bootstrap-cold-682e71a06.tar.gz`）与 `COMPILER_SHA256`（`7793d22cee80a39d3ca39f517c5d00fb583d508ac5b482bb992b70db9dad7625`）；
+- 更新 `scripts/gate4_end_to_end.py`（`--min-tests 12 → 13`）：将原 `test_kd_008_is_still_open` 拆分为 `test_kd_008_compiler_refuses_eight_and_pub_const`（断言新编译器直接非崩溃拒绝原 10 组 `KD-008` 中的 8 组以及 [`docs/audit_logs/evidence/2026-12-30-kd008-pub-const/`](../docs/audit_logs/evidence/2026-12-30-kd008-pub-const/) 中的 2 组根 `pub const` 样例）与 `test_kd_008_remaining_two_are_still_open`（断言未引用私有常量 `single_cap/`、`lower_const/` 仍由门禁兜底），并将 `docs/audit_logs/evidence/2026-12-30-kd008-pub-const` 接入 `.github/workflows/proof-gate.yml` 的 Gate 4 触发路径，同时保留 `test_kd_008_gate_refuses_all_ten_reproducers` 对全部 10 + 2 组样例的门禁检查；
+- 同步更新 `TRUST_LEDGER.md`、`tests/soundness_regressions/known_fail/KD-008-unchecked-contract-patterns.md`、`docs/audit_logs/2026-12-30-v0-2-bootstrap-and-compiler-switch.md`、`CHANGELOG.md`、`README*`、`docs/DEVELOPING.md` 与 `SPEC_LOCK.sha256`；
+- **提交历史保留规则**：云端自举完成之后，本分支**不得再执行 `rebase` 或改写任何提交**，以确保上表登记的来源提交 `682e71a06` 完整保留在历史中；与其他 PR 的冲突须通过将 `main` 合并进本分支解决，且最终 PR 须采用合并提交（merge commit）合入，禁止 squash。
 
 ---
 
@@ -76,7 +76,9 @@ Gate 4 当前使用 `v0.1.0` 自举得到的编译器 `2f959390…`（发布页 
 
 - 不改任何 `.spec`、已锁定定理陈述、程序保证或外部假设。
 - 不改 `rattle/logic/`、不改 `antt/kernels/proved/`（与 `v0.1.1` 逐字节相同）、不改任何 `.rt` 编译器源码（FFI 公理数保持 141 条不变）。
-- `verified_libs/slice_guard` 无需任何源码改动即可通过新编译器证明与双核复查；其产出可执行文件哈希将在自举后实测核对并记录。
+- 两个已验证 `.rt` 程序均无需改动源码即通过新编译器证明与独立双核复查，且产物可执行文件哈希与旧编译器逐字节完全一致：
+  - `verified_libs/slice_guard`：Gate 4 `verdict` `5d2d857b99a7a7901058d52f4dfe64d03dc4b3749b3f46cb33bd75a3b981c03c`，双核复查可执行文件 `5b111f861d81899d6fe19d556c5a48b64e4395a50ec9c28f246dc80c2afaef63`（16 样例 + 6,000 组输入与 `slice_guard.h` 一致）；
+  - `verified_libs/safetensors_check`：Gate 4 `verdict` `36861dfba27bdc0f009c763c302e26dcb01273699f8e3ce6f841a68e4d3a383c`，双核复查可执行文件 `cef3564965d343d2565e8136872870abe2ce230dd5f3cc6fc2065e71dbdaf6ab`（60 样例 + 6,000 个随机文件与规格一致）。
 
 ---
 
@@ -104,18 +106,20 @@ Gate 4 当前使用 `v0.1.0` 自举得到的编译器 `2f959390…`（发布页 
 | `antt` 工作区编译与单测（`--locked`） | PASS（6,349 + 28） | `antt-elab` 改动相对初审版逐字节不变：`cargo check --locked --workspace --tests` 零警告零错误，`antt-elab --lib` **6,349 通过 / 0 失败 / 43 忽略**，受改动 3 组 `antt` 集成测试 **28/28 通过**，`antt/tools/codes-page/codes.py --check` 通过；`antt/kernels/proved/` 相对 `v0.1.1` 为 0 字节改动 |
 | Gate 1 与 Gate 2（基于 `main` `39939d9a8`，使用新编译 T3 `antt`/`antt-core`） | PASS | `check_assumptions.py --strict-tier2` 53 文件 0 违规；`scripts/test_*.py` **94/94 通过**；`check_proofs.py` 通过（41 条实质定理 + 2 项边界桩 + 166 公开名，双核、0 公理）；`gate2_end_to_end.py` **16/16 通过** |
 
-### 5.2 云端自举与全量验收（待维护者单独批准启动云主机后按以下快速失败顺序执行）
+### 5.2 云端自举与全量验收（2026-12-30，提交 `682e71a06`）
 
-为在任何一步失败时尽早止损、避免在最昂贵的冷自举（约 4 小时）上浪费额度，云端按以下 6 步顺序执行：
+所有云端构建与验证于 2026-12-30 在干净 GCP `n2-custom-12-65536`（12 vCPU Intel Xeon AVX2/AVX-512 VNNI、62 GiB RAM、217 GiB 磁盘、Debian 13 `Linux 6.12.121+deb13-cloud-amd64`、`gcc 14.2.0`、`bazel 9.3.1`、`rustc 1.99.0-nightly d453bdd8f`）完成，完整日志与哈希清单留档于 [`docs/audit_logs/2026-12-30-v0-2-bootstrap-and-compiler-switch.md`](../docs/audit_logs/2026-12-30-v0-2-bootstrap-and-compiler-switch.md) 与发布页 [`bootstrap-682e71a06`](https://github.com/rattlex-org/rattlex/releases/tag/bootstrap-682e71a06)：
 
 | 顺序 | 检查项 | 结果 | 耗时 | 内存峰值 |
-| :---: | :--- | :---: | :---: | :---: |
-| 1 | 增量自举（Stage 4 === Stage 5）与 `//compiler/antt-facade/...`（13 个套件） | `[待运行]` | — | — |
-| 2 | 10 组 `KD-008` 样例（断言 8 拒 2 过）+ 2 组根 `pub const` 样例（`docs/audit_logs/evidence/2026-12-30-kd008-pub-const/`）+ `slice_guard` Gate 4 及双核复查 | `[待运行]` | — | — |
-| 3 | `//compiler/backend/codegen/optimizing/passes/simplify:simplify_test`（优先验证 `CV`/`HV` 改名）与 `//tests/programs/cat` | `[待运行]` | — | — |
-| 4 | `//compiler:proved` 与 `//compiler:verdicts`（307/307）及 `//tests/errors/...`（289/289） | `[待运行]` | — | — |
-| 5 | `bazel test --define checked=off //...`（逻辑、标准库与示例的全部证明和测试，对照 `rattle/README.md`） | `[待运行]` | — | — |
-| 6 | 无种子冷自举（验证 `build/rattle` 与步骤 1 增量版逐字节完全一致） | `[待运行]` | — | — |
+| :---: | :--- | :--- | :---: | :---: |
+| 1 | 增量自举（Stage 4 === Stage 5 === `7793d22c…`）与 `//compiler/antt-facade/...`（13 个套件） | **PASS**（自举 + 13/13） | `48m 37s` + `7m 10s` | `9.97 GiB` / `9.56 GiB` |
+| 2 | 10 组 `KD-008`（8 拒 2 边界）+ 2 组根 `pub const`（2/2 拒）+ 3 组 `KD-007`（3/3 拒）+ `slice_guard` Gate 4（`5d2d857b…`） | **PASS**（云端脚本遗漏 `--caches` 参数，双核复查于本机补跑通过，见下） | `15m 00s` | `9.98 GiB` |
+| 3 | `//compiler/backend/codegen/optimizing/passes/simplify:simplify_test`（33 处 `cv`/`hv` 改名）与 `//tests/programs/cat` | **PASS** | `10m 37s` | `22.61 GiB` |
+| 4 | `//compiler:proved` 与 `//compiler:verdicts`（**307/307**）及 `//tests/errors/...`（**289/289**） | **PASS**（307/307；289/289） | `51m 58s` | `19.61 GiB` |
+| 5 | `bazel test --define checked=off //...`（全部逻辑、标准库与示例证明和测试） | **4,092 / 4,095 PASS**；仅 `//tests/language/long_tuples` 3 项因既有 PR `#31`（`de832370d`）移除 >12 元组 `Default` 构建失败（0 条 `KD-008` 回归） | `149m 06s` | `17.66 GiB` |
+| 6 | **零缓存无种子冷自举**（清零 `~/.cache/bazel`、`rattle/build`、`antt/target`、`~/seed` 后执行 `./bootstrap.sh`） | **PASS**：`image`、`stage2..5/rattle`、`build/rattle` 全部 6 个产物与步骤 1 **逐字节完全一致**（`7793d22c…`） | `255m 02s` | `20.28 GiB` |
+| 7 | 独立副本打上 `long_tuples_test.patch` 后用冷自举新编译器 `7793d22c…` 补跑 `//tests/language/long_tuples/...` | **PASS**（**6/6** 全部通过，含 `proved` 3 项；该测试修复单开 PR 合入） | `7m 07s` | `17.27 GiB` |
+| 8 | 本机独立验收（12 核 Linux `7.0.0-48-generic`，合入 `main` 含 `safetensors_check` 的临时工作树 + 新编译器 `7793d22c…` + T3 `antt`/`antt-core`） | **PASS**：Gate 2（47 条实质定理、16/16 `gate2_end_to_end.py`）、Gate 4（`slice_guard` `5d2d857b…` + `safetensors_check` `36861dfb…`）、`gate4_end_to_end.py` **13/13**（`72.2s`，含 289 项报错与 8+2+2 `KD-008`）、独立双核复查 `recheck_verdicts.py`（`slice_guard` `5b111f86…` + `safetensors_check` `cef35649…`）全部通过 | `32m 09s`（Gate 4 + 13 项 E2E + 两程序双核复查） | — |
 
 ---
 

@@ -48,13 +48,13 @@ ROOT = Path(__file__).resolve().parents[1]
 PROGRAMS = Path("verified_libs")
 CORE = "rattlex_core"  # The only library that programs add to Rattle's own
 
-# RattleX's own bootstrap of commit af61b0992 (cold === incremental). RFC-0006 records this replacement.
+# RattleX's own bootstrap of commit 682e71a06 (cold === incremental). RFC-0008 records this replacement.
 COMPILER_URL = (
     "https://github.com/rattlex-org/rattlex/releases/download/"
-    "bootstrap-af61b0992/rattlex-bootstrap-inc-af61b0992.tar.gz"
+    "bootstrap-682e71a06/rattlex-bootstrap-cold-682e71a06.tar.gz"
 )
 COMPILER_MEMBER = "build/rattle"
-COMPILER_SHA256 = "2f9593909acfbb3d97d6bf6ff5d1d55f74d72ba9f1b2b7b7b331bc5c32206944"
+COMPILER_SHA256 = "7793d22cee80a39d3ca39f517c5d00fb583d508ac5b482bb992b70db9dad7625"
 
 LIBRARY = Path("rattle") / "library"
 LIBRARY_BELOW_PROGRAMS = "std"
