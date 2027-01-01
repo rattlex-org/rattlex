@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/rattlex-org/rattlex/actions/workflows/proof-gate.yml"><img src="https://github.com/rattlex-org/rattlex/actions/workflows/proof-gate.yml/badge.svg" alt="Proof-Gate CI" /></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-blue.svg" alt="License: Apache-2.0" /></a>
-  <a href="https://github.com/rattlex-org/rattlex/releases/tag/v0.1.1"><img src="https://img.shields.io/badge/Release-v0.1.1-brightgreen.svg" alt="Release: v0.1.1" /></a>
+  <a href="https://github.com/rattlex-org/rattlex/releases/tag/v0.2.0"><img src="https://img.shields.io/badge/Release-v0.2.0-brightgreen.svg" alt="Release: v0.2.0" /></a>
   <a href="https://github.com/rattlex-org/rattlex/issues"><img src="https://img.shields.io/badge/PRs-Humans%20%26%20AI%20Agents-E8792A.svg" alt="PRs Welcome: Humans & AI Agents" /></a>
 </p>
 
@@ -61,7 +61,7 @@ python3 -I scripts/run_unittest_guarded.py --root-dir prototypes/ffi_guard_pytho
 python3 -I scripts/run_unittest_guarded.py --root-dir verified_libs/safetensors --min-tests 5 test_safetensors_parser.py
 
 # 3. Gate 2 (Linux or macOS + Rust/Cargo): check all AnTT proofs with both kernels, against the locked theorems and pending goals
-#    The build takes about 5 minutes on 4 cores, and the check about 4 seconds
+#    The build takes about 5 minutes on 4 cores, and the check less than a minute
 cargo build --manifest-path antt/Cargo.toml --bin antt --bin antt-core
 python3 -I scripts/check_proofs.py
 
@@ -91,7 +91,7 @@ We keep our verified claims 100% honest and machine-checkable:
 | **>128 GiB Arena Heap** (`Bitmap64`, `SegmentAddr`, `vma_128gib_stress`) | 🟢 15 theorems (`P1-01b/c`, Tier 0.5) | 🟢 Real `.rt` `library/heap` VMA probe (one mapping per alternating `>= 1.50 MiB` block, so allocation [can fail after ~65,520 blocks](./docs/audit_logs/2026-12-22-bootstrap-and-compiler-proofs.md#whether-an-allocation-fails-varies-from-run-to-run-added-2026-12-23) at `max_map_count=65,530`) + C `test_bitmap64.c` | 🔵 Not started (Issue `#3`) |
 | **Guarded Python / C `.so` FFI** (`SliceGuard`, `Tainted<T>`) | 🟢 10 theorems (`P1-02a`, Tier 0.5) | 🟡 C `slice_guard.h` + Python RLE (`RXZ1`) prototype | 🟢 **First verdict: [`slice_guard`](./verified_libs/slice_guard/)**, a program that is proved for every input, checked again by both kernels without the compiler, and also tests the C guard (Gate 4, `Tier 2`). Next: the `.so` wrapper |
 | **NUMA `SYS_mbind` Whitelist** (`NumaModel`, `ASM-003`) | 🟢 5 theorems (`P1-03a`, strict `< 2^64`) + 1 `ASM-003` stub | 🟡 278 cases on a real kernel, each policy read back, 32 MiB zero-mutation | 🔵 Wire syscall whitelist into runtime |
-| **Zero-Copy Read-Only `mmap` SafeTensors** (`SafeTensors`, `ASM-002`) | 🟢 5 theorems (`P2-01/03`) + 1 `ASM-002` stub | 🟡 C parser agrees with a second reader on 179,000 files; `F_SEAL_WRITE` EPERM | 🟢 **[`safetensors_check`](./verified_libs/safetensors_check/)**, a program that says whether a file's header is good, proved for every input and checked again by both kernels (Gate 4, `Tier 2`). It reads its input, and maps nothing. Next: the loader |
+| **Zero-Copy Read-Only `mmap` SafeTensors** (`SafeTensors`, `SafeTensorsHeader`, `ASM-002`) | 🟢 11 theorems (`P2-01/03`) + 1 `ASM-002` stub | 🟡 C parser agrees with a second reader on 179,000 files; `F_SEAL_WRITE` EPERM | 🟢 **[`safetensors_check`](./verified_libs/safetensors_check/)**, a program that says whether a file's header is good, proved for every input and checked again by both kernels (Gate 4, `Tier 2`). It reads its input, and maps nothing. Next: the loader |
 | **Low-Precision `FP16/BF16/FP8` & AVX2/VNNI** (`QuantMath`) | 🟢 6 theorems (`P3-01/02`, symbolic bounds) | 🟡 C harness: 65,536-dim `i32` overflow-free + 1k AVX2/VNNI diff | 🔴 Compiler intrinsic lowering |
 | **Multi-Architecture Target Interface** (`RFC-0001`: ARM64 / GPU) | 🔵 Contract drafted in `rfcs/0001` | 🔴 Planned (v2.0) | 🔴 Planned (v2.0) |
 

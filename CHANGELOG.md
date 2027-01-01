@@ -6,6 +6,12 @@ All notable changes to **RattleX** (forked from `anthropics/rattle` at commit `3
 
 ## [Unreleased]
 
+---
+
+## [v0.2.0] - 2027-01-01
+
+A second program that is proved down to machine code, [`safetensors_check`](./verified_libs/safetensors_check/), and a new compiler for Gate 4, which has seven more fixes for AnTT and refuses more contracts that mislead. `slice_guard` is the same program with the same verdict and the same executable, `5d2d857b…`. If you work on RattleX, or rest on its gates, please move to this version.
+
 ### Gate 4 Compiler Switch & Compiler-Side Contract Pattern Hardening (`KD-008`, `RFC-0008`, 2026-12-30)
 - **Switched Gate 4's bootstrapped compiler (`scripts/check_verdicts.py`) from `bootstrap-af61b0992` (`2f959390…`) to [`bootstrap-682e71a06`](https://github.com/rattlex-org/rattlex/releases/tag/bootstrap-682e71a06) (`7793d22cee80a39d3ca39f517c5d00fb583d508ac5b482bb992b70db9dad7625`, [RFC-0008](./rfcs/0008-v0-2-compiler-for-gate-4.md))**: embeds both the seven Batch-2 AnTT fixes (`KD-006`) and the compiler-side `KD-008` front-end hardening into Gate 4's compiler.
 - **Bit-identical incremental & zero-seed cold bootstrap verified on immutable source commit `682e71a06`**: all 6 binaries (`build/rattle`, `stage2..5/rattle`, `image`) match byte-for-byte between seeded incremental (`48m37s`, peak `9.97 GiB`) and zero-cache/zero-seed cold bootstrap (`255m02s`, peak `20.28 GiB`). `13/13` `//compiler/antt-facade/...`, `simplify_test`, `//tests/programs/cat`, **307/307** `//compiler:proved` + `//compiler:verdicts` (`51m58s`, `19.61 GiB`), and **289/289** `//tests/errors/...` all passed. On the full upstream suite `bazel test --define checked=off //...` (`149m06s`, `17.66 GiB`), `4,092/4,095` passed; the only 3 failures were pre-existing build errors in `//tests/language/long_tuples` from PR `#31`'s `Default` removal, which were fixed in PR `#47` and then verified `6/6` PASS (`7m07s`) with the cold-bootstrapped compiler.
@@ -40,7 +46,7 @@ All notable changes to **RattleX** (forked from `anthropics/rattle` at commit `3
 - **AnTT no longer misreads these texts (`KD-006`)**: `E269`, `E280`, `E281`, `E288`, `E307`, `R101`, `R111` and `R131` (seven fix commits; `E280` and `E281` share one fix). In each, a name or an operator meant something else than AnTT's rules say, so a proof could pass for a statement that isn't the written one. Gate 2 tests all eight misreadings, and `v0.1.1` accepts them all. They need no change in `rattlex_core`, whose theorems keep their meanings. [Audit log](./docs/audit_logs/2026-12-28-antt-batch2-seven-fixes.md)
 - **`R131` is fixed for a library's root alone**, and most of these rows stay open in AnTT's record until somebody has tried to break the fixes. Upstream's Aeneas-verified `antt/kernels/proved/{kernel,store,wide}/` stays untouched (`wire.rs` was omitted).
 - **They come from [Open Rattle](https://github.com/openrattleorg/rattle)**, by manelsen and noler-projects. [`NOTICE`](./NOTICE) has the full hashes.
-- **Gate 4's compiler doesn't have them yet.** It gets them with the next bootstrap.
+- **Gate 4's compiler has them too**, since it was built anew for this version. The change that brought them in still had the old one.
 
 ### The Scope of `v0.2` (2026-12-28)
 - **`v0.2` does two things**: a second `Tier 2` program, `safetensors_check`, and a second batch of upstream fixes with one bootstrap. The heap, the `.so` wrapper, NUMA, `mmap` and `O_DIRECT` move to `v0.3` or later. [`BLUEPRINT.md`](./BLUEPRINT.md) says why.
@@ -49,7 +55,7 @@ All notable changes to **RattleX** (forked from `anthropics/rattle` at commit `3
 ### A Specification for `safetensors` Headers (`RFC-0007`)
 - **`P2-03a` is new**: its frozen `SPEC.spec` says which files the header checker of `v0.2` accepts. The checker itself comes later. [RFC-0007](./rfcs/0007-safetensors-header-check.md)
 - **Three models now say what their specs say (`KD-005`)**: `SafeTensors` lets no file or mapping reach `2^64`, and `SliceGuard` and `NumaModel` ask for a power of two where they only asked for more than 0. Six locked statements changed. `slice_guard` checked this already, so its program and its executable are the same.
-- **`is_power_of_two_exact` is new**: `rattlex_core` has 41 substantive theorems.
+- **`is_power_of_two_exact` is new.** With it, `rattlex_core` had 41 substantive theorems. The model of headers above makes that 47.
 
 ---
 
